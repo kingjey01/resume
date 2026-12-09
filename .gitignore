@@ -125,3 +125,38 @@ runner*_log*
 
 # Captures App Store (fichiers binaires hors code)
 IMAGE PROD IOS/
+
+# ── Secrets et fichiers sensibles ──────────────────────────────────────────
+# Fichiers d'environnement : seuls les modèles d'exemple sont versionnés.
+.env
+.env.*
+!.env.example
+!.env.pwa.example
+
+# Notes locales contenant des clés API (ex. SONIOX_API_KEY)
+/tache
+
+# Clés, certificats et signatures
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.mobileprovision
+*.jks
+*.keystore
+android/key.properties
+
+# Identifiants de comptes de service / administration
+*credentials*.json
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Sauvegardes de bases de données et dumps
+*.dump
+*.sql
+*.sql.gz
+*.bak
+
+# Transcriptions de production (hôte, chemins, commandes internes)
+backend/result_production.md
