@@ -112,3 +112,16 @@ android/app/error
 # Ne JAMAIS commiter : ils donnent un accès complet aux comptes de test.
 backend/tokens_resume_plus.json
 backend/tokens_resume_plus.txt
+
+# Notes locales contenant des clés API (Soniox) — ne jamais commiter
+/tache
+
+# Audits PWA locaux (scripts CDP, captures) et scripts temporaires
+.audit_pwa/
+.audit_tmp_*
+
+# Journaux de test locaux
+runner*_log*
+
+# Captures App Store (fichiers binaires hors code)
+IMAGE PROD IOS/

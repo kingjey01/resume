@@ -1,11 +1,12 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:resume_plus_clean/features/notifications/providers/notification_provider.dart';
 import 'package:resume_plus_clean/features/notifications/screens/notification_detail_screen.dart';
 import 'package:resume_plus_clean/models/app_notification.dart';
+import 'package:resume_plus_clean/services/notification_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -17,7 +18,7 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  Timer? _debounce;
+  late final SearchDebouncer _searchDebouncer;
 
   // Tous les types « résumé » sont regroupés sous UN seul filtre,
   // sinon deux chips identiques « Résumés » apparaissent dans la barre de filtres.
@@ -36,18 +37,33 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        ref.read(notificationsProvider.notifier).setSearch(query);
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(notificationsProvider.notifier).load(refresh: true);
     });
     _scrollController.addListener(_onScroll);
+    // Une notification reçue pendant que la liste est ouverte doit y apparaître
+    // sans attendre un geste manuel (FCM ou polling).
+    NotificationService().addNewNotifListener(_onNewNotification);
   }
 
   @override
   void dispose() {
+    NotificationService().removeNewNotifListener(_onNewNotification);
     _searchController.dispose();
     _scrollController.dispose();
-    _debounce?.cancel();
+    _searchDebouncer.dispose();
     super.dispose();
+  }
+
+  void _onNewNotification() {
+    if (!mounted) return;
+    ref.read(notificationsProvider.notifier).refresh();
   }
 
   void _onScroll() {
@@ -57,11 +73,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 
   void _onSearchChanged(String q) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      ref.read(notificationsProvider.notifier).setSearch(q);
-    });
     setState(() {});
+    _searchDebouncer.update(q);
   }
 
   @override
@@ -174,7 +187,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                               icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 18),
                               onPressed: () {
                                 _searchController.clear();
-                                ref.read(notificationsProvider.notifier).setSearch('');
+                                _searchDebouncer.clear();
                                 setState(() {});
                               },
                             )

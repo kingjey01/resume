@@ -15,3 +15,7 @@ CELERY_TASK_EAGER_PROPAGATES = True
 # soit APPLE_ENVIRONMENT défini dans le .env local/production.
 APPLE_ENVIRONMENT = 'Sandbox'
 APPLE_ALLOWED_ENVIRONMENTS = 'Sandbox'
+
+# Les tests financiers doivent toujours lire la base, jamais un cache Redis
+# partagé ou absent sur la machine de test.
+CP_FINANCIAL_CACHE_TTL = 0

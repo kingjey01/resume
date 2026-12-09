@@ -1,7 +1,10 @@
 import django_filters
 from rest_framework import exceptions, generics, permissions, status, viewsets
-from rest_framework.decorators import api_view, permission_classes, action
+from rest_framework.decorators import (
+    api_view, authentication_classes, permission_classes, action
+)
 from rest_framework.response import Response
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.http import HttpResponse, Http404, FileResponse
@@ -31,6 +34,12 @@ from .permissions import (IsOwnerOrReadOnly, CanCreateSummary, CanAccessSummary,
                          IsAdminOrReadOnly, HasUniversityAccess, CanModifyObject)
 from .cache_catalogue import cache_get_safe, cache_set_safe, cle_catalogue
 from .pagination import CataloguePagination
+from .upload_token import (
+    UploadTokenAuthentication,
+    generer_jeton_upload,
+    verifier_jeton_pour_transfert,
+    marquer_jeton_utilise,
+)
 
 
 # ─── Helper : queryset des cours sans N+1 (tâche 60) ─────────────────
@@ -76,7 +85,7 @@ def _sessions_optimisees(queryset):
         'course',
         'professeur_fk__user',
         'professeur_fk__universite',
-    ).prefetch_related('summaries')
+    ).prefetch_related('summaries', 'transcriptions')
 
 
 def _sessions_audio_visibles(user):
@@ -103,6 +112,7 @@ def _sessions_audio_visibles(user):
         course__universites=profile.universite,
         course__promotions=profile.promotion,
         course__filieres=profile.filiere,
+        course__is_archived=False,
     ).distinct())
 
 
@@ -207,7 +217,7 @@ class CacheCatalogueMixin:
 def get_minimum_resume_price():
     """
     Retourne le prix minimum configuré dans ResumePricingConfig.
-    Si aucune config active → valeur par défaut 300.
+    Si aucune config active → valeur par défaut 500.
     Cette fonction est la source unique de vérité pour le seuil de prix.
     """
     try:
@@ -215,7 +225,7 @@ def get_minimum_resume_price():
         config = ResumePricingConfig.objects.get(is_active=True)
         return float(config.minimum_resume_price)
     except Exception:
-        return 300.00
+        return 500.00
 
 
 class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
@@ -273,7 +283,8 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
         return _courses_optimises().filter(
             universites=profile.universite,
             promotions=profile.promotion,
-            filieres=profile.filiere
+            filieres=profile.filiere,
+            is_archived=False,
         ).distinct()
     def perform_create(self, serializer):
         """Assigner automatiquement l'université, promotion et filière lors de la création"""
@@ -390,7 +401,8 @@ class CourseDetailView(generics.RetrieveUpdateDestroyAPIView):
         return _courses_optimises().filter(
             universites=profile.universite,
             promotions=profile.promotion,
-            filieres=profile.filiere
+            filieres=profile.filiere,
+            is_archived=False,
         ).distinct()
 
 
@@ -422,7 +434,8 @@ class SessionListCreateView(generics.ListCreateAPIView):
         return _sessions_optimisees(Session.objects.filter(
             course__universites=profile.universite,
             course__promotions=profile.promotion,
-            course__filieres=profile.filiere
+            course__filieres=profile.filiere,
+            course__is_archived=False,
         )).distinct()
 
 
@@ -448,7 +461,8 @@ class SessionDetailView(generics.RetrieveUpdateDestroyAPIView):
         return _sessions_optimisees(Session.objects.filter(
             course__universites=profile.universite,
             course__promotions=profile.promotion,
-            course__filieres=profile.filiere
+            course__filieres=profile.filiere,
+            course__is_archived=False,
         )).distinct()
 
 
@@ -547,6 +561,7 @@ class SummaryListCreateView(SummaryPurchasedIdsMixin, generics.ListCreateAPIView
             course__universites=profile.universite,
             course__promotions=profile.promotion,
             course__filieres=profile.filiere,
+            course__is_archived=False,
             is_validated=True
         )).distinct()
 
@@ -574,7 +589,8 @@ class SummaryDetailView(SummaryPurchasedIdsMixin, generics.RetrieveUpdateDestroy
         return _summaries_optimises(Summary.objects.filter(
             course__universites=profile.universite,
             course__promotions=profile.promotion,
-            course__filieres=profile.filiere
+            course__filieres=profile.filiere,
+            course__is_archived=False
         )).distinct()
 
     # ── Règle métier : un résumé DÉJÀ ACHETÉ est intouchable ────────────────
@@ -644,7 +660,10 @@ class SummaryAchetesView(SummaryPurchasedIdsMixin, generics.ListAPIView):
         
         # Retourner uniquement ces résumés, avec les relations préchargées
         return _summaries_optimises(
-            Summary.objects.filter(id__in=purchased_summary_ids)
+            Summary.objects.filter(
+                id__in=purchased_summary_ids,
+                course__is_archived=False,
+            )
         )
 
 
@@ -659,7 +678,7 @@ class SummaryGratuitsView(SummaryPurchasedIdsMixin, generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _summaries_optimises(Summary.objects.filter(is_free=True))
+        return _summaries_optimises(Summary.objects.filter(is_free=True, course__is_archived=False))
 
 
 @api_view(['POST'])
@@ -900,6 +919,39 @@ class AbonnementDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 @api_view(['POST'])
+@authentication_classes([JWTAuthentication])
+@permission_classes([permissions.IsAuthenticated, CanCreateSummary])
+def create_upload_token(request):
+    """Délivre un jeton court, lié au compte et à une clé d'idempotence.
+
+    Utilisé par le moteur de transfert natif (WorkManager/URLSession) et par
+    Background Fetch, pour ne jamais persister le jeton d'accès principal.
+    """
+    idempotence_key = str(request.data.get('idempotence_key') or '').strip()
+    if not idempotence_key:
+        return Response(
+            {'error': 'idempotence_key est requis'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(idempotence_key) > 64:
+        return Response(
+            {'error': 'idempotence_key est trop long (64 caractères max).'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    token, expires_at = generer_jeton_upload(request.user, idempotence_key)
+    return Response(
+        {
+            'upload_token': token,
+            'expires_at': expires_at.isoformat(),
+            'idempotence_key': idempotence_key,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([JWTAuthentication, UploadTokenAuthentication])
 @permission_classes([permissions.IsAuthenticated, CanCreateSummary])
 def upload_audio_session(request):
     """
@@ -907,6 +959,14 @@ def upload_audio_session(request):
     Sauvegarde le fichier audio et crée une session avec statut EN_ATTENTE.
     La transcription et le résumé seront déclenchés manuellement via process_audio_session.
     """
+    # Tâche 78 — jeton d'upload natif : il doit désigner CETTE transaction.
+    cle_idempotence_requete = (
+        request.data.get('idempotence_key') or ''
+    ).strip()
+    jeton_upload = verifier_jeton_pour_transfert(
+        request, cle_idempotence_requete
+    )
+
     try:
         # Récupérer les données
         course_id = request.data.get('course_id')
@@ -1013,6 +1073,15 @@ def upload_audio_session(request):
                     f"♻️ [Upload] Reprise détectée (clé {cle_idempotence}) : "
                     f"session {deja.id} déjà enregistrée, aucune création."
                 )
+                if (
+                    jeton_upload is not None
+                    and jeton_upload.session_id
+                    and jeton_upload.session_id != deja.id
+                ):
+                    raise exceptions.PermissionDenied(
+                        "Cette clé d'idempotence appartient à une autre session."
+                    )
+                marquer_jeton_utilise(jeton_upload, deja)
                 return Response({
                     'success': True,
                     'deja_recu': True,
@@ -1043,7 +1112,10 @@ def upload_audio_session(request):
         serializer = SessionCreateSerializer(data=session_data, context={'request': request})
         if serializer.is_valid():
             session = serializer.save()
-            
+            # Le serveur a effectivement reçu et enregistré le fichier :
+            # le jeton d'upload a rempli son rôle.
+            marquer_jeton_utilise(jeton_upload, session)
+
             # ========================================
             # Calculer la durée réelle de l'audio
             # ========================================
@@ -1162,9 +1234,13 @@ def upload_audio_session(request):
         else:
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
             
+    except exceptions.APIException:
+        # 401/403 du jeton d'upload : laisser DRF répondre correctement,
+        # au lieu de les transformer en erreur 500.
+        raise
     except Exception as e:
         return Response(
-            {'error': f'Erreur lors de l\'upload: {str(e)}'}, 
+            {'error': f'Erreur lors de l\'upload: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
@@ -1189,7 +1265,7 @@ def session_by_idempotence_key(request, key):
         )
 
     session = Session.objects.filter(
-        idempotence_key=cle
+        idempotence_key=cle, course__is_archived=False,
     ).select_related('course').first()
 
     if session is None:
@@ -1284,7 +1360,8 @@ def process_audio_session(request, session_id):
                 id=session_id,
                 course__universites=profile.universite,
                 course__promotions=profile.promotion,
-                course__filieres=profile.filiere
+                course__filieres=profile.filiere,
+                course__is_archived=False,
             ).distinct().get()
         # Vérifier la durée de l'audio (max 3 heures = 10800 secondes)
         MAX_AUDIO_DURATION_SECONDS = 10800
@@ -1390,7 +1467,8 @@ def retry_failed_session(request, session_id):
                 id=session_id,
                 course__universites=profile.universite,
                 course__promotions=profile.promotion,
-                course__filieres=profile.filiere
+                course__filieres=profile.filiere,
+                course__is_archived=False,
             ).distinct().get()
 
         # Vérifier que la session est en échec ou en statut intermédiaire (transcrit mais résumé échoué)
@@ -1494,16 +1572,41 @@ def retry_failed_session(request, session_id):
 DELAI_MAX_TRANSCRIPTION_SANS_PROGRESSION = 10  # minutes
 
 
+def _delai_max_sans_progression(duree_audio):
+    """Délai d'inactivité toléré, adapté à la durée de l'audio.
+
+    Une transcription (Deepgram) et un résumé (DeepSeek) d'un cours de 90
+    minutes peuvent dépasser largement dix minutes sans qu'aucun nouvel état ne
+    soit enregistré. Le watchdog de dix minutes marquait alors « échoué » un
+    traitement encore actif — d'où les sessions longues qui « ne marchaient pas
+    toujours ». On ajoute donc à la marge de base la durée de l'audio, bornée à
+    3 heures (limite métier).
+    """
+    from datetime import timedelta
+
+    marge = timedelta(
+        minutes=DELAI_MAX_TRANSCRIPTION_SANS_PROGRESSION
+    )
+    duree = duree_audio or 0
+    try:
+        duree = float(duree)
+    except (TypeError, ValueError):
+        duree = 0
+    if duree > 0:
+        marge += timedelta(seconds=min(duree, 10800))
+    return marge
+
+
 def _expirer_transcriptions_bloquees(base_queryset):
-    """Passe en ÉCHEC les transcriptions sans progression depuis dix minutes.
+    """Passe en ÉCHEC les transcriptions réellement bloquées.
 
     DISTINGUER UN TRAITEMENT BLOQUÉ D'UN TRAITEMENT ACTIF : une session ne sort
     de `pending`/`processing` qu'en atteignant un nouvel état (`transcribed`,
     `summarized`) ou `failed`. On mesure donc le temps écoulé depuis
-    `submitted_at` — le moment où le traitement a effectivement commencé — et,
-    pour une session jamais soumise, depuis sa création. Tant qu'elle avance,
-    elle change d'état et échappe à ce filtre ; seule une session immobile est
-    expirée.
+    `updated_at` — mis à jour à chaque changement d'étape par le worker — et on
+    tolère, en plus de la marge de base, la durée réelle de l'audio (voir
+    `_delai_max_sans_progression`). Une transcription de 90 minutes n'est donc
+    plus déclarée morte au bout de 10 minutes.
 
     POURQUOI À LA LECTURE, et non par une tâche planifiée : le seul instant où
     cet état importe est celui où la file est consultée. Le marquage y est donc
@@ -1515,29 +1618,33 @@ def _expirer_transcriptions_bloquees(base_queryset):
     par les identifiants.
     """
     from datetime import timedelta
-    from django.db.models import Q
     # `timezone` n'est importé que LOCALEMENT dans la vue d'upload : sans cet
     # import, le helper levait « name 'timezone' is not defined » et la file
     # entière répondait une erreur. L'import est donc fait ici, au plus près de
     # son usage, comme ailleurs dans ce fichier.
     from django.utils import timezone
 
-    limite = timezone.now() - timedelta(
+    maintenant = timezone.now()
+    seuil_minimal = maintenant - timedelta(
         minutes=DELAI_MAX_TRANSCRIPTION_SANS_PROGRESSION)
-    bloquees = base_queryset.filter(
+    candidates = base_queryset.filter(
         processing_status__in=['pending', 'processing'],
-    ).filter(
-        Q(submitted_at__lt=limite) |
-        Q(submitted_at__isnull=True, created_at__lt=limite)
-    )
-    ids = list(bloquees.values_list('id', flat=True)[:500])
+        updated_at__lt=seuil_minimal,
+    ).values_list('id', 'audio_duration', 'updated_at')[:500]
+
+    ids = [
+        session_id
+        for session_id, duree_audio, derniere_maj in candidates
+        if derniere_maj
+        and maintenant - derniere_maj > _delai_max_sans_progression(duree_audio)
+    ]
     if not ids:
         return 0
     return Session.objects.filter(id__in=ids).update(
         processing_status='failed',
         error_message=(
-            "Traitement interrompu : aucune progression depuis "
-            f"{DELAI_MAX_TRANSCRIPTION_SANS_PROGRESSION} minutes. "
+            "Traitement interrompu : aucune progression depuis un délai "
+            "anormal (délai adapté à la durée de l'audio). "
             "Vous pouvez relancer la transcription."
         ),
     )
@@ -1592,10 +1699,13 @@ def get_sessions_queue(request):
             'sessions': serializer.data,
             'stats': stats
         })
-        
+
     except Exception as e:
+        logger.exception(
+            "Erreur lors de la récupération de la file audio: %s", e,
+        )
         return Response(
-            {'error': f'Erreur lors de la récupération: {str(e)}'}, 
+            {'error': f'Erreur lors de la récupération: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
@@ -1679,7 +1789,8 @@ def get_audio_file(request, session_id):
                 id=session_id,
                 course__universites=profile.universite,
                 course__promotions=profile.promotion,
-                course__filieres=profile.filiere
+                course__filieres=profile.filiere,
+                course__is_archived=False,
             ).distinct().get()
         if not session.audio_file:
             return Response(
@@ -1731,9 +1842,10 @@ def get_audio_file(request, session_id):
             {'error': 'Session non trouvée'}, 
             status=status.HTTP_404_NOT_FOUND
         )
-    except Exception as e:
+    except Exception:
+        logger.exception("Erreur lecture métadonnées audio session=%s", session_id)
         return Response(
-            {'error': f'Erreur: {str(e)}'}, 
+            {'error': 'Erreur interne du serveur'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
 
@@ -1744,8 +1856,10 @@ def serve_audio_file(request, session_id):
     🔥 NOUVEAU: Sert directement le fichier audio (sans authentification pour les tests)
     """
     try:
-        session = Session.objects.get(id=session_id)
-        
+        session = Session.objects.get(
+            id=session_id, course__is_archived=False,
+        )
+
         if not session.audio_file:
             raise Http404("Fichier audio non trouvé")
         
@@ -1763,16 +1877,15 @@ def serve_audio_file(request, session_id):
             else:
                 raise Http404("Fichier physique non trouvé")
                 
-        except Exception as e:
-            return HttpResponse(
-                f"Erreur lors de la lecture du fichier: {str(e)}", 
-                status=500
-            )
+        except Exception:
+            logger.exception("Erreur lecture fichier audio session=%s", session_id)
+            return HttpResponse("Erreur interne du serveur", status=500)
         
     except Session.DoesNotExist:
         raise Http404("Session non trouvée")
-    except Exception as e:
-        return HttpResponse(f"Erreur: {str(e)}", status=500)
+    except Exception:
+        logger.exception("Erreur service audio session=%s", session_id)
+        return HttpResponse("Erreur interne du serveur", status=500)
 
 
 @api_view(['GET'])
@@ -1983,8 +2096,26 @@ def validate_summary_view(request, summary_id):
         # Envoyer une notification push aux étudiants ciblés lors de la validation
         if is_validated and not was_validated:
             try:
-                from notifications.tasks import create_and_send_notification
+                from notifications.tasks import (
+                    create_and_send_notification,
+                    notify_summary_validated_cp,
+                )
                 course = summary.course
+
+                # 1. Confirmation personnelle au CP qui valide. Elle ne dépend
+                #    pas du ciblage de cohorte : le CP doit toujours savoir que
+                #    son action a réussi.
+                notify_summary_validated_cp.apply_async(
+                    kwargs={
+                        'summary_id': summary.id,
+                        'cp_user_id': request.user.id,
+                    },
+                    countdown=1,
+                )
+
+                # 2. Diffusion aux étudiants de la cohorte. `sender_id` garantit
+                #    que le CP reçoit aussi cette publication, même si son profil
+                #    ne correspond pas aux identifiants de ciblage du cours.
                 create_and_send_notification.apply_async(kwargs={
                     'title': '📚 Nouveau résumé disponible',
                     'body': f'Le résumé « {summary.titre} » du cours {course.nom} est maintenant disponible.',
@@ -1994,8 +2125,12 @@ def validate_summary_view(request, summary_id):
                     'promotion_id': course.promotions.values_list('id', flat=True).first(),
                     'summary_id': summary.id,
                     'course_id': course.id,
+                    'sender_id': request.user.id,
                 }, countdown=3)
-                logger.info(f"🔔 Notification planifiée pour le résumé {summary_id}")
+                logger.info(
+                    f"🔔 Notifications planifiées pour le résumé {summary_id} "
+                    f"(confirmation CP + diffusion étudiants)"
+                )
             except Exception as notif_err:
                 logger.warning(f"⚠️ Notification non envoyée (non bloquant): {notif_err}")
         

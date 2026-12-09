@@ -24,6 +24,7 @@ from .models import (
     Course, Session, Summary, Universite, Filiere, Promotion, Professeur,
     Dispense, Exercise, ExerciseQuestion, ExerciseAttempt,
     UserPersonalizedExercise, UserPersonalizedQuestion, UserPersonalizedAttempt,
+    Transcription,
 )
 from notifications.models import AppNotification, UserNotification
 
@@ -779,6 +780,40 @@ class AudioSessionsNoNPlusOneTest(TestCase):
         data = response.json()
         self.assertEqual(data['count'], 11)
         self.assertLessEqual(len(_requetes_app(ctx.captured_queries)), 15)
+
+    def test_queue_tracking_fields(self):
+        """Tâche 76 — la file expose les champs de suivi du traitement."""
+        session = Session.objects.filter(course=self.course_a).first()
+        session.processing_status = 'summarized'
+        session.idempotence_key = 't76-tracking-key'
+        session.save(update_fields=['processing_status', 'idempotence_key'])
+
+        transcription = Transcription.objects.create(
+            session=session,
+            texte_transcription='Transcription de test',
+            status='completed',
+        )
+        Summary.objects.create(
+            titre='Résumé de suivi',
+            texte_resume='Contenu de test',
+            course=self.course_a,
+            session=session,
+            transcription=transcription,
+            author_type='ai',
+            is_validated=True,
+        )
+
+        client = self._client(self.admin)
+        response = client.get('/api/courses/sessions/audio/queue/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = next(
+            item for item in response.json()['sessions']
+            if item['id'] == session.id
+        )
+        self.assertEqual(data['idempotence_key'], 't76-tracking-key')
+        self.assertEqual(data['transcription_status'], 'completed')
+        self.assertTrue(data['ai_summary_is_validated'])
+        self.assertIsNotNone(data['ai_summary_created_at'])
 
     def test_isolation_par_cohorte(self):
         client = self._client(self.etudiant_b)

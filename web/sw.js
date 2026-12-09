@@ -12,7 +12,10 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'muhtasari-pwa-v1';
+const CACHE_VERSION = 'muhtasari-pwa-v3';
+// Tâche 78 — résultats des transferts Background Fetch (ne pas purger avec le
+// cache de l'application).
+const UPLOAD_RESULTS_CACHE = 'muhtasari-upload-results';
 
 const PRECACHE_URLS = [
   './',
@@ -50,9 +53,69 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(
-      keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key))
+      keys
+        .filter(
+          (key) =>
+            key !== CACHE_VERSION && key !== UPLOAD_RESULTS_CACHE
+        )
+        .map((key) => caches.delete(key))
     );
     await self.clients.claim();
+  })());
+});
+
+// ─── Background Fetch (tâche 78) ─────────────────────────────────────────
+// Le navigateur poursuit le POST même si l'onglet est fermé. Ici, on récupère
+// la réponse serveur et on la conserve pour que la page puisse la relire au
+// retour (ou après un redémarrage).
+self.addEventListener('backgroundfetchsuccess', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const registration = event.registration;
+      const records = await registration.matchAll();
+      const cache = await caches.open(UPLOAD_RESULTS_CACHE);
+      const key =
+        '/__upload_result__/' + encodeURIComponent(registration.id);
+      for (const record of records) {
+        const response = await record.responseReady;
+        await cache.put(key, response.clone());
+      }
+      if (registration.updateUI) {
+        await registration
+          .updateUI({ title: 'Envoi audio terminé' })
+          .catch(() => {});
+      }
+    } catch (error) {
+      console.warn('[BG Fetch] résultat non stocké :', error);
+    }
+  })());
+});
+
+self.addEventListener('backgroundfetchfail', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const registration = event.registration;
+      const cache = await caches.open(UPLOAD_RESULTS_CACHE);
+      const key =
+        '/__upload_result__/' + encodeURIComponent(registration.id);
+      await cache.put(
+        key,
+        new Response(
+          JSON.stringify({
+            success: false,
+            error: 'background_fetch_failed',
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+      if (registration.updateUI) {
+        await registration
+          .updateUI({ title: "Échec de l'envoi audio" })
+          .catch(() => {});
+      }
+    } catch (error) {
+      console.warn('[BG Fetch] échec non stocké :', error);
+    }
   })());
 });
 
@@ -85,7 +148,11 @@ function isCodeOrShell(url) {
     p.endsWith('/flutter_bootstrap.js') ||
     p.endsWith('/flutter.js') ||
     p.endsWith('/version.json') ||
-    p.endsWith('/manifest.json')
+    p.endsWith('/manifest.json') ||
+    // Tâche 73 : la configuration Firebase doit toujours être revalidée,
+    // sinon un ancien fichier placeholder pourrait désactiver le push après
+    // un redéploiement.
+    p.endsWith('/firebase-config.js')
   );
 }
 

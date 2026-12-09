@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
-import 'package:resume_plus_clean/features/settings/providers/theme_provider.dart';
 import 'package:resume_plus_clean/features/settings/widgets/profile_section.dart';
 import 'package:resume_plus_clean/features/settings/widgets/theme_selector.dart';
+import 'package:resume_plus_clean/features/settings/widgets/web_push_activation_tile.dart';
 import 'package:resume_plus_clean/features/splash/screens/splash_screen.dart';
 import 'package:resume_plus_clean/features/subscriptions/screens/subscriptions_screen.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
@@ -14,6 +15,7 @@ import 'package:resume_plus_clean/features/settings/screens/privacy_policy_scree
 import 'package:resume_plus_clean/features/settings/screens/terms_of_service_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/delete_account_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/about_screen.dart';
+import 'package:resume_plus_clean/features/financial/screens/cp_financial_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -22,6 +24,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final topPadding = MediaQuery.of(context).padding.top;
+    final role = ref.watch(currentUserRoleProvider);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -30,7 +33,8 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           // Header bleu
           Container(
-            padding: EdgeInsets.only(top: topPadding + 16, left: 20, right: 20, bottom: 24),
+            padding: EdgeInsets.only(
+                top: topPadding + 16, left: 20, right: 20, bottom: 24),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -52,13 +56,15 @@ class SettingsScreen extends ConsumerWidget {
                   GestureDetector(
                     onTap: () => Navigator.of(context).pop(),
                     child: Container(
-                      width: 40, height: 40,
+                      width: 40,
+                      height: 40,
                       margin: const EdgeInsets.only(right: 14),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                      child: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 22),
                     ),
                   ),
                 Text(
@@ -71,7 +77,7 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-          
+
           const SizedBox(height: 20),
 
           // Section Profil
@@ -94,7 +100,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          
+
           const SizedBox(height: 14),
 
           // Section Abonnement
@@ -110,36 +116,110 @@ class SettingsScreen extends ConsumerWidget {
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
                 child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
                   leading: Container(
-                    width: 40, height: 40,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer.withOpacity(0.1),
+                      color:
+                          theme.colorScheme.primaryContainer.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Icon(Icons.card_membership_rounded, color: theme.colorScheme.primary, size: 20),
+                    child: Icon(Icons.card_membership_rounded,
+                        color: theme.colorScheme.primary, size: 20),
                   ),
-                  title: Text('Abonnement', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-                  subtitle: Text('Gérer votre abonnement', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.7))),
+                  title: Text('Abonnement',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface)),
+                  subtitle: Text('Gérer votre abonnement',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withOpacity(0.7))),
                   trailing: Container(
-                    width: 30, height: 30,
+                    width: 30,
+                    height: 30,
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surface,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                    child: Icon(Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                        color: theme.colorScheme.onSurface.withOpacity(0.5)),
                   ),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SubscriptionsScreen()),
+                    MaterialPageRoute(
+                        builder: (_) => const SubscriptionsScreen()),
                   ),
                 ),
               ),
             ),
           ),
 
+          if (role == 'CP') ...[
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: AppTheme.softShadow,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  child: ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppTheme.success.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.account_balance_wallet_rounded,
+                          color: AppTheme.success, size: 20),
+                    ),
+                    title: Text(
+                      'Suivi financier et statistiques',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface),
+                    ),
+                    subtitle: Text(
+                      'Ventes, commission CP et historique',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                    ),
+                    trailing: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                          color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const CPFinancialScreen()),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+
           const SizedBox(height: 14),
-          
+
           // Section Thème
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -160,9 +240,37 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          
+
+          // Tâche 73 — activation des notifications Push Web (Web uniquement).
+          if (kIsWeb) ...[
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: AppTheme.softShadow,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSectionTitle(
+                      theme,
+                      Icons.notifications_active_rounded,
+                      'Notifications',
+                    ),
+                    const SizedBox(height: 12),
+                    const WebPushActivationTile(),
+                  ],
+                ),
+              ),
+            ),
+          ],
+
           const SizedBox(height: 14),
-          
+
           // Section Légal
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -181,7 +289,8 @@ class SettingsScreen extends ConsumerWidget {
                       topRight: Radius.circular(16),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       shape: const RoundedRectangleBorder(
                         borderRadius: BorderRadius.only(
                           topLeft: Radius.circular(16),
@@ -192,12 +301,17 @@ class SettingsScreen extends ConsumerWidget {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer.withOpacity(0.1),
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.privacy_tip_rounded, color: theme.colorScheme.primary, size: 20),
+                        child: Icon(Icons.privacy_tip_rounded,
+                            color: theme.colorScheme.primary, size: 20),
                       ),
-                      title: Text('Politique de confidentialité', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                      title: Text('Politique de confidentialité',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
                       trailing: Container(
                         width: 30,
                         height: 30,
@@ -205,10 +319,14 @@ class SettingsScreen extends ConsumerWidget {
                           color: theme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
                       ),
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                        MaterialPageRoute(
+                            builder: (_) => const PrivacyPolicyScreen()),
                       ),
                     ),
                   ),
@@ -217,17 +335,23 @@ class SettingsScreen extends ConsumerWidget {
                     color: Colors.transparent,
                     borderRadius: BorderRadius.zero,
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       leading: Container(
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer.withOpacity(0.1),
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.description_rounded, color: theme.colorScheme.primary, size: 20),
+                        child: Icon(Icons.description_rounded,
+                            color: theme.colorScheme.primary, size: 20),
                       ),
-                      title: Text('Conditions d\'utilisation', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                      title: Text('Conditions d\'utilisation',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
                       trailing: Container(
                         width: 30,
                         height: 30,
@@ -235,10 +359,14 @@ class SettingsScreen extends ConsumerWidget {
                           color: theme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
                       ),
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const TermsOfServiceScreen()),
+                        MaterialPageRoute(
+                            builder: (_) => const TermsOfServiceScreen()),
                       ),
                     ),
                   ),
@@ -250,17 +378,23 @@ class SettingsScreen extends ConsumerWidget {
                       bottomRight: Radius.circular(16),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       leading: Container(
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer.withOpacity(0.1),
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.help_rounded, color: theme.colorScheme.primary, size: 20),
+                        child: Icon(Icons.help_rounded,
+                            color: theme.colorScheme.primary, size: 20),
                       ),
-                      title: Text('Aide & Support', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                      title: Text('Aide & Support',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
                       trailing: Container(
                         width: 30,
                         height: 30,
@@ -268,7 +402,10 @@ class SettingsScreen extends ConsumerWidget {
                           color: theme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
                       ),
                       onTap: () => _showHelpDialog(context),
                     ),
@@ -281,7 +418,8 @@ class SettingsScreen extends ConsumerWidget {
                       bottomRight: Radius.circular(16),
                     ),
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       shape: const RoundedRectangleBorder(
                         borderRadius: BorderRadius.only(
                           bottomLeft: Radius.circular(16),
@@ -292,13 +430,21 @@ class SettingsScreen extends ConsumerWidget {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer.withOpacity(0.1),
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.info_outline_rounded, color: theme.colorScheme.primary, size: 20),
+                        child: Icon(Icons.info_outline_rounded,
+                            color: theme.colorScheme.primary, size: 20),
                       ),
-                      title: Text('À propos', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-                      subtitle: Text('Objectif, guide d\'utilisation', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.6))),
+                      title: Text('À propos',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
+                      subtitle: Text('Objectif, guide d\'utilisation',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurface
+                                  .withOpacity(0.6))),
                       trailing: Container(
                         width: 30,
                         height: 30,
@@ -306,7 +452,10 @@ class SettingsScreen extends ConsumerWidget {
                           color: theme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
                       ),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const AboutScreen()),
@@ -317,9 +466,9 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
-          
+
           const SizedBox(height: 14),
-          
+
           // Section Suppression du compte
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -333,36 +482,47 @@ class SettingsScreen extends ConsumerWidget {
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
                 child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
                   leading: Container(
-                    width: 40, height: 40,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.delete_forever_rounded, color: Colors.red, size: 20),
+                    child: const Icon(Icons.delete_forever_rounded,
+                        color: Colors.red, size: 20),
                   ),
-                  title: Text('Supprimer mon compte', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: Colors.red)),
-                  subtitle: Text('Supprimer définitivement toutes mes données', style: theme.textTheme.bodySmall?.copyWith(color: Colors.red.withOpacity(0.7))),
+                  title: Text('Supprimer mon compte',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600, color: Colors.red)),
+                  subtitle: Text('Supprimer définitivement toutes mes données',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: Colors.red.withOpacity(0.7))),
                   trailing: Container(
-                    width: 30, height: 30,
+                    width: 30,
+                    height: 30,
                     decoration: BoxDecoration(
                       color: Colors.red.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.red),
+                    child: const Icon(Icons.arrow_forward_ios_rounded,
+                        size: 14, color: Colors.red),
                   ),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const DeleteAccountScreen()),
+                    MaterialPageRoute(
+                        builder: (_) => const DeleteAccountScreen()),
                   ),
                 ),
               ),
             ),
           ),
-          
+
           const SizedBox(height: 24),
-          
+
           // Bouton Déconnexion
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -477,7 +637,7 @@ class SettingsScreen extends ConsumerWidget {
 
   void _logout(BuildContext context, WidgetRef ref) {
     final navigator = Navigator.of(context);
-    
+
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -491,30 +651,30 @@ class SettingsScreen extends ConsumerWidget {
           ElevatedButton(
             onPressed: () async {
               Navigator.of(dialogContext).pop();
-              
+
               try {
                 // Nettoyer l'état d'authentification
                 await ref.read(authProvider.notifier).logout();
-                
+
                 // Supprimer les tokens JWT MAIS garder phone + deviceId
                 final apiService = ApiService();
                 apiService.logout().catchError((e) {
                   print('Erreur déconnexion serveur: $e');
                 });
-                
+
                 // Rediriger vers le SplashScreen qui gère le routing intelligent
                 navigator.pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const SplashScreen()),
                   (route) => false,
                 );
-                
+
                 SnackbarService.showSuccess('Déconnexion réussie');
               } catch (e) {
                 navigator.pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const SplashScreen()),
                   (route) => false,
                 );
-                
+
                 SnackbarService.show('Déconnexion effectuée');
               }
             },

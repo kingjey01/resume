@@ -6,6 +6,8 @@ import 'package:resume_plus_clean/models/summary.dart' as model;
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/features/home/widgets/summary_card.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
+import 'package:resume_plus_clean/utils/unique_append.dart';
 
 class CourseSummariesScreen extends ConsumerStatefulWidget {
   final int courseId;
@@ -32,19 +34,29 @@ class _CourseSummariesScreenState extends ConsumerState<CourseSummariesScreen> {
   int _page = 1;
   int? _totalCount;
   int _generation = 0;
-  Timer? _searchDebounce;
+  late final SearchDebouncer _searchDebouncer;
+  final TextEditingController _searchController = TextEditingController();
   String? _error;
   String _searchQuery = '';
+  String _searchDraft = '';
 
   @override
   void initState() {
     super.initState();
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        setState(() => _searchQuery = query);
+        _loadSummariesByCourse(reset: true);
+      },
+    );
     _loadSummariesByCourse(reset: true);
   }
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
+    _searchDebouncer.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -74,7 +86,9 @@ class _CourseSummariesScreenState extends ConsumerState<CourseSummariesScreen> {
 
       if (!mounted || generation != _generation) return;
       setState(() {
-        _summaries = reset ? page.items : [..._summaries, ...page.items];
+        _summaries = reset
+            ? page.items
+            : appendUnique(_summaries, page.items, (s) => s.id);
         _page = targetPage;
         _hasMore = page.hasMore;
         _totalCount = page.count;
@@ -92,11 +106,8 @@ class _CourseSummariesScreenState extends ConsumerState<CourseSummariesScreen> {
   }
 
   void _onSearchChanged(String value) {
-    setState(() => _searchQuery = value);
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
-      if (mounted) _loadSummariesByCourse(reset: true);
-    });
+    setState(() => _searchDraft = value);
+    _searchDebouncer.update(value);
   }
 
   @override
@@ -181,17 +192,22 @@ class _CourseSummariesScreenState extends ConsumerState<CourseSummariesScreen> {
                       borderRadius: BorderRadius.circular(22),
                     ),
                     child: TextField(
+                      controller: _searchController,
                       style: const TextStyle(color: Colors.white, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: 'Rechercher un résumé...',
                         hintStyle: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14),
                         prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.8)),
-                        suffixIcon: _searchQuery.isNotEmpty
+                        suffixIcon: _searchDraft.isNotEmpty
                             ? IconButton(
                                 icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 20),
                                 onPressed: () {
-                                  setState(() => _searchQuery = '');
-                                  _loadSummariesByCourse(reset: true);
+                                  _searchController.clear();
+                                  _searchDebouncer.clear();
+                                  setState(() {
+                                    _searchDraft = '';
+                                    _searchQuery = '';
+                                  });
                                 },
                               )
                             : null,

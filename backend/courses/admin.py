@@ -227,3 +227,51 @@ class UserPersonalizedAttemptAdmin(admin.ModelAdmin):
         return super().get_queryset(request).select_related('user', 'personalized_exercise', 'personalized_exercise__summary')
 
 
+
+
+@admin.register(AcademicYear)
+class AcademicYearAdmin(admin.ModelAdmin):
+    list_display = [
+        'universite', 'label', 'start_date', 'end_date', 'is_closed',
+        'closed_at', 'purge_after', 'purge_blocked', 'purged_at',
+    ]
+    list_filter = ['universite', 'is_closed', 'purge_blocked']
+    search_fields = ['label', 'universite__nom']
+    readonly_fields = ['closed_at', 'purge_after', 'closed_by', 'purged_at',
+                       'created_at']
+    actions = ['cloturer_annee', 'purger_annee']
+
+    @admin.action(description="Clôturer l'année académique sélectionnée")
+    def cloturer_annee(self, request, queryset):
+        from .academic_years import close_academic_year
+        for year in queryset:
+            result = close_academic_year(year.id, actor=request.user)
+            if result.get('already_closed'):
+                self.message_user(request, f"{year} déjà clôturée.", messages.WARNING)
+            else:
+                self.message_user(
+                    request,
+                    f"{year} clôturée : {result['courses']} cours archivés, "
+                    f"{result['profiles']} profils à actualiser.",
+                    messages.SUCCESS,
+                )
+
+    @admin.action(description="Purger les années clôturées dont le délai est expiré")
+    def purger_annee(self, request, queryset):
+        from .academic_years import purge_academic_year
+        for year in queryset:
+            try:
+                result = purge_academic_year(year.id)
+                self.message_user(
+                    request,
+                    f"{year} : {result.get('deleted_courses', 0)} cours supprimés, "
+                    f"{result.get('protected_courses', 0)} protégés (achats).",
+                    messages.SUCCESS,
+                )
+            except ValueError as exc:
+                self.message_user(request, f"{year} : {exc}", messages.ERROR)
+
+
+# Champs d'archivage visibles dans l'admin des cours.
+CourseAdmin.list_display += ['academic_year', 'is_archived']
+CourseAdmin.list_filter += ['academic_year', 'is_archived']

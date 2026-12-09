@@ -342,3 +342,24 @@ def process_audio_session_task(self, session_id, author_user_id=None):
         session.error_message = f'Transcription OK, erreur résumé: {str(exc)}. Vous pouvez réessayer.'
         session.save()
         raise self.retry(exc=exc)
+
+
+@shared_task
+def purger_annees_academiques_expirees():
+    """Purge quotidienne/idempotente des années clôturées et expirées."""
+    from django.utils import timezone
+    from .academic_years import purge_academic_year
+    from .models import AcademicYear
+
+    result = []
+    for year in AcademicYear.objects.filter(
+        is_closed=True,
+        purge_blocked=False,
+        purged_at__isnull=True,
+        purge_after__lte=timezone.now(),
+    ):
+        try:
+            result.append(purge_academic_year(year.id))
+        except Exception as exc:
+            logger.error("Purge année %s échouée: %s", year.id, exc)
+    return {'years': len(result)}

@@ -144,7 +144,8 @@ class VersionService {
       final response = await dio.get('/app-version/');
 
       if (response.statusCode == 200 && response.data is Map) {
-        _cachedConfig = AppVersionConfig.fromJson(response.data as Map<String, dynamic>);
+        _cachedConfig =
+            AppVersionConfig.fromJson(response.data as Map<String, dynamic>);
         _lastFetch = DateTime.now();
         print('✅ VersionService: config récupérée: '
             'latest=${_cachedConfig!.latestVersion}, '
@@ -199,9 +200,20 @@ class VersionService {
         return VersionCheckResult.maintenance;
       }
 
+      // PWA : la mise à jour est gérée automatiquement par le service worker
+      // et le réseau (index/main.dart.js en network-first). On ne demande
+      // jamais à l'utilisateur web d'aller sur un store ou de « mettre à jour »
+      // manuellement ; le mode maintenance reste toutefois appliqué.
+      if (kIsWeb) {
+        print(
+            '🌐 VersionService: Web/PWA — mise à jour automatique, aucun prompt');
+        return VersionCheckResult.upToDate;
+      }
+
       // 4) Comparaison
       final cmpMin = _compareVersions(installedVersion, config.minimumVersion);
-      final cmpLatest = _compareVersions(installedVersion, config.latestVersion);
+      final cmpLatest =
+          _compareVersions(installedVersion, config.latestVersion);
 
       if (cmpMin < 0 && config.forceUpdate) {
         // installée < minimum + force active → MAJ OBLIGATOIRE
@@ -259,7 +271,8 @@ class VersionService {
         print('⚠️ VersionService: Erreur store: $e');
         // Fallback: essayer avec un Intent explicite via le navigateur
         try {
-          final fallbackUri = Uri.parse('https://play.google.com/store/apps/details?id=com.resumeplus.app');
+          final fallbackUri = Uri.parse(
+              'https://play.google.com/store/apps/details?id=com.resumeplus.app');
           await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
         } catch (_) {
           print('❌ VersionService: Fallback store echoue');

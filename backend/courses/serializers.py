@@ -92,16 +92,31 @@ class SessionSerializer(serializers.ModelSerializer):
     is_duration_valid = serializers.ReadOnlyField()
     has_ai_summary = serializers.SerializerMethodField()
     ai_summary_id = serializers.SerializerMethodField()
-    
+    # Tâche 76 — suivi de traitement côté PWA (lecture seule).
+    transcription_status = serializers.SerializerMethodField()
+    ai_summary_is_validated = serializers.SerializerMethodField()
+    ai_summary_created_at = serializers.SerializerMethodField()
+
     class Meta:
         model = Session
-        fields = ['id', 'course', 'course_name', 'professeur_fk', 'professeur_info', 
-                 'date', 'professeur', 'audio_file', 
+        fields = ['id', 'course', 'course_name', 'professeur_fk', 'professeur_info',
+                 'date', 'professeur', 'audio_file',
                  'audio_duration', 'audio_duration_formatted', 'is_duration_valid',
                  'summary_title', 'summary_price',
                  'processing_status', 'error_message', 'submitted_at', 'processed_at',
-                 'has_ai_summary', 'ai_summary_id', 'created_at', 'updated_at']
+                 'has_ai_summary', 'ai_summary_id',
+                 'transcription_status', 'ai_summary_is_validated',
+                 'ai_summary_created_at', 'idempotence_key',
+                 'created_at', 'updated_at']
     
+    def validate_course(self, value):
+        if value is not None and value.is_archived:
+            raise serializers.ValidationError(
+                "Ce cours appartient à une année académique clôturée et ne "
+                "peut plus recevoir de nouvelles sessions."
+            )
+        return value
+
     def _resumes_ia(self, obj):
         """Résumés IA de la session, sans requête si `summaries` est préchargé.
 
@@ -124,6 +139,35 @@ class SessionSerializer(serializers.ModelSerializer):
         if not resumes:
             return None
         return max(resumes, key=lambda s: s.created_at).id
+
+    def _transcriptions_session(self, obj):
+        """Transcriptions de la session, sans requête si préchargées."""
+        cache = getattr(obj, '_prefetched_objects_cache', None) or {}
+        if 'transcriptions' in cache:
+            return list(cache['transcriptions'])
+        return list(obj.transcriptions.all())
+
+    def _resume_ia_le_plus_recent(self, obj):
+        resumes = self._resumes_ia(obj)
+        if not resumes:
+            return None
+        return max(resumes, key=lambda s: s.created_at)
+
+    def get_transcription_status(self, obj):
+        """Statut de la transcription la plus récente (None si aucune)."""
+        transcriptions = self._transcriptions_session(obj)
+        if not transcriptions:
+            return None
+        return max(transcriptions, key=lambda t: t.updated_at).status
+
+    def get_ai_summary_is_validated(self, obj):
+        """None si aucun résumé IA, sinon son état de validation/publication."""
+        resume = self._resume_ia_le_plus_recent(obj)
+        return None if resume is None else resume.is_validated
+
+    def get_ai_summary_created_at(self, obj):
+        resume = self._resume_ia_le_plus_recent(obj)
+        return None if resume is None else resume.created_at
 
 
 class SessionCreateSerializer(serializers.ModelSerializer):
@@ -286,6 +330,14 @@ class SummaryCreateSerializer(serializers.ModelSerializer):
             'professeur': {'required': False, 'allow_null': True},
         }
     
+    def validate_course(self, value):
+        if value is not None and value.is_archived:
+            raise serializers.ValidationError(
+                "Ce cours appartient à une année académique clôturée : "
+                "aucun nouveau résumé ne peut y être ajouté."
+            )
+        return value
+
     def validate_professeur(self, value):
         """Vérifie que le professeur est actif"""
         if value and not value.is_active:

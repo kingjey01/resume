@@ -34,7 +34,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final media = MediaQuery.of(context);
+    final topPadding = media.padding.top;
+    final bottomInset = media.padding.bottom;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -68,7 +70,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           // Indicateurs et bouton
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+            padding: EdgeInsets.fromLTRB(
+              24,
+              0,
+              24,
+              40 + bottomInset,
+            ),
             child: Column(
               children: [
                 // Dots
@@ -132,8 +139,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _skipOnboarding() async {
-    // Marquer l'onboarding comme terminé pour ne plus le réafficher
-    await StorageService().setOnboardingComplete();
+    // Marquer l'onboarding comme terminé pour ne plus le réafficher.
+    // Le délai borne une écriture de stockage lente sur iOS : la navigation
+    // ne doit jamais rester bloquée sur ce seul appel.
+    await StorageService()
+        .setOnboardingComplete()
+        .timeout(const Duration(seconds: 3), onTimeout: () {});
     if (mounted) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (context) => const PhoneLoginScreen()),

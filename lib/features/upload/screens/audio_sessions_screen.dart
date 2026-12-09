@@ -2,11 +2,24 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/audio_file_player_service.dart';
+import 'package:resume_plus_clean/services/audio_mime.dart';
+import 'package:resume_plus_clean/services/background_upload_stub.dart'
+    if (dart.library.io) 'package:resume_plus_clean/services/background_upload_io.dart'
+    if (dart.library.js_interop) 'package:resume_plus_clean/services/background_upload_web.dart'
+    as background_upload;
+import 'package:resume_plus_clean/services/audio_draft_service.dart';
+import 'package:resume_plus_clean/services/audio_upload_service.dart';
+import 'package:resume_plus_clean/services/notification_service.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
+import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/features/upload/models/audio_tracking_timeline.dart';
+import 'package:resume_plus_clean/features/upload/models/audio_upload_messages.dart';
+import 'package:resume_plus_clean/features/upload/screens/record_audio_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/features/app/screens/main_navigation_screen.dart';
 
@@ -20,23 +33,30 @@ class AudioSessionsScreen extends StatefulWidget {
 class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final ApiService _apiService = ApiService();
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  // Abonnements du lecteur, annulés à la fermeture de l'écran.
-  StreamSubscription<PlayerState>? _subEtat;
-  StreamSubscription<void>? _subFin;
+  // Tâche 79 : un seul lecteur, dont le moteur dépend de la plateforme
+  // (HTMLAudioElement sur Web, audioplayers sur mobile).
+  final AudioFilePlayerService _playerService = AudioFilePlayerService();
   late TabController _tabController;
-  
+
   List<dynamic> _sessions = [];
   Map<String, dynamic> _stats = {};
   bool _isLoading = true;
   String? _currentPlayingUrl;
   bool _isPlaying = false;
+  bool _isPaused = false;
   // Voir _playAudio : empêche deux préparations de lecture simultanées.
   bool _lectureEnPreparation = false;
   Set<int> _processingSessionIds = {};
   String _currentFilter = 'all';
   Timer? _autoRefreshTimer;
   bool _isRefreshing = false;
+
+  // Tâche 76 — suivi local des envois (Web) et propriétaire des brouillons.
+  List<AudioDraft> _localDrafts = [];
+  String? _ownerPhone;
+  final Map<String, _UploadSpeedSample> _uploadSamples = {};
+  DateTime? _lastUploadUiUpdate;
+  final Set<String> _reconciledDraftIds = {};
 
   @override
   void initState() {
@@ -47,6 +67,9 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     _loadSessions();
     _setupAudioPlayer();
     _startAutoRefresh();
+    _loadLocalDrafts();
+    AudioUploadService.instance.active.addListener(_onUploadStateChanged);
+    NotificationService().addNewNotifListener(_onNotification);
   }
 
   @override
@@ -57,6 +80,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
       _autoRefreshTimer?.cancel();
       _autoRefreshTimer = null;
     } else if (state == AppLifecycleState.resumed) {
+      _reconciledDraftIds.clear();
+      _loadLocalDrafts();
       _loadSessions(silent: true);
       _startAutoRefresh();
     }
@@ -70,30 +95,47 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     });
   }
 
-  void _setupAudioPlayer() {
+  Future<void> _setupAudioPlayer() async {
     // Purge du cache des lectures, faite à l'ouverture et jamais pendant une
     // lecture (tâche 41 : ne pas supprimer un fichier que le lecteur utilise).
     _purgerCacheAncien();
 
-    // LES ABONNEMENTS SONT CONSERVÉS POUR ÊTRE ANNULÉS À LA FERMETURE.
-    // Un lecteur qui émet après la disparition de l'écran appelle `setState`
-    // sur un State détruit — c'est l'une des causes des erreurs « au changement
-    // d'écran » signalées dans la tâche 41. Le garde `mounted` couvre en plus
-    // la fenêtre où l'écran est en cours de destruction.
-    _subEtat = _audioPlayer.onPlayerStateChanged.listen((PlayerState state) {
+    await _playerService.initialize();
+    _playerService.onStart = () {
       if (!mounted) return;
       setState(() {
-        _isPlaying = state == PlayerState.playing;
+        _isPlaying = true;
+        _isPaused = false;
       });
-    });
-
-    _subFin = _audioPlayer.onPlayerComplete.listen((event) {
+    };
+    _playerService.onComplete = () {
       if (!mounted) return;
       setState(() {
         _isPlaying = false;
+        _isPaused = false;
         _currentPlayingUrl = null;
       });
-    });
+    };
+    _playerService.onPause = () {
+      if (!mounted) return;
+      setState(() => _isPaused = true);
+    };
+    _playerService.onResume = () {
+      if (!mounted) return;
+      setState(() => _isPaused = false);
+    };
+    _playerService.onError = (message) {
+      if (!mounted) return;
+      setState(() {
+        _isPlaying = false;
+        _isPaused = false;
+      });
+      final incompatibilite = message == messageAudioNonCompatible;
+      SnackbarService.show(
+        incompatibilite ? message : '❌ $message',
+        isError: !incompatibilite,
+      );
+    };
   }
 
   Future<void> _loadSessions({bool silent = false}) async {
@@ -113,6 +155,7 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
           _stats = result['stats'] ?? {};
           _isLoading = false;
         });
+        _startAutoRefresh();
         print('✅ ${_sessions.length} sessions trouvées');
       } else {
         throw Exception(result['error'] ?? 'Erreur inconnue');
@@ -165,9 +208,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
       for (final entree in _dossierCache.listSync()) {
         if (entree is! File) continue;
         final nom = entree.uri.pathSegments.last;
-        final nomBase = nom.contains('.')
-            ? nom.substring(0, nom.lastIndexOf('.'))
-            : nom;
+        final nomBase =
+            nom.contains('.') ? nom.substring(0, nom.lastIndexOf('.')) : nom;
         if (nomBase == base && entree.lengthSync() > 0) return entree;
       }
     } catch (_) {
@@ -223,23 +265,31 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     if (octets.length < 12) return null;
 
     // Conteneur MP4 / M4A : « ftyp » aux octets 4 à 7.
-    if (octets[4] == 0x66 && octets[5] == 0x74 &&
-        octets[6] == 0x79 && octets[7] == 0x70) {
+    if (octets[4] == 0x66 &&
+        octets[5] == 0x74 &&
+        octets[6] == 0x79 &&
+        octets[7] == 0x70) {
       return 'm4a';
     }
     // WAV : « RIFF ».
-    if (octets[0] == 0x52 && octets[1] == 0x49 &&
-        octets[2] == 0x46 && octets[3] == 0x46) {
+    if (octets[0] == 0x52 &&
+        octets[1] == 0x49 &&
+        octets[2] == 0x46 &&
+        octets[3] == 0x46) {
       return 'wav';
     }
     // Ogg / Opus : « OggS ».
-    if (octets[0] == 0x4F && octets[1] == 0x67 &&
-        octets[2] == 0x67 && octets[3] == 0x53) {
+    if (octets[0] == 0x4F &&
+        octets[1] == 0x67 &&
+        octets[2] == 0x67 &&
+        octets[3] == 0x53) {
       return 'ogg';
     }
     // AMR : « #!AMR ».
-    if (octets[0] == 0x23 && octets[1] == 0x21 &&
-        octets[2] == 0x41 && octets[3] == 0x4D) {
+    if (octets[0] == 0x23 &&
+        octets[1] == 0x21 &&
+        octets[2] == 0x41 &&
+        octets[3] == 0x4D) {
       return 'amr';
     }
     // MP3 avec étiquette ID3, ou première trame MPEG (0xFF 0xEx/0xFx).
@@ -270,15 +320,49 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     _lectureEnPreparation = true;
     try {
       if (_currentPlayingUrl == audioUrl && _isPlaying) {
-        await _audioPlayer.pause();
+        await _playerService.pause();
+      } else if (_currentPlayingUrl == audioUrl && _isPaused) {
+        await _playerService.resume();
       } else {
-        await _audioPlayer.stop();
+        await _playerService.stop();
 
         // Construire l'URL complète en utilisant le baseUrl de production
         final baseUrl = ApiService.baseUrl.replaceAll('/api', '');
-        final fullUrl = audioUrl.startsWith('http')
-            ? audioUrl
-            : '$baseUrl$audioUrl';
+        final fullUrl =
+            audioUrl.startsWith('http') ? audioUrl : '$baseUrl$audioUrl';
+
+        // Tâche 75 — Web : pas de fichier local ni de cache disque. On
+        // télécharge les octets (avec le jeton) et on les confie au lecteur
+        // HTML5 via `BytesSource`.
+        if (kIsWeb) {
+          SnackbarService.show('🎵 Lecture en cours...', isError: false);
+
+          final octets = await _apiService.telechargerFichier(fullUrl);
+          if (octets.isEmpty) {
+            throw Exception('le serveur a renvoyé un fichier vide');
+          }
+          if (octets.first == 0x3C) {
+            throw Exception(
+              'le serveur a renvoyé du HTML au lieu de l\'audio — '
+              'le fichier n\'est pas accessible à cette adresse',
+            );
+          }
+
+          // Tâche 79 — Web : téléchargement authentifié puis lecture par
+          // `HTMLAudioElement` (flux + MIME réel + durée des métadonnées).
+          final extension = extensionAudioDepuisContenu(octets) ??
+              _extensionDepuisUrl(fullUrl);
+          await _playerService.playBytes(
+            octets,
+            mimeAudioDepuisExtension(extension),
+          );
+          if (mounted) {
+            setState(() {
+              _currentPlayingUrl = audioUrl;
+            });
+          }
+          return;
+        }
 
         SnackbarService.show('🎵 Lecture en cours...', isError: false);
 
@@ -334,7 +418,12 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
         }
 
         try {
-          await _audioPlayer.play(DeviceFileSource(fichier.path));
+          await _playerService.playFile(
+            fichier.path,
+            // Le fichier de cache porte l'extension déduite du contenu.
+            mimeType:
+                mimeAudioDepuisExtension(_extensionDepuisUrl(fichier.path)),
+          );
         } on PlatformException {
           // LE FICHIER EST LÀ, MAIS LE LECTEUR LE REFUSE : le problème est son
           // CONTENU, pas le réseau. On nomme le fichier, qui reste vérifiable
@@ -375,10 +464,11 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     });
 
     try {
-      SnackbarService.show('🔄 Relance du traitement en arrière-plan...', isError: false);
-      
+      SnackbarService.show('🔄 Relance du traitement en arrière-plan...',
+          isError: false);
+
       final result = await _apiService.retryFailedSession(sessionId);
-      
+
       if (result['success'] == true) {
         SnackbarService.show(
           '✅ Traitement relancé en arrière-plan. La transcription et le résumé seront générés automatiquement.',
@@ -458,7 +548,9 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     if (_currentFilter == 'all') {
       return _sessions;
     }
-    return _sessions.where((s) => s['processing_status'] == _currentFilter).toList();
+    return _sessions
+        .where((s) => s['processing_status'] == _currentFilter)
+        .toList();
   }
 
   /// Afficher le résultat de la transcription
@@ -485,10 +577,11 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
               ),
               const SizedBox(height: 12),
               if (result['confidence'] != null && result['confidence'] > 0)
-                Text('Confiance: ${(result['confidence'] * 100).toStringAsFixed(1)}%'),
+                Text(
+                    'Confiance: ${(result['confidence'] * 100).toStringAsFixed(1)}%'),
               const SizedBox(height: 12),
-              const Text('Aperçu de la transcription:', 
-                style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('Aperçu de la transcription:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -498,11 +591,12 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                 ),
                 child: Text(
                   (result['transcript'] ?? '').toString().substring(
-                    0, 
-                    (result['transcript']?.toString().length ?? 0) > 300 
-                        ? 300 
-                        : (result['transcript']?.toString().length ?? 0)
-                  ) + '...',
+                          0,
+                          (result['transcript']?.toString().length ?? 0) > 300
+                              ? 300
+                              : (result['transcript']?.toString().length ??
+                                  0)) +
+                      '...',
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
@@ -532,30 +626,214 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     // Revenir à la navigation principale
     Navigator.of(context).popUntil((route) => route.isFirst);
     // Basculer vers l'onglet Validation (index 2 pour CP) avec l'ID du résumé
-    MainNavigationScreen.navKey.currentState?.switchToTab(2, summaryId: summaryId);
+    MainNavigationScreen.navKey.currentState
+        ?.switchToTab(2, summaryId: summaryId);
   }
 
-  /// Polling automatique : recharge les sessions toutes les 5 s tant que
-  /// l'écran est ouvert, pour refléter automatiquement les changements de
-  /// statut (Transcription en cours → Transcrit → Résumé disponible) sans
-  /// refresh manuel. Échecs silencieux.
+  /// Tâche 76 — rafraîchissement adaptatif.
+  ///
+  /// - 10 s tant qu'une transcription est en attente/en cours ;
+  /// - 60 s tant qu'un résumé attend la validation ;
+  /// - arrêt complet quand tout est terminé ou en échec.
   void _startAutoRefresh() {
     _autoRefreshTimer?.cancel();
-    // 10 s au lieu de 5 s : la file complète est plus coûteuse qu'un simple
-    // compteur, et le statut n'a pas besoin d'être rafraîchi deux fois plus.
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) _loadSessions(silent: true);
+    _autoRefreshTimer = null;
+    if (!mounted) return;
+
+    Duration? delay;
+    final sessions =
+        _sessions.map(_sessionMap).whereType<Map<String, dynamic>>();
+
+    final transcriptionActive = sessions.any(
+      (s) => const {'pending', 'processing', 'transcribed'}
+          .contains(s['processing_status']),
+    );
+    final validationPending = sessions.any(
+      (s) =>
+          s['processing_status'] == 'summarized' &&
+          s['ai_summary_is_validated'] == false,
+    );
+    final localActive =
+        _localDrafts.any((draft) => draft.uploadState == 'uploading');
+
+    if (transcriptionActive || localActive) {
+      delay = const Duration(seconds: 10);
+    } else if (validationPending) {
+      delay = const Duration(seconds: 60);
+    }
+
+    if (delay == null) return;
+    _autoRefreshTimer = Timer(delay, () async {
+      if (!mounted) return;
+      await _loadLocalDrafts();
+      await _loadSessions(silent: true);
+      _startAutoRefresh();
     });
+  }
+
+  Map<String, dynamic>? _sessionMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
+  }
+
+  Future<void> _loadLocalDrafts() async {
+    final phone = _ownerPhone ?? await StorageService().getRegisteredPhone();
+    _ownerPhone = phone;
+    var drafts = await AudioDraftService().listDraftsForOwner(phone);
+
+    // Tâche 76 — à la réouverture, vérifier auprès du serveur si un envoi
+    // interrompu a malgré tout été reçu, puis éviter tout doublon.
+    var changed = false;
+    for (final draft in List<AudioDraft>.from(drafts)) {
+      if (_reconciledDraftIds.contains(draft.id)) continue;
+      final key = draft.idempotenceKey;
+      if (key == null || key.isEmpty) continue;
+
+      final snapshot = AudioUploadService.instance.etatPour(key);
+      if (snapshot?.enCours == true) continue; // Transfert réellement actif.
+
+      if (draft.uploadState == 'uploading' ||
+          draft.uploadState == 'pending' ||
+          draft.uploadState == 'failed') {
+        // Tâche 78 — un transfert Background Fetch/natif peut encore tourner
+        // après réouverture : ne jamais le déclarer interrompu à tort.
+        final statut = await background_upload.statutTacheArrierePlan(
+          draft.nativeTaskId ?? key,
+        );
+        final actif = statut == 'running' ||
+            statut == 'enqueued' ||
+            statut == 'waitingToRetry' ||
+            statut == 'paused';
+        if (actif) {
+          if (draft.uploadState != 'uploading') {
+            await AudioDraftService().setUploadState(draft.id, 'uploading');
+            changed = true;
+          }
+          continue;
+        }
+
+        _reconciledDraftIds.add(draft.id);
+        try {
+          final recu = await _apiService.sessionByIdempotenceKey(key);
+          if (recu?['found'] == true) {
+            // Le serveur possède déjà cet audio : le brouillon local est un
+            // doublon, on le supprime sans renvoyer le fichier.
+            await AudioDraftService().deleteDraft(draft.id);
+            changed = true;
+          } else if (draft.uploadState == 'uploading') {
+            // Aucun état natif actif : l'envoi a été interrompu.
+            await AudioDraftService().setUploadState(draft.id, 'pending');
+            changed = true;
+          }
+        } catch (_) {
+          // Réseau indisponible : ne rien perdre, on réessaiera plus tard.
+        }
+      }
+    }
+
+    if (changed) {
+      drafts = await AudioDraftService().listDraftsForOwner(phone);
+    }
+    if (!mounted) return;
+    setState(() => _localDrafts = drafts);
+    if (changed) _loadSessions(silent: true);
+  }
+
+  void _onUploadStateChanged() {
+    if (!mounted) return;
+    final etat = AudioUploadService.instance.active.value;
+
+    if (etat?.sentBytes != null) {
+      final now = DateTime.now();
+      final previous = _uploadSamples[etat!.key];
+      if (previous != null) {
+        final dt = now.difference(previous.at).inMilliseconds / 1000.0;
+        if (dt >= 0.3) {
+          _uploadSamples[etat.key] = _UploadSpeedSample(
+            sentBytes: etat.sentBytes!,
+            at: now,
+            bytesPerSecond: (etat.sentBytes! - previous.sentBytes) / dt,
+          );
+        }
+      } else {
+        _uploadSamples[etat.key] = _UploadSpeedSample(
+          sentBytes: etat.sentBytes!,
+          at: now,
+        );
+      }
+    }
+
+    final now = DateTime.now();
+    if (_lastUploadUiUpdate == null ||
+        now.difference(_lastUploadUiUpdate!).inMilliseconds >= 150) {
+      _lastUploadUiUpdate = now;
+      setState(() {});
+    }
+
+    if (etat != null &&
+        (etat.phase == AudioUploadPhase.completed ||
+            etat.phase == AudioUploadPhase.failed ||
+            etat.phase == AudioUploadPhase.interrupted)) {
+      _loadLocalDrafts();
+      _loadSessions(silent: true);
+    }
+  }
+
+  void _onNotification() {
+    if (!mounted) return;
+    _loadSessions(silent: true);
+    _loadLocalDrafts();
+  }
+
+  Future<void> _reprendreBrouillon(AudioDraft draft) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RecordAudioScreen(initialDraftId: draft.id),
+      ),
+    );
+    if (!mounted) return;
+    _loadLocalDrafts();
+    _loadSessions(silent: true);
+  }
+
+  Future<void> _supprimerBrouillon(AudioDraft draft) async {
+    final confirme = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer ce brouillon ?'),
+        content: const Text(
+          'Le fichier audio local et ses informations seront supprimés '
+          'définitivement. Le serveur n\'est pas concerné.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.error),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (confirme != true) return;
+    await AudioDraftService().deleteDraft(draft.id);
+    await _loadLocalDrafts();
+    if (mounted) SnackbarService.show('Brouillon supprimé.');
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AudioUploadService.instance.active.removeListener(_onUploadStateChanged);
+    NotificationService().removeNewNotifListener(_onNotification);
     _autoRefreshTimer?.cancel();
-    _subEtat?.cancel();
-    _subFin?.cancel();
     _tabController.dispose();
-    _audioPlayer.dispose();
+    // Le lecteur est un singleton partagé : l'arrêter, sans le détruire.
+    _playerService.stop();
     super.dispose();
   }
 
@@ -563,6 +841,9 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final theme = Theme.of(context);
+    final showLocalUploads =
+        kIsWeb && _currentFilter == 'all' && _localDrafts.isNotEmpty;
+    final localCount = showLocalUploads ? _localDrafts.length : 0;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -571,12 +852,17 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
           // Header bleu courbé
           Container(
             width: double.infinity,
-            padding: EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 16),
+            padding: EdgeInsets.only(
+                top: topPadding + 8, left: 20, right: 20, bottom: 16),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                colors: [
+                  AppTheme.primaryBlueDark,
+                  AppTheme.primaryBlue,
+                  AppTheme.primaryBlueLight
+                ],
               ),
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(24),
@@ -590,25 +876,29 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                     GestureDetector(
                       onTap: () => Navigator.of(context).pop(),
                       child: Container(
-                        width: 40, height: 40,
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                        child: const Icon(Icons.arrow_back_rounded,
+                            color: Colors.white, size: 22),
                       ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
                         'File d\'attente Audio',
-                        style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white, fontWeight: FontWeight.w700),
                       ),
                     ),
                     GestureDetector(
                       onTap: _isLoading ? null : _loadSessions,
                       child: Container(
-                        width: 40, height: 40,
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
@@ -616,9 +906,11 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                         child: _isLoading
                             ? const Padding(
                                 padding: EdgeInsets.all(10),
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
                               )
-                            : const Icon(Icons.refresh_rounded, color: Colors.white, size: 22),
+                            : const Icon(Icons.refresh_rounded,
+                                color: Colors.white, size: 22),
                       ),
                     ),
                   ],
@@ -640,16 +932,38 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                     ),
                     labelColor: AppTheme.primaryBlue,
                     unselectedLabelColor: Colors.white.withOpacity(0.8),
-                    labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                    unselectedLabelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                    labelStyle: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
+                    unselectedLabelStyle: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w500),
                     dividerColor: Colors.transparent,
                     tabAlignment: TabAlignment.start,
                     padding: const EdgeInsets.all(2),
                     tabs: [
-                      Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [const Text('Tout'), const SizedBox(width: 4), _buildBadge(_stats['total'] ?? 0, AppTheme.textLight)])),
-                      Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [const Text('En attente'), const SizedBox(width: 4), _buildBadge(_stats['pending'] ?? 0, AppTheme.warning)])),
-                      Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [const Text('Terminé'), const SizedBox(width: 4), _buildBadge(_stats['summarized'] ?? 0, AppTheme.success)])),
-                      Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [const Text('Échec'), const SizedBox(width: 4), _buildBadge(_stats['failed'] ?? 0, AppTheme.error)])),
+                      Tab(
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Tout'),
+                        const SizedBox(width: 4),
+                        _buildBadge(_stats['total'] ?? 0, AppTheme.textLight)
+                      ])),
+                      Tab(
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('En attente'),
+                        const SizedBox(width: 4),
+                        _buildBadge(_stats['pending'] ?? 0, AppTheme.warning)
+                      ])),
+                      Tab(
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Terminé'),
+                        const SizedBox(width: 4),
+                        _buildBadge(_stats['summarized'] ?? 0, AppTheme.success)
+                      ])),
+                      Tab(
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Échec'),
+                        const SizedBox(width: 4),
+                        _buildBadge(_stats['failed'] ?? 0, AppTheme.error)
+                      ])),
                     ],
                   ),
                 ),
@@ -659,33 +973,39 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
           // Body
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue))
-                : _filteredSessions.isEmpty
+                ? const Center(
+                    child:
+                        CircularProgressIndicator(color: AppTheme.primaryBlue))
+                : _filteredSessions.isEmpty && localCount == 0
                     ? Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Container(
-                              width: 72, height: 72,
+                              width: 72,
+                              height: 72,
                               decoration: BoxDecoration(
                                 color: AppTheme.primaryBlue.withOpacity(0.1),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.audiotrack_rounded, size: 36, color: AppTheme.primaryBlue),
+                              child: const Icon(Icons.audiotrack_rounded,
+                                  size: 36, color: AppTheme.primaryBlue),
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              _currentFilter == 'all' 
+                              _currentFilter == 'all'
                                   ? 'Aucune session audio trouvée'
                                   : 'Aucune session ${_getStatusLabel(_currentFilter).toLowerCase()}',
                               style: TextStyle(
-                                fontSize: 16, 
-                                fontWeight: FontWeight.w600, 
-                                color: Theme.of(context).colorScheme.onSurface
-                              ),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface),
                             ),
                             const SizedBox(height: 6),
-                            const Text('Les sessions apparaîtront ici', style: TextStyle(color: AppTheme.textLight, fontSize: 13)),
+                            const Text('Les sessions apparaîtront ici',
+                                style: TextStyle(
+                                    color: AppTheme.textLight, fontSize: 13)),
                           ],
                         ),
                       )
@@ -694,9 +1014,13 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                         color: AppTheme.primaryBlue,
                         child: ListView.builder(
                           padding: const EdgeInsets.all(16),
-                          itemCount: _filteredSessions.length,
+                          itemCount: localCount + _filteredSessions.length,
                           itemBuilder: (context, index) {
-                            final session = _filteredSessions[index];
+                            if (index < localCount) {
+                              return _buildLocalDraftCard(_localDrafts[index]);
+                            }
+                            final session =
+                                _filteredSessions[index - localCount];
                             return _buildSessionCard(session);
                           },
                         ),
@@ -716,7 +1040,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
       ),
       child: Text(
         '$count',
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
+        style:
+            TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color),
       ),
     );
   }
@@ -772,15 +1097,323 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     }
   }
 
+  String _formatBytes(int? bytes) {
+    if (bytes == null || bytes <= 0) return 'Taille inconnue';
+    const units = ['o', 'Ko', 'Mo', 'Go'];
+    var value = bytes.toDouble();
+    var index = 0;
+    while (value >= 1024 && index < units.length - 1) {
+      value /= 1024;
+      index++;
+    }
+    final decimals = value >= 10 || index == 0 ? 0 : 1;
+    return '${value.toStringAsFixed(decimals)} ${units[index]}';
+  }
+
+  String _formatSpeed(double? bytesPerSecond) {
+    if (bytesPerSecond == null || bytesPerSecond <= 0) return '—';
+    return '${_formatBytes(bytesPerSecond.round())}/s';
+  }
+
+  String _formatEta(int? seconds) {
+    if (seconds == null || seconds < 0) return '—';
+    if (seconds < 60) return '${seconds}s';
+    final minutes = seconds ~/ 60;
+    if (minutes < 60) return '$minutes min';
+    return '${minutes ~/ 60} h ${minutes % 60} min';
+  }
+
+  String _localUploadStateLabel(
+    AudioDraft draft,
+    AudioUploadSnapshot? snapshot,
+  ) {
+    if (snapshot != null) {
+      switch (snapshot.phase) {
+        case AudioUploadPhase.preparing:
+          return 'Préparation de l\'envoi';
+        case AudioUploadPhase.queued:
+          return 'En attente de démarrage';
+        case AudioUploadPhase.uploading:
+          return 'Envoi en cours';
+        case AudioUploadPhase.interrupted:
+          return 'Envoi interrompu — fichier conservé';
+        case AudioUploadPhase.failed:
+          return 'Échec de l\'envoi';
+        case AudioUploadPhase.completed:
+          return 'Reçu par le serveur';
+      }
+    }
+    switch (draft.uploadState) {
+      case 'uploading':
+        return 'Envoi interrompu — fichier conservé';
+      case 'pending':
+        return 'Envoi interrompu — fichier conservé';
+      case 'failed':
+        return 'Échec de l\'envoi';
+      case 'uploaded':
+        return 'Reçu par le serveur';
+      default:
+        return 'En attente d\'envoi';
+    }
+  }
+
+  Widget _buildLocalDraftCard(AudioDraft draft) {
+    final theme = Theme.of(context);
+    final snapshot = AudioUploadService.instance.etatPour(draft.idempotenceKey);
+    final total = snapshot?.totalBytes ?? draft.fileSize;
+    final sent = snapshot?.sentBytes;
+    final progress = snapshot?.progress;
+    final enCours = snapshot?.enCours ?? false;
+    final speed =
+        snapshot == null ? null : _uploadSamples[snapshot.key]?.bytesPerSecond;
+    final eta = (speed != null &&
+            speed > 0 &&
+            total != null &&
+            sent != null &&
+            total > sent)
+        ? ((total - sent) / speed).ceil()
+        : null;
+    final stateLabel = _localUploadStateLabel(draft, snapshot);
+    final stateColor = snapshot?.phase == AudioUploadPhase.failed ||
+            draft.uploadState == 'failed'
+        ? AppTheme.error
+        : enCours
+            ? AppTheme.primaryBlue
+            : AppTheme.warning;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: stateColor.withOpacity(0.35)),
+        boxShadow: AppTheme.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: stateColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.cloud_upload_rounded,
+                    color: stateColor, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      draft.title ?? 'Enregistrement audio',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      '${draft.courseName ?? "Cours non sélectionné"} • '
+                      '${draft.professeurNom ?? "Professeur non précisé"}',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface.withOpacity(0.7),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _buildInfoRow(
+            Icons.calendar_today_rounded,
+            'Date',
+            _formatDate(draft.createdAt.toIso8601String()),
+          ),
+          const SizedBox(height: 6),
+          _buildInfoRow(
+            Icons.storage_rounded,
+            'Taille',
+            _formatBytes(total),
+          ),
+          const SizedBox(height: 6),
+          _buildInfoRow(Icons.info_outline_rounded, 'État', stateLabel),
+          if (enCours) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                backgroundColor: AppTheme.primaryBlue.withOpacity(0.12),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppTheme.primaryBlue,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    progress == null
+                        ? 'Transfert…'
+                        : '${(progress * 100).clamp(0, 100).toStringAsFixed(0)} %',
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Text(
+                  '${_formatBytes(sent)} / ${_formatBytes(total)}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Vitesse : ${_formatSpeed(speed)}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+                Text(
+                  'Reste : ${_formatEta(eta)}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ],
+            ),
+          ],
+          if (enCours) ...[
+            const SizedBox(height: 8),
+            const Text(
+              audioUploadWarningText,
+              softWrap: true,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.35,
+                color: AppTheme.textLight,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _reprendreBrouillon(draft),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: Text(
+                      draft.uploadState == 'failed' ||
+                              draft.uploadState == 'pending'
+                          ? 'Reprendre l\'envoi'
+                          : 'Ouvrir le brouillon',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primaryBlue,
+                      side: BorderSide(
+                          color: AppTheme.primaryBlue.withOpacity(0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Supprimer le brouillon',
+                  onPressed: () => _supprimerBrouillon(draft),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  color: AppTheme.error,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimelineStep(AudioTrackingStep step) {
+    final theme = Theme.of(context);
+    Color color;
+    IconData icon;
+    switch (step.state) {
+      case AudioTrackingStepState.done:
+        color = AppTheme.success;
+        icon = Icons.check_circle_rounded;
+        break;
+      case AudioTrackingStepState.current:
+        color = AppTheme.primaryBlue;
+        icon = Icons.radio_button_checked_rounded;
+        break;
+      case AudioTrackingStepState.failed:
+        color = AppTheme.error;
+        icon = Icons.error_rounded;
+        break;
+      case AudioTrackingStepState.pending:
+        color = AppTheme.textLight;
+        icon = Icons.radio_button_unchecked_rounded;
+        break;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  step.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: step.state == AudioTrackingStepState.current
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: step.state == AudioTrackingStepState.pending
+                        ? theme.colorScheme.onSurface.withOpacity(0.6)
+                        : theme.colorScheme.onSurface,
+                  ),
+                ),
+                if (step.detail != null && step.detail!.isNotEmpty)
+                  Text(
+                    step.detail!,
+                    style: TextStyle(fontSize: 10.5, color: color),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSessionCard(Map<String, dynamic> session) {
     final sessionId = session['id'] as int?;
     final status = session['processing_status'] as String? ?? 'pending';
-    final isProcessing = sessionId != null && _processingSessionIds.contains(sessionId);
+    final isProcessing =
+        sessionId != null && _processingSessionIds.contains(sessionId);
     final hasTranscription = session['has_ai_summary'] == true;
     final duration = session['audio_duration_formatted'] as String? ?? '00:00';
     final errorMessage = session['error_message'] as String?;
-    
-    final canTranscribe = (status == 'pending' || status == 'failed' || status == 'transcribed') && !hasTranscription;
+    final audioUrl = (session['audio_file'] ?? '').toString();
+
+    final canTranscribe = (status == 'pending' ||
+            status == 'failed' ||
+            status == 'transcribed') &&
+        !hasTranscription;
     final canViewSummary = status == 'summarized';
 
     final cardTheme = Theme.of(context).colorScheme.surface;
@@ -799,12 +1432,14 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
             Row(
               children: [
                 Container(
-                  width: 40, height: 40,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: _getStatusColor(status).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(_getStatusIcon(status), color: _getStatusColor(status), size: 20),
+                  child: Icon(_getStatusIcon(status),
+                      color: _getStatusColor(status), size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -814,23 +1449,42 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                       Text(
                         session['course_name'] ?? 'Session audio',
                         style: TextStyle(
-                          fontWeight: FontWeight.w600, 
-                          fontSize: 15, 
-                          color: Theme.of(context).colorScheme.onSurface
-                        ),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: Theme.of(context).colorScheme.onSurface),
                       ),
                       Text(
                         'Prof: ${_getProfesseurName(session)}',
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7), 
-                          fontSize: 12
-                        ),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withOpacity(0.7),
+                            fontSize: 12),
                       ),
                     ],
                   ),
                 ),
+                if (kIsWeb && audioUrl.isNotEmpty)
+                  IconButton(
+                    tooltip: _currentPlayingUrl == audioUrl && _isPlaying
+                        ? 'Mettre en pause'
+                        : _currentPlayingUrl == audioUrl && _isPaused
+                            ? 'Reprendre'
+                            : 'Écouter',
+                    onPressed: () => _playAudio(audioUrl),
+                    icon: Icon(
+                      _currentPlayingUrl == audioUrl && _isPlaying
+                          ? Icons.pause_circle_rounded
+                          : _currentPlayingUrl == audioUrl && _isPaused
+                              ? Icons.play_circle_rounded
+                              : Icons.play_circle_outline_rounded,
+                    ),
+                    color: AppTheme.primaryBlue,
+                  ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: _getStatusColor(status).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(10),
@@ -838,11 +1492,15 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(_getStatusIcon(status), size: 12, color: _getStatusColor(status)),
+                      Icon(_getStatusIcon(status),
+                          size: 12, color: _getStatusColor(status)),
                       const SizedBox(width: 4),
                       Text(
                         _getStatusLabel(status),
-                        style: TextStyle(fontSize: 11, color: _getStatusColor(status), fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: _getStatusColor(status),
+                            fontWeight: FontWeight.w600),
                       ),
                     ],
                   ),
@@ -852,7 +1510,10 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
             const SizedBox(height: 12),
 
             // Barre de progression si en cours de traitement
-            if (status == 'pending' || status == 'processing' || (status == 'transcribed' && !hasTranscription) || isProcessing) ...[
+            if (status == 'pending' ||
+                status == 'processing' ||
+                (status == 'transcribed' && !hasTranscription) ||
+                isProcessing) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -885,9 +1546,10 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   minHeight: 4,
-                  backgroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white10
-                      : const Color(0xFFE0E0E0),
+                  backgroundColor:
+                      Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white10
+                          : const Color(0xFFE0E0E0),
                   color: Theme.of(context).colorScheme.primary,
                 ),
               ),
@@ -902,11 +1564,14 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
               ),
               child: Column(
                 children: [
-                  if (session['summary_title'] != null && (session['summary_title'] as String).isNotEmpty) ...[
-                    _buildInfoRow(Icons.title_rounded, 'Résumé', session['summary_title']),
+                  if (session['summary_title'] != null &&
+                      (session['summary_title'] as String).isNotEmpty) ...[
+                    _buildInfoRow(Icons.title_rounded, 'Résumé',
+                        session['summary_title']),
                     const SizedBox(height: 6),
                   ],
-                  _buildInfoRow(Icons.calendar_today_rounded, 'Date', session['date'] ?? 'Non spécifiée'),
+                  _buildInfoRow(Icons.calendar_today_rounded, 'Date',
+                      session['date'] ?? 'Non spécifiée'),
                   const SizedBox(height: 6),
                   _buildInfoRow(
                     Icons.timer_rounded,
@@ -915,15 +1580,46 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                   ),
                   if (session['submitted_at'] != null) ...[
                     const SizedBox(height: 6),
-                    _buildInfoRow(Icons.send_rounded, 'Soumis le', _formatDate(session['submitted_at'])),
+                    _buildInfoRow(Icons.send_rounded, 'Soumis le',
+                        _formatDate(session['submitted_at'])),
                   ],
                   if (session['processed_at'] != null) ...[
                     const SizedBox(height: 6),
-                    _buildInfoRow(Icons.done_all_rounded, 'Traité le', _formatDate(session['processed_at'])),
+                    _buildInfoRow(Icons.done_all_rounded, 'Traité le',
+                        _formatDate(session['processed_at'])),
                   ],
                 ],
               ),
             ),
+
+            // Android et PWA partagent la même timeline : les statuts viennent
+            // du même backend, seule la présentation doit rester cohérente.
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            Theme(
+              data: Theme.of(context)
+                  .copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                initiallyExpanded: status == 'failed',
+                title: const Text(
+                  'Suivi du traitement',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                children: AudioTrackingTimeline.fromSession(session)
+                    .map(_buildTimelineStep)
+                    .toList(),
+              ),
+            ),
+
+            if (kIsWeb && status != 'failed') ...[
+              const SizedBox(height: 8),
+              Text(
+                audioProcessingContinuesText,
+                style: const TextStyle(fontSize: 11, color: AppTheme.textLight),
+              ),
+            ],
 
             if (errorMessage != null && status == 'failed') ...[
               const SizedBox(height: 8),
@@ -935,12 +1631,14 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline, color: AppTheme.error, size: 18),
+                    const Icon(Icons.error_outline,
+                        color: AppTheme.error, size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        errorMessage!,
-                        style: const TextStyle(color: AppTheme.error, fontSize: 12),
+                        errorMessage,
+                        style: const TextStyle(
+                            color: AppTheme.error, fontSize: 12),
                       ),
                     ),
                   ],
@@ -948,17 +1646,16 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
               ),
             ],
 
-            
-
             const SizedBox(height: 12),
-            
+
             Row(
               children: [
                 // SUPPRIMER (tâche 42, §2) — seulement « En attente » ou
                 // « En échec » : les deux états où le serveur l'autorise. Une
                 // transcription en cours ou un enregistrement déjà traité ne se
                 // suppriment pas d'un glissement de doigt.
-                if (sessionId != null && (status == 'pending' || status == 'failed'))
+                if (sessionId != null &&
+                    (status == 'pending' || status == 'failed'))
                   OutlinedButton(
                     onPressed: isProcessing
                         ? null
@@ -966,8 +1663,10 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.error,
                       side: BorderSide(color: AppTheme.error.withOpacity(0.6)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
                     child: const Icon(Icons.delete_outline_rounded, size: 18),
                   ),
@@ -976,25 +1675,39 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: null,
-                      icon: const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
-                      label: Text(status == 'processing' ? 'Traitement en cours...' : 'En attente...'),
+                      icon: const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white)),
+                      label: Text(status == 'processing'
+                          ? 'Traitement en cours...'
+                          : 'En attente...'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryBlue,
-                        disabledBackgroundColor: AppTheme.primaryBlue.withOpacity(0.6),
+                        disabledBackgroundColor:
+                            AppTheme.primaryBlue.withOpacity(0.6),
                         disabledForegroundColor: Colors.white70,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ),
-                
+
                 if (sessionId != null && status == 'failed' && canTranscribe)
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: isProcessing ? null : () => _retryFailedSession(sessionId),
-                      icon: isProcessing 
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      onPressed: isProcessing
+                          ? null
+                          : () => _retryFailedSession(sessionId),
+                      icon: isProcessing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
                           : const Icon(Icons.refresh_rounded, size: 18),
                       label: Text(isProcessing ? 'Relance...' : 'Réessayer'),
                       style: ElevatedButton.styleFrom(
@@ -1002,12 +1715,12 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                         foregroundColor: Colors.white,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ),
-                
+
                 if (canViewSummary)
                   Expanded(
                     child: ElevatedButton.icon(
@@ -1022,7 +1735,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                         foregroundColor: Colors.white,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ),
@@ -1034,13 +1748,15 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     );
   }
 
-  Widget _buildInfoRow(IconData icon, String label, String value, {Color? valueColor, String? suffix}) {
+  Widget _buildInfoRow(IconData icon, String label, String value,
+      {Color? valueColor, String? suffix}) {
     final defaultTextColor = Theme.of(context).colorScheme.onSurface;
     return Row(
       children: [
         Icon(icon, size: 14, color: AppTheme.textLight),
         const SizedBox(width: 8),
-        Text('$label: ', style: const TextStyle(color: AppTheme.textLight, fontSize: 12)),
+        Text('$label: ',
+            style: const TextStyle(color: AppTheme.textLight, fontSize: 12)),
         Expanded(
           child: Text(
             '$value${suffix ?? ''}',
@@ -1077,4 +1793,17 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
       return dateStr;
     }
   }
+}
+
+/// Échantillon de progression pour calculer la vitesse et le temps restant.
+class _UploadSpeedSample {
+  final int sentBytes;
+  final DateTime at;
+  final double? bytesPerSecond;
+
+  const _UploadSpeedSample({
+    required this.sentBytes,
+    required this.at,
+    this.bytesPerSecond,
+  });
 }

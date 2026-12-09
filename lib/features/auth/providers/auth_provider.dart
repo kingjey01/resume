@@ -23,11 +23,12 @@ final apiServiceProvider = Provider<ApiService>((ref) {
 });
 
 // Fournisseur pour le notifier d'authentification
-final authProvider = StateNotifierProvider<AuthNotifier, AsyncValue<User?>>((ref) {
+final authProvider =
+    StateNotifierProvider<AuthNotifier, AsyncValue<User?>>((ref) {
   final authRepository = ref.watch(authRepositoryProvider);
   final storageService = ref.watch(storageServiceProvider);
   final apiService = ref.watch(apiServiceProvider);
-  
+
   return AuthNotifier(authRepository, storageService, apiService);
 });
 
@@ -75,7 +76,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   final AuthRepository _authRepository;
   final StorageService _storageService;
   final ApiService _apiService;
-  
+
   // Pour gérer les accès concurrents lors du rafraîchissement du token
   bool _isRefreshingToken = false;
 
@@ -91,17 +92,17 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   ) : super(const AsyncValue.loading()) {
     _init();
   }
-  
+
   Future<void> _init() async {
     // Vérifier si un token existe déjà
     final tokens = await _storageService.readTokens();
-    
+
     if (tokens['access'] == null) {
       // Pas de token, utilisateur non connecté
       state = const AsyncValue.data(null);
       return;
     }
-    
+
     // Charger l'utilisateur actuel
     await _loadCurrentUser();
   }
@@ -126,7 +127,8 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
 
       return user;
     } catch (e) {
-      debugPrint('⚠️ [Auth] Profil injoignable ($e) — repli sur le profil en cache');
+      debugPrint(
+          '⚠️ [Auth] Profil injoignable ($e) — repli sur le profil en cache');
 
       final cached = await _storageService.getCachedUserProfile();
       if (cached != null) {
@@ -168,15 +170,18 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       if (!state.isLoading) {
         state = const AsyncValue.loading();
       }
-      
-      // Supprimer le token FCM AVANT le logout (pendant que le JWT est encore valide)
+
+      // Supprimer le token FCM AVANT le logout (pendant que le JWT est encore valide).
+      // Tâche 73 : sur Web aussi, pour qu'un changement de compte dans le même
+      // navigateur ne laisse pas un jeton actif rattaché à l'ancien compte.
+      try {
+        await FcmService().deleteToken();
+        debugPrint('🔔 [Auth] FCM token deleted before logout');
+      } catch (e) {
+        debugPrint('⚠️ [Auth] FCM token deletion error: $e');
+      }
+
       if (!kIsWeb) {
-        try {
-          await FcmService().deleteToken();
-          debugPrint('🔔 [Auth] FCM token deleted before logout');
-        } catch (e) {
-          debugPrint('⚠️ [Auth] FCM token deletion error: $e');
-        }
         // Effacer le badge de l'icône (plus d'utilisateur connecté)
         try {
           await BadgeService().clearBadge();
@@ -185,23 +190,23 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
           debugPrint('⚠️ [Auth] Badge clear error (non-blocking): $e');
         }
       }
-      
+
       // Réinitialiser la session ApiService en mémoire (jetons et caches)
       _apiService.clearSession();
-      
+
       // Appeler la méthode de déconnexion du repository
       await _authRepository.logout();
-      
+
       // Mettre à jour l'état avec un utilisateur null (non connecté)
       state = const AsyncValue.data(null);
     } catch (e, stackTrace) {
       // S'assurer de réinitialiser la session même en cas d'erreur
       _apiService.clearSession();
-      
+
       // En cas d'erreur, forcer la déconnexion locale de toute façon
       await _authRepository.logout();
       state = const AsyncValue.data(null);
-      
+
       // Logger l'erreur mais ne pas la propager pour ne pas bloquer l'utilisateur
       debugPrint('Erreur lors de la déconnexion: $e\n$stackTrace');
     }

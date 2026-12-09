@@ -364,3 +364,11 @@ input, select { font-family: inherit; font-size: 14px; }
   .period-controls select { flex: 1; }
   .stat-card .value { font-size: 22px; }
 }
+
+/* Commissions CP / présidents */
+.table-wrap { overflow-x: auto; margin-top: 8px; }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table-wrap th, .table-wrap td { padding: 9px 10px; border-bottom: 1px solid var(--border, #2a2a3a); text-align: left; white-space: nowrap; }
+.table-wrap th { color: #9a9aa8; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.table-wrap tr:last-child td { border-bottom: 0; }
+.table-wrap .empty { color: #9a9aa8; padding: 14px 2px; }

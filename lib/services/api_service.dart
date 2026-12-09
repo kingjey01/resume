@@ -15,8 +15,10 @@ import 'package:resume_plus_clean/exceptions/api_exception.dart';
 // iOS. Cette forme évite de l'importer sur le web, où il casserait la
 // compilation ; le repli renvoie simplement `null`.
 import 'background_upload_stub.dart'
-    if (dart.library.io) 'background_upload_io.dart';
+    if (dart.library.io) 'background_upload_io.dart'
+    if (dart.library.js_interop) 'background_upload_web.dart';
 import 'package:resume_plus_clean/services/demo_data_service.dart';
+import 'upload_token_error.dart';
 
 /// Page d'achats paginée (TACHE4 : affichage progressif des résumés achetés).
 class PurchasesPage {
@@ -39,7 +41,8 @@ class ApiService {
   final Dio _dio;
   final StorageService _storageService;
 
-  static const String productionUrl = 'https://resumecours.gestionhospitaliare.site/api';
+  static const String productionUrl =
+      'https://resumecours.gestionhospitaliare.site/api';
 
   static String get developmentUrl {
     if (kIsWeb) {
@@ -103,22 +106,23 @@ class ApiService {
   Map<int, List<Promotion>> _cachedPromotionsByFiliere = {};
 
   ApiService({Dio? dio, StorageService? storageService})
-      : _dio = dio ?? Dio(BaseOptions(
-          baseUrl: baseUrl,
-          // Timeouts indispensables : sans eux, une requête vers un serveur
-          // lent/indisponible attend INDÉFINIMENT (app figée au démarrage /
-          // blocage à la vérification OTP, sans message d'erreur).
-          // connectTimeout PORTÉ DE 10 s À 30 s (2026-10-15) : dans Dio 5 il
-          // n'existe que sur BaseOptions, donc la requête d'upload ne peut pas
-          // le surcharger. Or c'était le SEUL délai court restant sur cet envoi
-          // — sendTimeout y est neutralisé et receiveTimeout porté à 10 minutes.
-          // Sur un réseau mobile, ouvrir la connexion (radio, TLS) peut à lui
-          // seul dépasser dix secondes. 30 s reste une borne : au-delà, le
-          // serveur est réellement injoignable.
-          connectTimeout: const Duration(seconds: 30),
-          sendTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 20),
-        )),
+      : _dio = dio ??
+            Dio(BaseOptions(
+              baseUrl: baseUrl,
+              // Timeouts indispensables : sans eux, une requête vers un serveur
+              // lent/indisponible attend INDÉFINIMENT (app figée au démarrage /
+              // blocage à la vérification OTP, sans message d'erreur).
+              // connectTimeout PORTÉ DE 10 s À 30 s (2026-10-15) : dans Dio 5 il
+              // n'existe que sur BaseOptions, donc la requête d'upload ne peut pas
+              // le surcharger. Or c'était le SEUL délai court restant sur cet envoi
+              // — sendTimeout y est neutralisé et receiveTimeout porté à 10 minutes.
+              // Sur un réseau mobile, ouvrir la connexion (radio, TLS) peut à lui
+              // seul dépasser dix secondes. 30 s reste une borne : au-delà, le
+              // serveur est réellement injoignable.
+              connectTimeout: const Duration(seconds: 30),
+              sendTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 20),
+            )),
         _storageService = storageService ?? StorageService() {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: _onRequest,
@@ -220,7 +224,8 @@ class ApiService {
 
   // ─── Intercepteurs Dio ───────────────────────────────────────────────
 
-  Future<void> _onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+  Future<void> _onRequest(
+      RequestOptions options, RequestInterceptorHandler handler) async {
     final publicEndpoints = [
       '/auth/token/refresh/',
       '/auth/otp/request/',
@@ -231,7 +236,8 @@ class ApiService {
       '/app-version/',
     ];
 
-    final isPublicEndpoint = publicEndpoints.any((endpoint) => options.path.endsWith(endpoint));
+    final isPublicEndpoint =
+        publicEndpoints.any((endpoint) => options.path.endsWith(endpoint));
 
     if (!isPublicEndpoint) {
       String? token = _currentAccessToken;
@@ -259,7 +265,8 @@ class ApiService {
     return handler.next(response);
   }
 
-  Future<void> _onError(DioException err, ErrorInterceptorHandler handler) async {
+  Future<void> _onError(
+      DioException err, ErrorInterceptorHandler handler) async {
     final response = err.response;
     final path = err.requestOptions.path;
     final statusCode = response?.statusCode;
@@ -423,7 +430,8 @@ class ApiService {
 
   // ─── HTTP génériques (avec erreur enrichie) ─────────────────────────
 
-  Future<Response> get(String path, {Map<String, dynamic>? queryParameters}) async {
+  Future<Response> get(String path,
+      {Map<String, dynamic>? queryParameters}) async {
     try {
       return await _dio.get(path, queryParameters: queryParameters);
     } catch (e) {
@@ -500,7 +508,8 @@ class ApiService {
       // l'authentification traitait une perte de connexion comme une
       // déconnexion (jetons effacés).
       if (e is DioException) throw ApiException.fromDioException(e);
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -540,16 +549,21 @@ class ApiService {
       return [];
     } catch (e) {
       AppLogger.error('Erreur chargement universités', e);
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.server, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.server, originalError: e);
     }
   }
 
-  Future<List<Filiere>> getFilieresByUniversite(int universiteId, {bool forceRefresh = false}) async {
+  Future<List<Filiere>> getFilieresByUniversite(int universiteId,
+      {bool forceRefresh = false}) async {
     try {
-      if (_cachedFilieresByUniversite[universiteId] != null && !forceRefresh && !_isCacheExpired()) {
+      if (_cachedFilieresByUniversite[universiteId] != null &&
+          !forceRefresh &&
+          !_isCacheExpired()) {
         return _cachedFilieresByUniversite[universiteId]!;
       }
-      final response = await _dio.get('/courses/universites/$universiteId/filieres/');
+      final response =
+          await _dio.get('/courses/universites/$universiteId/filieres/');
       if (response.statusCode == 200) {
         final filieres = (response.data as List)
             .map((json) => Filiere.fromJson(json))
@@ -561,16 +575,21 @@ class ApiService {
       return [];
     } catch (e) {
       AppLogger.error('Erreur chargement filières', e);
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.server, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.server, originalError: e);
     }
   }
 
-  Future<List<Promotion>> getPromotionsByFiliere(int filiereId, {bool forceRefresh = false}) async {
+  Future<List<Promotion>> getPromotionsByFiliere(int filiereId,
+      {bool forceRefresh = false}) async {
     try {
-      if (_cachedPromotionsByFiliere[filiereId] != null && !forceRefresh && !_isCacheExpired()) {
+      if (_cachedPromotionsByFiliere[filiereId] != null &&
+          !forceRefresh &&
+          !_isCacheExpired()) {
         return _cachedPromotionsByFiliere[filiereId]!;
       }
-      final response = await _dio.get('/courses/filieres/$filiereId/promotions/');
+      final response =
+          await _dio.get('/courses/filieres/$filiereId/promotions/');
       if (response.statusCode == 200) {
         final promotions = (response.data as List)
             .map((json) => Promotion.fromJson(json))
@@ -582,7 +601,8 @@ class ApiService {
       return [];
     } catch (e) {
       AppLogger.error('Erreur chargement promotions', e);
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.server, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.server, originalError: e);
     }
   }
 
@@ -593,7 +613,8 @@ class ApiService {
       final queryParams = <String, dynamic>{};
       if (search != null && search.isNotEmpty) queryParams['search'] = search;
 
-      final response = await _dio.get('/summaries/', queryParameters: queryParams);
+      final response =
+          await _dio.get('/summaries/', queryParameters: queryParams);
       if (response.statusCode == 200) {
         dynamic data = response.data;
         List<dynamic> summariesList;
@@ -612,7 +633,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.server, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.server, originalError: e);
     }
   }
 
@@ -632,9 +654,9 @@ class ApiService {
     int? filiereId,
     String? filiereNom,
     String ordering = '-created_at',
+    CancelToken? cancelToken,
   }) async {
-    String? dateApi(DateTime? date) =>
-        date?.toIso8601String().split('T').first;
+    String? dateApi(DateTime? date) => date?.toIso8601String().split('T').first;
 
     final queryParams = <String, dynamic>{
       'page': page,
@@ -656,6 +678,7 @@ class ApiService {
       final response = await _dio.get(
         '/summaries/',
         queryParameters: queryParams,
+        cancelToken: cancelToken,
       );
       if (response.statusCode != 200) {
         throw ApiException('Impossible de charger les résumés.',
@@ -705,10 +728,12 @@ class ApiService {
       if (response.statusCode == 200) {
         return model.Summary.fromJson(response.data as Map<String, dynamic>);
       }
-      throw ApiException('Résumé introuvable.', type: ApiExceptionType.notFound);
+      throw ApiException('Résumé introuvable.',
+          type: ApiExceptionType.notFound);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -739,26 +764,30 @@ class ApiService {
           type: ApiExceptionType.validation);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<void> editSummary(int summaryId, Map<String, dynamic> data) async {
     try {
-      final response = await _dio.put('/summaries/$summaryId/edit/', data: data);
+      final response =
+          await _dio.put('/summaries/$summaryId/edit/', data: data);
       if (response.statusCode != 200) {
         throw ApiException('Erreur lors de la modification du résumé.',
             type: ApiExceptionType.validation);
       }
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<void> validateSummary(int summaryId, bool isValid) async {
     try {
-      final response = await _dio.post('/summaries/$summaryId/validate/', data: {
+      final response =
+          await _dio.post('/summaries/$summaryId/validate/', data: {
         'is_validated': isValid,
       });
       if (response.statusCode != 200) {
@@ -767,7 +796,8 @@ class ApiService {
       }
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -783,7 +813,8 @@ class ApiService {
       }
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -816,7 +847,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -830,7 +862,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -846,7 +879,8 @@ class ApiService {
       }
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -879,11 +913,38 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   // ─── Audio ──────────────────────────────────────────────────────────
+
+  /// Demande un jeton court pour le moteur de transfert d'arrière-plan.
+  ///
+  /// Le jeton est lié au compte authentifié et à [idempotenceKey] ; il ne
+  /// remplace jamais le jeton d'accès principal dans les métadonnées du
+  /// plugin natif. Retourne `null` si le backend n'expose pas encore
+  /// l'endpoint (déploiement progressif) ou en cas d'erreur réseau : le
+  /// appelant retombe alors sur l'envoi Dio.
+  Future<Map<String, dynamic>?> createUploadToken(
+    String idempotenceKey,
+  ) async {
+    try {
+      final response = await _dio.post(
+        '/courses/sessions/upload-token/',
+        data: {'idempotence_key': idempotenceKey},
+      );
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+      return null;
+    } catch (e) {
+      debugPrint('⚠️ [Upload Token] indisponible: $e');
+      return null;
+    }
+  }
 
   /// Upload d'une session audio (enregistrement natif OU fichier importé).
   ///
@@ -915,6 +976,13 @@ class ApiService {
     // `waitingToRetry`, `complete`, `failed`). Permet à l'UI d'afficher
     // « en attente » au lieu d'une fausse progression à 0 %.
     void Function(String status)? onStatus,
+
+    /// Id de la tâche native précédente, à annuler si elle existe encore.
+    String? previousNativeTaskId,
+
+    /// Reçoit l'identifiant de la tâche native utilisée (et de la nouvelle
+    /// tâche après un renouvellement de jeton), pour persistance côté brouillon.
+    Future<void> Function(String taskId)? onNativeTaskId,
   }) async {
     // Garde-fou : chaque octet transmis relance le délai ; il est désarmé dès
     // que le corps est entièrement envoyé (le receiveTimeout prend le relais
@@ -970,50 +1038,135 @@ class ApiService {
     try {
       // CLÉ D'IDEMPOTENCE (tâche 40, étape C) : produite UNE fois pour cette
       // tentative, et utilisée par les DEUX chemins d'envoi ci-dessous.
-      final cleIdempotence = (idempotenceKey != null && idempotenceKey.isNotEmpty)
-          ? idempotenceKey
-          : const Uuid().v4();
+      final cleIdempotence =
+          (idempotenceKey != null && idempotenceKey.isNotEmpty)
+              ? idempotenceKey
+              : const Uuid().v4();
 
-      // ENVOI D'ARRIÈRE-PLAN — iOS SEULEMENT (tâche 40).
-      //
-      // Sur iOS, verrouiller le téléphone suspend l'application : un envoi de
-      // plusieurs minutes ne peut y survivre que confié au `URLSession`
-      // d'arrière-plan, où le SYSTÈME poursuit le transfert à notre place.
-      // Sur Android et sur le web, la fonction renvoie `null` et l'on garde le
-      // chemin Dio ci-dessous — Android étant déjà protégé par le service de
-      // premier plan (étape B).
-      final jeton = _currentAccessToken ?? await _storageService.accessToken;
-      final reponseArrierePlan = await uploadEnArrierePlan(
-        url: '$baseUrl/courses/sessions/upload-audio/',
-        filePath: audioFilePath,
-        bytes: audioBytes,
-        fileName: fileName,
-        mimeType: mimeType,
-        // L'identifiant natif du transfert EST la clé d'idempotence : après un
-        // redémarrage, on peut retrouver son état et le serveur refuse tout
-        // doublon si la reprise renvoie le même audio.
-        taskId: cleIdempotence,
-        fields: {
-          for (final entree in (metadata ?? const {}).entries)
-            entree.key: entree.value.toString(),
-          'idempotence_key': cleIdempotence,
-        },
-        headers: {
-          if (jeton != null && jeton.isNotEmpty) 'Authorization': 'Bearer $jeton',
-        },
-        onProgress: onSendProgress,
-        onStatus: onStatus,
-      );
-      if (reponseArrierePlan != null) {
-        if (reponseArrierePlan['success'] == true) {
-          return reponseArrierePlan;
+      // TÂCHE 79 — AVANT TOUTE REPRISE : le serveur a-t-il déjà reçu cet
+      // audio ? Cas d'un transfert arrière-plan terminé pendant que
+      // l'application était suspendue/fermée. On rend la session existante
+      // sans retransférer le fichier ni créer de doublon.
+      if (previousNativeTaskId != null && previousNativeTaskId.isNotEmpty) {
+        final dejaRecu = await sessionByIdempotenceKey(cleIdempotence);
+        final session = dejaRecu?['session'];
+        if (dejaRecu != null && dejaRecu['found'] == true && session is Map) {
+          debugPrint(
+            '↻ [Upload] Audio déjà reçu par le serveur (clé $cleIdempotence) '
+            '— aucune retransmission.',
+          );
+          onStatus?.call('complete');
+          return {
+            'success': true,
+            'message': 'Audio déjà reçu par le serveur.',
+            'session': session,
+          };
         }
-        throw ApiException(
-          (reponseArrierePlan['error'] ??
-                  reponseArrierePlan['detail'] ??
-                  "L'envoi a échoué.")
-              .toString(),
-          type: ApiExceptionType.server,
+      }
+
+      // ENVOI D'ARRIÈRE-PLAN — Android/iOS (WorkManager/URLSession) et Web
+      // (Background Fetch). Le moteur ne reçoit JAMAIS le jeton d'accès
+      // principal : on lui délivre un jeton court, lié au compte et à cette
+      // clé d'idempotence. Chaque tentative reçoit un identifiant de tâche
+      // neuf ; l'ancienne tâche est annulée pour ne pas réutiliser ses
+      // anciens en-têtes (jeton expiré). La clé d'idempotence serveur reste
+      // identique : le renouvellement ne crée aucune session supplémentaire.
+      final moteurArrierePlan = await transfertArrierePlanDisponible();
+      if (moteurArrierePlan) {
+        String nouvelIdTache() =>
+            '$cleIdempotence-${DateTime.now().millisecondsSinceEpoch}';
+
+        Future<Map<String, dynamic>?> tenter(String taskId) async {
+          final infosJeton = await createUploadToken(cleIdempotence);
+          final jeton = infosJeton?['upload_token']?.toString();
+          if (jeton == null || jeton.isEmpty) return null;
+          return uploadEnArrierePlan(
+            url: '$baseUrl/courses/sessions/upload-audio/',
+            filePath: audioFilePath,
+            bytes: audioBytes,
+            fileName: fileName,
+            mimeType: mimeType,
+            taskId: taskId,
+            fields: {
+              for (final entree in (metadata ?? const {}).entries)
+                entree.key: entree.value.toString(),
+              'idempotence_key': cleIdempotence,
+            },
+            headers: {'X-Upload-Token': jeton},
+            onProgress: onSendProgress,
+            onStatus: onStatus,
+          );
+        }
+
+        // TÂCHE 79 — ADOPTER UN TRANSFERT NATIF ENCORE ACTIF.
+        //
+        // Une tâche URLSession/WorkManager continue réellement quand
+        // l'application est suspendue. Au retour, l'ancien code l'annulait
+        // systématiquement avant d'en créer une nouvelle : le transfert en
+        // cours était donc tué, d'où « Envoi interrompu par le système ».
+        // On réutilise l'identifiant existant si le moteur le signale actif
+        // (ou déjà terminé : le résultat est alors relu depuis sa base).
+        String? tacheAdoptee;
+        if (previousNativeTaskId != null && previousNativeTaskId.isNotEmpty) {
+          if (kIsWeb) {
+            // Background Fetch Web ne peut pas être « adopté » : une nouvelle
+            // `fetch` avec le même id échoue. On annule comme avant.
+            await annulerTacheArrierePlan(previousNativeTaskId);
+          } else {
+            final statut = await statutTacheArrierePlan(previousNativeTaskId);
+            final active = statut == 'running' ||
+                statut == 'enqueued' ||
+                statut == 'waitingToRetry' ||
+                statut == 'paused' ||
+                statut == 'complete';
+            if (active) {
+              tacheAdoptee = previousNativeTaskId;
+              debugPrint(
+                '↻ [Upload] Tâche native réutilisée ($statut) — le transfert '
+                'en arrière-plan n\'est pas interrompu.',
+              );
+            } else {
+              await annulerTacheArrierePlan(previousNativeTaskId);
+            }
+          }
+        }
+
+        var taskId = tacheAdoptee ?? nouvelIdTache();
+        await onNativeTaskId?.call(taskId);
+        var reponse = await tenter(taskId);
+
+        var reessayer = reponse == null;
+        if (reponse != null && reponse['success'] != true) {
+          reessayer = erreurJetonUpload(
+            (reponse['error'] ?? reponse['detail'])?.toString(),
+          );
+        }
+
+        if (reessayer) {
+          debugPrint(
+            '↻ [Upload] Nouvelle tâche native avec un jeton neuf '
+            '(même clé d\'idempotence).',
+          );
+          await annulerTacheArrierePlan(taskId);
+          taskId = nouvelIdTache();
+          await onNativeTaskId?.call(taskId);
+          reponse = await tenter(taskId);
+        }
+
+        if (reponse != null) {
+          if (reponse['success'] == true) {
+            return reponse;
+          }
+          throw ApiException(
+            (reponse['error'] ?? reponse['detail'] ?? "L'envoi a échoué.")
+                .toString(),
+            type: ApiExceptionType.server,
+          );
+        }
+
+        debugPrint(
+          '↻ [Upload] Moteur d\'arrière-plan indisponible : repli Dio, '
+          'sans exposer le jeton d\'accès au plugin.',
         );
       }
 
@@ -1072,7 +1225,7 @@ class ApiService {
       // repart de lui-même, sans que l'utilisateur ait rien à faire.
       onStatus?.call('running');
       late Response<dynamic> response;
-      for (var essai = 1; ; essai++) {
+      for (var essai = 1;; essai++) {
         // UN JETON NEUF À CHAQUE TENTATIVE : un jeton annulé le reste, et le
         // garde-fou de la tentative précédente aurait donc condamné toutes les
         // suivantes. On repart aussi d'une progression vierge, pour que le
@@ -1117,7 +1270,11 @@ class ApiService {
 
       if (response.statusCode == 201) {
         onStatus?.call('complete');
-        return {'success': true, 'message': response.data['message'], 'session': response.data['session']};
+        return {
+          'success': true,
+          'message': response.data['message'],
+          'session': response.data['session']
+        };
       }
       onStatus?.call('failed');
       throw ApiException('Erreur lors de l\'envoi du fichier audio.',
@@ -1147,7 +1304,8 @@ class ApiService {
           originalError: e,
         );
       }
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     } finally {
       stallTimer?.cancel();
     }
@@ -1194,7 +1352,8 @@ class ApiService {
     return Uint8List.fromList(reponse.data ?? const <int>[]);
   }
 
-  Future<Map<String, dynamic>> uploadAudioSummary(String audioPath, Map<String, dynamic> metadata) async {
+  Future<Map<String, dynamic>> uploadAudioSummary(
+      String audioPath, Map<String, dynamic> metadata) async {
     try {
       final formData = FormData();
       try {
@@ -1202,18 +1361,23 @@ class ApiService {
           final bytes = await _getWebAudioBytes(audioPath);
           formData.files.add(MapEntry(
             'audio_file',
-            MultipartFile.fromBytes(bytes, filename: 'recording_${DateTime.now().millisecondsSinceEpoch}.wav'),
+            MultipartFile.fromBytes(bytes,
+                filename:
+                    'recording_${DateTime.now().millisecondsSinceEpoch}.wav'),
           ));
         } else {
-          formData.files.add(MapEntry('audio_file', await MultipartFile.fromFile(audioPath)));
+          formData.files.add(
+              MapEntry('audio_file', await MultipartFile.fromFile(audioPath)));
         }
       } catch (e) {
         throw ApiException('Erreur lors de la lecture du fichier audio.',
             type: ApiExceptionType.unknown);
       }
 
-      formData.fields.add(MapEntry('course_id', metadata['course_id']?.toString() ?? '1'));
-      formData.fields.add(MapEntry('title', metadata['title'] ?? 'Enregistrement audio'));
+      formData.fields
+          .add(MapEntry('course_id', metadata['course_id']?.toString() ?? '1'));
+      formData.fields
+          .add(MapEntry('title', metadata['title'] ?? 'Enregistrement audio'));
 
       final response = await _dio.post(
         '/courses/sessions/upload-audio/',
@@ -1222,23 +1386,68 @@ class ApiService {
       );
 
       if (response.statusCode == 201) {
-        return {'success': true, 'message': response.data['message'], 'session': response.data['session']};
+        return {
+          'success': true,
+          'message': response.data['message'],
+          'session': response.data['session']
+        };
       }
       throw ApiException('Erreur lors de l\'envoi du fichier audio.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<List<int>> _getWebAudioBytes(String audioPath) async {
     // Version simplifiée pour le web
     final List<int> wavHeader = [
-      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
-      0x66, 0x6D, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
-      0x44, 0xAC, 0x00, 0x00, 0x88, 0x58, 0x01, 0x00, 0x02, 0x00, 0x10, 0x00,
-      0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00,
+      0x52,
+      0x49,
+      0x46,
+      0x46,
+      0x24,
+      0x00,
+      0x00,
+      0x00,
+      0x57,
+      0x41,
+      0x56,
+      0x45,
+      0x66,
+      0x6D,
+      0x74,
+      0x20,
+      0x10,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
+      0x00,
+      0x01,
+      0x00,
+      0x44,
+      0xAC,
+      0x00,
+      0x00,
+      0x88,
+      0x58,
+      0x01,
+      0x00,
+      0x02,
+      0x00,
+      0x10,
+      0x00,
+      0x64,
+      0x61,
+      0x74,
+      0x61,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
     ];
     return [...wavHeader, ...List.filled(1000, 0)];
   }
@@ -1271,14 +1480,17 @@ class ApiService {
       if (response.statusCode == 200) {
         dynamic data = response.data;
         if (data is List) return data;
-        if (data is Map && data.containsKey('results')) return data['results'] as List;
-        throw ApiException('Format de réponse inattendu.', type: ApiExceptionType.server);
+        if (data is Map && data.containsKey('results'))
+          return data['results'] as List;
+        throw ApiException('Format de réponse inattendu.',
+            type: ApiExceptionType.server);
       }
       throw ApiException('Impossible de charger les sessions audio.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1308,43 +1520,51 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> getAudioProcessingStats() async {
     try {
       final response = await _dio.get('/courses/sessions/stats/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de charger les statistiques.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> processAudioSession(int sessionId) async {
     try {
-      final response = await _dio.post('/courses/sessions/$sessionId/process-audio/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      final response =
+          await _dio.post('/courses/sessions/$sessionId/process-audio/');
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de lancer le traitement audio.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> retryFailedSession(int sessionId) async {
     try {
       final response = await _dio.post('/courses/sessions/$sessionId/retry/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de relancer le traitement.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1353,49 +1573,60 @@ class ApiService {
       final response = await _dio.get('/courses/sessions/$sessionId/');
       if (response.statusCode == 200) {
         final data = response.data as Map<String, dynamic>;
-        return {'status': data['processing_status'] ?? 'unknown', 'session': data};
+        return {
+          'status': data['processing_status'] ?? 'unknown',
+          'session': data
+        };
       }
       throw ApiException('Impossible de récupérer le statut de la session.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> autoProcessPendingSessions() async {
     try {
       final response = await _dio.post('/courses/sessions/auto-process/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de traiter automatiquement les sessions.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> getAudioFileUrl(int sessionId) async {
     try {
-      final response = await _dio.get('/courses/sessions/$sessionId/audio-url/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      final response =
+          await _dio.get('/courses/sessions/$sessionId/audio-url/');
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de récupérer le fichier audio.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> getSessionsQueue() async {
     try {
       final response = await _dio.get('/courses/sessions/audio/queue/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de charger la file d\'attente.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1409,16 +1640,19 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> resolveProfessor(int courseId) async {
     try {
-      final response = await _dio.get('/courses/resolve-professor/', queryParameters: {
+      final response =
+          await _dio.get('/courses/resolve-professor/', queryParameters: {
         'course_id': courseId,
       });
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       return {'found': false, 'professor': null};
     } catch (e) {
       // Non bloquant : retourne found=false silencieusement
@@ -1434,31 +1668,76 @@ class ApiService {
     int page = 1,
     int pageSize = 10,
     String? status,
+    String? search,
   }) async {
     try {
       final response = await _dio.get('/purchases/', queryParameters: {
         'page': page,
         'page_size': pageSize,
         if (status != null) 'status': status,
+        if (search != null && search.isNotEmpty) 'search': search,
       });
       if (response.statusCode == 200) {
         dynamic data = response.data;
         if (data is Map) {
           final results = (data['results'] as List?) ?? [];
           final count = data['count'] as int? ?? results.length;
-          return PurchasesPage(items: results, count: count, page: page, pageSize: pageSize);
+          return PurchasesPage(
+              items: results, count: count, page: page, pageSize: pageSize);
         }
         if (data is List) {
           // Ancien format (liste brute) : considéré comme une page complète
-          return PurchasesPage(items: data, count: data.length, page: 1, pageSize: data.length);
+          return PurchasesPage(
+              items: data, count: data.length, page: 1, pageSize: data.length);
         }
-        throw ApiException('Format de réponse inattendu.', type: ApiExceptionType.server);
+        throw ApiException('Format de réponse inattendu.',
+            type: ApiExceptionType.server);
       }
       throw ApiException('Impossible de charger les achats.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
+    }
+  }
+
+  /// Suivi financier privé du CP pour un mois (`YYYY-MM`).
+  Future<Map<String, dynamic>> getCpFinancialSummary({
+    required String month,
+  }) async {
+    try {
+      final response =
+          await _dio.get('/cp/financial/summary/', queryParameters: {
+        'period': 'month',
+        'month': month,
+      });
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
+    }
+  }
+
+  /// Historique paginé des ventes de résumés du CP.
+  Future<Map<String, dynamic>> getCpFinancialSales({
+    required String month,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    try {
+      final response = await _dio.get('/cp/financial/sales/', queryParameters: {
+        'period': 'month',
+        'month': month,
+        'page': page,
+        'page_size': pageSize,
+      });
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1470,30 +1749,36 @@ class ApiService {
   Future<PurchasesPage> getAchetesSummaries({
     int page = 1,
     int pageSize = 10,
+    String? search,
   }) async {
     try {
       final response = await _dio.get('/summaries/achetes/', queryParameters: {
         'page': page,
         'page_size': pageSize,
+        if (search != null && search.isNotEmpty) 'search': search,
       });
       if (response.statusCode == 200) {
         dynamic data = response.data;
         if (data is Map) {
           final results = (data['results'] as List?) ?? [];
           final count = data['count'] as int? ?? results.length;
-          return PurchasesPage(items: results, count: count, page: page, pageSize: pageSize);
+          return PurchasesPage(
+              items: results, count: count, page: page, pageSize: pageSize);
         }
         if (data is List) {
           // Ancien format (liste brute) : considéré comme une page complète
-          return PurchasesPage(items: data, count: data.length, page: 1, pageSize: data.length);
+          return PurchasesPage(
+              items: data, count: data.length, page: 1, pageSize: data.length);
         }
-        throw ApiException('Format de réponse inattendu.', type: ApiExceptionType.server);
+        throw ApiException('Format de réponse inattendu.',
+            type: ApiExceptionType.server);
       }
       throw ApiException('Impossible de charger les résumés achetés.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1502,7 +1787,8 @@ class ApiService {
     final all = <dynamic>[];
     var page = 1;
     while (true) {
-      final result = await getPurchasedSummaries(page: page, pageSize: 50, status: status);
+      final result =
+          await getPurchasedSummaries(page: page, pageSize: 50, status: status);
       all.addAll(result.items);
       if (!result.hasMore) break;
       page++;
@@ -1529,15 +1815,19 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> checkPurchaseStatus(String transactionRef) async {
+  Future<Map<String, dynamic>> checkPurchaseStatus(
+      String transactionRef) async {
     try {
-      final response = await _dio.get('/purchases/check-status/$transactionRef/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      final response =
+          await _dio.get('/purchases/check-status/$transactionRef/');
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de vérifier le statut du paiement.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1557,7 +1847,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1572,7 +1863,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1596,7 +1888,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1619,7 +1912,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1633,7 +1927,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1643,7 +1938,8 @@ class ApiService {
     String? beneficiaryPhone,
   }) async {
     try {
-      final response = await _dio.post('/initiate-subscription-payment/', data: {
+      final response =
+          await _dio.post('/initiate-subscription-payment/', data: {
         'service_id': serviceId,
         'phone_number': phoneNumber,
         if (beneficiaryPhone != null && beneficiaryPhone.isNotEmpty)
@@ -1656,13 +1952,16 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
-  Future<void> createSubscriptionAfterPayment(String reference, int serviceId) async {
+  Future<void> createSubscriptionAfterPayment(
+      String reference, int serviceId) async {
     try {
-      final response = await _dio.post('/create-subscription-after-payment/', data: {
+      final response =
+          await _dio.post('/create-subscription-after-payment/', data: {
         'transaction_id': reference,
         'service_id': serviceId,
       });
@@ -1672,7 +1971,8 @@ class ApiService {
       }
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1681,16 +1981,20 @@ class ApiService {
   Future<Map<String, dynamic>> checkExerciseSubscription() async {
     try {
       final response = await _dio.get('/exercises/subscription/check/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
-      throw ApiException('Impossible de vérifier votre abonnement aux exercices.',
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
+      throw ApiException(
+          'Impossible de vérifier votre abonnement aux exercices.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
-  Future<Map<String, dynamic>> generateExercise(int summaryId, {String? difficulty, bool forceRegenerate = false}) async {
+  Future<Map<String, dynamic>> generateExercise(int summaryId,
+      {String? difficulty, bool forceRegenerate = false}) async {
     try {
       final data = <String, dynamic>{};
       if (difficulty != null) data['difficulty'] = difficulty;
@@ -1708,30 +2012,38 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> getExercise(int exerciseId) async {
     try {
       final response = await _dio.get('/exercises/$exerciseId/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
-      throw ApiException('Exercice introuvable.', type: ApiExceptionType.notFound);
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
+      throw ApiException('Exercice introuvable.',
+          type: ApiExceptionType.notFound);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
-  Future<Map<String, dynamic>> submitExercise(int exerciseId, Map<String, String> answers) async {
+  Future<Map<String, dynamic>> submitExercise(
+      int exerciseId, Map<String, String> answers) async {
     try {
-      final response = await _dio.post('/exercises/$exerciseId/submit/', data: {'answers': answers});
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      final response = await _dio
+          .post('/exercises/$exerciseId/submit/', data: {'answers': answers});
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Erreur lors de la soumission de l\'exercice.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1760,25 +2072,29 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   Future<Map<String, dynamic>> getAttemptResult(int attemptId) async {
     try {
       final response = await _dio.get('/exercises/attempts/$attemptId/result/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de charger le résultat.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
   // ─── Notifications ──────────────────────────────────────────────────
 
-  Future<bool> registerFcmToken(String token, {String deviceType = 'android'}) async {
+  Future<bool> registerFcmToken(String token,
+      {String deviceType = 'android'}) async {
     try {
       await _dio.post('/notifications/devices/register/', data: {
         'fcm_token': token,
@@ -1793,7 +2109,8 @@ class ApiService {
 
   Future<bool> unregisterFcmToken(String token) async {
     try {
-      await _dio.delete('/notifications/devices/unregister/', data: {'fcm_token': token});
+      await _dio.delete('/notifications/devices/unregister/',
+          data: {'fcm_token': token});
       return true;
     } catch (e) {
       AppLogger.error('unregisterFcmToken error (non bloquant)', e);
@@ -1816,13 +2133,16 @@ class ApiService {
         if (type.isNotEmpty) 'type': type,
         if (unreadOnly) 'unread_only': 'true',
       };
-      final response = await _dio.get('/notifications/', queryParameters: params);
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      final response =
+          await _dio.get('/notifications/', queryParameters: params);
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de charger les notifications.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1830,7 +2150,9 @@ class ApiService {
     try {
       final response = await _dio.get('/notifications/unread-count/');
       if (response.statusCode == 200) {
-        return (response.data as Map<String, dynamic>)['unread_count'] as int? ?? 0;
+        return (response.data as Map<String, dynamic>)['unread_count']
+                as int? ??
+            0;
       }
       return 0;
     } catch (_) {
@@ -1838,14 +2160,18 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> getNotificationDetail(int userNotificationId) async {
+  Future<Map<String, dynamic>> getNotificationDetail(
+      int userNotificationId) async {
     try {
       final response = await _dio.get('/notifications/$userNotificationId/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
-      throw ApiException('Notification introuvable.', type: ApiExceptionType.notFound);
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
+      throw ApiException('Notification introuvable.',
+          type: ApiExceptionType.notFound);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1869,20 +2195,20 @@ class ApiService {
 
   /// Récupère le prix minimum des résumés depuis le backend.
   /// Cette valeur est configurable dans l'admin Django (ResumePricingConfig).
-  /// En cas d'erreur → retourne 300 (valeur par défaut, ne pas bloquer).
+  /// En cas d'erreur → retourne 500 (valeur par défaut, ne pas bloquer).
   Future<double> getMinimumResumePrice() async {
     try {
       final response = await _dio.get('/resume-pricing-config/');
       if (response.statusCode == 200 && response.data is Map) {
         final value = (response.data as Map)['minimum_resume_price'];
         if (value != null) {
-          return double.tryParse(value.toString()) ?? 300.0;
+          return double.tryParse(value.toString()) ?? 500.0;
         }
       }
     } catch (e) {
       AppLogger.warning('getMinimumResumePrice error', e.toString());
     }
-    return 300.0;
+    return 500.0;
   }
 
   // ─── Demande pour devenir CP ───────────────────────────────────────
@@ -1905,7 +2231,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1913,12 +2240,14 @@ class ApiService {
   Future<Map<String, dynamic>> getCPRequestStatus() async {
     try {
       final response = await _dio.get('/auth/cp-request/status/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de vérifier le statut de la demande.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1953,12 +2282,14 @@ class ApiService {
   Future<Map<String, dynamic>> getOnboardingStatus() async {
     try {
       final response = await _dio.get('/onboarding/status/');
-      if (response.statusCode == 200) return response.data as Map<String, dynamic>;
+      if (response.statusCode == 200)
+        return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de vérifier l\'état du onboarding.',
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1976,7 +2307,8 @@ class ApiService {
       };
       if (isOnboarding) data['is_onboarding'] = true;
 
-      final response = await _dio.post('/professeurs/create-simple/', data: data);
+      final response =
+          await _dio.post('/professeurs/create-simple/', data: data);
       if (response.statusCode == 200 || response.statusCode == 201) {
         return response.data as Map<String, dynamic>;
       }
@@ -1984,7 +2316,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -1996,7 +2329,8 @@ class ApiService {
     try {
       final data = <String, dynamic>{
         'nom': nom,
-        if (description != null && description.isNotEmpty) 'description': description,
+        if (description != null && description.isNotEmpty)
+          'description': description,
       };
       if (isOnboarding) data['is_onboarding'] = true;
 
@@ -2008,7 +2342,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -2028,7 +2363,8 @@ class ApiService {
           type: ApiExceptionType.server);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -2036,7 +2372,8 @@ class ApiService {
     try {
       await _dio.delete('/courses/professeurs/$professeurId/delete/');
     } catch (e) {
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -2044,7 +2381,8 @@ class ApiService {
     try {
       await _dio.delete('/courses/$courseId/');
     } catch (e) {
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -2055,7 +2393,8 @@ class ApiService {
       return [];
     } catch (e) {
       AppLogger.error('listDispenses error', e);
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -2093,7 +2432,8 @@ class ApiService {
     try {
       await _dio.delete('/courses/dispenses/$dispenseId/delete/');
     } catch (e) {
-      throw ApiException(getErrorMessage(e), type: ApiExceptionType.unknown, originalError: e);
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
     }
   }
 
@@ -2198,7 +2538,8 @@ class ApiService {
   }
 
   /// Récupère le détail d'une tentative avec corrections
-  Future<Map<String, dynamic>> getPersonalizedAttemptDetail(int attemptId) async {
+  Future<Map<String, dynamic>> getPersonalizedAttemptDetail(
+      int attemptId) async {
     try {
       final response = await _dio.get(
         '/courses/personalized-exercises/attempts/$attemptId/',

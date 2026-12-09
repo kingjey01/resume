@@ -362,3 +362,37 @@ class PayForAnotherStudentTest(TestCase):
             ).exists()
         )
         self.assertEqual(abonnement.user_id, self.beneficiaire.id)
+
+    # ── Recherche serveur des achats ──────────────────────────────────────
+
+    def test_recherche_achats_porte_sur_toutes_les_pages(self):
+        """La recherche est faite par le serveur, pas sur la page chargée."""
+        autre = Summary.objects.create(
+            titre='Résumé Physique t70', texte_resume='Contenu',
+            course=self.course, author_type='cp',
+            is_validated=True, prix=800,
+        )
+        for i, summary in enumerate((self.summary, autre)):
+            Purchase.objects.create(
+                user=self.payeur, summary=summary, amount=summary.prix,
+                payment_method='mobile_money', status='completed',
+                transaction_id=f'search-t70-{i}',
+            )
+
+        client = self._client(self.payeur)
+        response = client.get('/api/purchases/', {'search': self.summary.titre})
+
+        self.assertEqual(response.status_code, 200)
+        resultats = response.data['results']
+        self.assertEqual(len(resultats), 1)
+        self.assertEqual(resultats[0]['summary_title'], self.summary.titre)
+
+        response = client.get('/api/summaries/achetes/', {'search': 'Physique'})
+        self.assertEqual(response.status_code, 200)
+        resultats = (
+            response.data['results']
+            if isinstance(response.data, dict)
+            else response.data
+        )
+        titres = [s['titre'] for s in resultats]
+        self.assertEqual(titres, [autre.titre])

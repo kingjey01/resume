@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/summary.dart' as model;
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 1. Provider pour l'ApiService
@@ -8,6 +10,32 @@ final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
 
 // 2. StateProvider pour le terme de recherche
 final searchQueryProvider = StateProvider<String>((ref) => '');
+
+// 2 bis. Résultats de la recherche Accueil.
+// La requête n'est lancée qu'à partir de 3 caractères, et le token est annulé
+// dès que la query change : une ancienne réponse ne peut pas remplacer la
+// nouvelle. `autoDispose` libère le résultat quand l'écran quitte la recherche.
+final searchResultsProvider =
+    FutureProvider.autoDispose<List<model.Summary>>((ref) async {
+  final query = ref.watch(searchQueryProvider).trim();
+  if (query.length < kSearchMinCharacters) return const [];
+
+  final cancelToken = CancelToken();
+  ref.onDispose(() {
+    if (!cancelToken.isCancelled) {
+      cancelToken.cancel('nouvelle recherche');
+    }
+  });
+
+  final page = await ref.watch(apiServiceProvider).getSummariesPage(
+        page: 1,
+        pageSize: 20,
+        search: query,
+        ordering: '-created_at',
+        cancelToken: cancelToken,
+      );
+  return page.items;
+});
 
 // 3. FutureProvider pour récupérer les résumés avec recherche (triés en ordre décroissant)
 final summariesProvider = FutureProvider.autoDispose<List<model.Summary>>((ref) async {

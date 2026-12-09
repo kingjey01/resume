@@ -32,7 +32,7 @@ class _RecordAudioScreenWebSafeState extends State<RecordAudioScreenWebSafe> {
   bool _isRecording = false;
   bool _isUploading = false;
   int _seconds = 0;
-  double _minimumPrice = 300;
+  double _minimumPrice = 500;
   String? _error;
   Timer? _timer;
 
@@ -172,7 +172,8 @@ class _RecordAudioScreenWebSafeState extends State<RecordAudioScreenWebSafe> {
     final course = _selectedCourse;
     if (course == null || bytes.isEmpty) return;
 
-    final price = double.tryParse(_priceController.text.trim()) ?? _minimumPrice;
+    final price =
+        double.tryParse(_priceController.text.trim()) ?? _minimumPrice;
     if (price < _minimumPrice) {
       SnackbarService.show(
         'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF.',
@@ -203,7 +204,8 @@ class _RecordAudioScreenWebSafeState extends State<RecordAudioScreenWebSafe> {
     try {
       await _apiService.uploadAudio(
         audioBytes: bytes,
-        fileName: 'recording_${DateTime.now().millisecondsSinceEpoch}.$extension',
+        fileName:
+            'recording_${DateTime.now().millisecondsSinceEpoch}.$extension',
         mimeType: mimeType,
         metadata: metadata,
       );
@@ -383,9 +385,8 @@ class _RecordAudioScreenWebSafeState extends State<RecordAudioScreenWebSafe> {
                           color: _selectedCourse != null
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurfaceVariant,
-                          fontWeight: _selectedCourse != null
-                              ? FontWeight.w500
-                              : null,
+                          fontWeight:
+                              _selectedCourse != null ? FontWeight.w500 : null,
                         ),
                       ),
                     ),
@@ -426,8 +427,7 @@ class _RecordAudioScreenWebSafeState extends State<RecordAudioScreenWebSafe> {
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: 'Prix du résumé (CDF)',
-                hintText:
-                    'Minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
+                hintText: 'Minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
                 prefixIcon: const Icon(Icons.payments_outlined),
               ),
             ),
@@ -457,14 +457,17 @@ class _RecordAudioScreenWebSafeState extends State<RecordAudioScreenWebSafe> {
                       ? AppTheme.error.withValues(alpha: 0.1)
                       : theme.colorScheme.primary.withValues(alpha: 0.1),
                   border: Border.all(
-                    color: _isRecording ? AppTheme.error : theme.colorScheme.primary,
+                    color: _isRecording
+                        ? AppTheme.error
+                        : theme.colorScheme.primary,
                     width: 3,
                   ),
                 ),
                 child: Icon(
                   _isRecording ? Icons.stop_rounded : Icons.mic,
                   size: 60,
-                  color: _isRecording ? AppTheme.error : theme.colorScheme.primary,
+                  color:
+                      _isRecording ? AppTheme.error : theme.colorScheme.primary,
                 ),
               ),
             ),

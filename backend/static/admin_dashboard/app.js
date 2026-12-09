@@ -15,6 +15,7 @@ let currentPeriod = 'last_30_days';
 let customStart = '';
 let customEnd = '';
 let servicesCache = null;
+let commissionFiltersCache = null;
 
 const charts = {};
 const chartsBySection = {};
@@ -214,6 +215,7 @@ const LOADERS = {
   purchases: loadPurchases,
   subscriptions: loadSubscriptions,
   revenue: loadRevenue,
+  commissions: loadCommissions,
 };
 
 async function showSection(name) {
@@ -223,6 +225,8 @@ async function showSection(name) {
   document.querySelectorAll('.tab-section').forEach((s) =>
     s.classList.toggle('active', s.id === `section-${name}`));
   renderSectionFilters(name);
+  $('export-excel').style.display = name === 'commissions' ? 'none' : '';
+  $('export-csv').style.display = name === 'commissions' ? 'none' : '';
   await loadSection(name);
 }
 
@@ -378,8 +382,15 @@ async function loadRevenue() {
     { label: 'Abonnements — quantité', value: fmt(data.subscriptions.quantity), cls: 'red' },
     { label: 'Abonnements — montant', value: money(data.subscriptions.amount_total), sub: `${money(data.subscriptions.amount_in_period)} sur la période`, cls: 'red' },
     { label: 'Revenu total', value: money(t.amount_total), sub: `${money(t.amount_in_period)} sur la période`, cls: 'red' },
+    { label: 'Charges (période)', value: money(data.expenses.amount_in_period), sub: 'saisies dans l’administration', cls: 'orange' },
+    { label: 'Revenu réel (période)', value: money(data.real_revenue.amount_in_period), sub: 'revenus − charges', cls: 'green' },
+    { label: 'Revenu réel (total)', value: money(data.real_revenue.amount_total), cls: 'green' },
     { label: 'Évolution vs période précédente', value: evolution, sub: `période précédente : ${prevMoney}`, cls: 'accent' },
   ]);
+  const cats = data.expenses.by_category || [];
+  $('revenue-expenses-table').innerHTML = cats.length
+    ? `<div class="table-wrap"><table><thead><tr><th>Catégorie</th><th>Nombre</th><th>Montant</th></tr></thead><tbody>${cats.map((c) => `<tr><td>${escapeHtml(c.label)}</td><td>${fmt(c.count)}</td><td>${money(c.amount)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="empty">Aucune charge enregistrée sur cette période.</p>';
   const daily = t.daily || [];
   barChart('chart-revenue-daily',
     daily.map((d) => d.date),
@@ -388,6 +399,74 @@ async function loadRevenue() {
       { label: 'Abonnements', data: daily.map((d) => d.subscriptions), backgroundColor: '#a9dfd8' },
     ],
     true);
+}
+
+/* ── Commissions CP / présidents ─────────────────────────── */
+async function ensureCommissionFilters() {
+  if (commissionFiltersCache) return;
+  try {
+    const res = await fetch(`${API_BASE}/admin/statistics/commissions/filters/`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+    if (res.ok) commissionFiltersCache = await res.json();
+  } catch (_) { /* filtres optionnels */ }
+}
+
+function commissionsTable(rows, columns) {
+  if (!rows || !rows.length) return '<p class="empty">Aucune donnée sur cette période.</p>';
+  const head = columns.map((c) => `<th>${c.label}</th>`).join('');
+  const body = rows.map((r) => `<tr>${columns.map((c) => `<td>${c.value(r)}</td>`).join('')}</tr>`).join('');
+  return `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+async function loadCommissions() {
+  const hadFilters = !!commissionFiltersCache;
+  await ensureCommissionFilters();
+  if (!hadFilters) renderSectionFilters('commissions');
+  const params = {};
+  const uni = $('filter-commission-universite')?.value;
+  const president = $('filter-commission-president')?.value;
+  const cp = $('filter-commission-cp')?.value;
+  if (uni) params.universite_id = uni;
+  if (president) params.president_id = president;
+  if (cp) params.cp_id = cp;
+
+  const payload = await api('/admin/statistics/commissions/', params);
+  // Le backend renvoie désormais `{ data: ... }` comme les autres endpoints.
+  // Le repli garde l'onglet lisible si une ancienne version du serveur est
+  // encore chargée pendant un déploiement.
+  const data = payload.data || payload;
+  const g = data.global || {};
+  renderCards('commissions-cards', [
+    { label: 'Ventes individuelles', value: money(g.sales_amount), cls: 'red' },
+    { label: 'Commission CP (30 %)', value: money(g.cp_commission), cls: 'green' },
+    { label: 'Commission présidents (10 %)', value: money(g.president_commission), cls: 'accent' },
+    { label: 'Part plateforme (60 %)', value: money(g.platform_commission), cls: 'orange' },
+    { label: 'Commissions CP payées', value: money(g.cp_paid), cls: 'orange' },
+    { label: 'Commissions présidents payées', value: money(g.president_paid), cls: 'orange' },
+    { label: 'Reste CP', value: money(g.cp_remaining), cls: 'red' },
+    { label: 'Reste présidents', value: money(g.president_remaining), cls: 'red' },
+  ]);
+  $('commissions-cp-table').innerHTML = commissionsTable(data.cp_rows, [
+    { label: 'CP', value: (r) => escapeHtml(r.name) },
+    { label: 'Université', value: (r) => escapeHtml(r.universite || '—') },
+    { label: 'Ventes', value: (r) => money(r.sales_amount) },
+    { label: 'Commission CP', value: (r) => money(r.cp_commission) },
+    { label: 'Payé', value: (r) => money(r.paid) },
+    { label: 'Reste', value: (r) => money(r.remaining) },
+    { label: 'Statut', value: (r) => escapeHtml(r.status_label) },
+  ]);
+  $('commissions-president-table').innerHTML = commissionsTable(data.president_rows, [
+    { label: 'Président', value: (r) => escapeHtml(r.name) },
+    { label: 'Université', value: (r) => escapeHtml(r.universite) },
+    { label: 'Année', value: (r) => escapeHtml(r.academic_year) },
+    { label: 'CP', value: (r) => fmt(r.cp_count) },
+    { label: 'Ventes', value: (r) => money(r.sales_amount) },
+    { label: 'Commission 10 %', value: (r) => money(r.president_commission) },
+    { label: 'Payé', value: (r) => money(r.paid) },
+    { label: 'Reste', value: (r) => money(r.remaining) },
+    { label: 'Statut', value: (r) => escapeHtml(r.status_label) },
+  ]);
 }
 
 /* ── Filtres de section ───────────────────────────────────── */
@@ -416,6 +495,30 @@ function renderSectionFilters(name) {
       <select id="filter-${name}-service" onchange="loadSection('${name}')">
         <option value="">Tous</option>
         ${(servicesCache || []).map((s) => `<option value="${s.id}">${escapeHtml(s.nom)}</option>`).join('')}
+      </select>`;
+  } else if (name === 'commissions') {
+    const f = commissionFiltersCache || { universities: [], presidents: [], cps: [] };
+    html = `
+      <label for="filter-commission-universite">Université</label>
+      <select id="filter-commission-universite" onchange="loadSection('commissions')">
+        <option value="">Toutes</option>
+        ${f.universities.map((u) => `<option value="${u.universite_id}">${escapeHtml(u.universite__nom)}</option>`).join('')}
+      </select>
+      <label for="filter-commission-president">Président</label>
+      <select id="filter-commission-president" onchange="loadSection('commissions')">
+        <option value="">Tous</option>
+        ${f.presidents.map((p) => {
+          const nom = ((p.president__first_name || '') + ' ' + (p.president__last_name || '')).trim();
+          return `<option value="${p.president_id}">${escapeHtml(nom || p.president__username || '—')}</option>`;
+        }).join('')}
+      </select>
+      <label for="filter-commission-cp">CP</label>
+      <select id="filter-commission-cp" onchange="loadSection('commissions')">
+        <option value="">Tous</option>
+        ${f.cps.map((c) => {
+          const nom = ((c.first_name || '') + ' ' + (c.last_name || '')).trim();
+          return `<option value="${c.id}">${escapeHtml(nom || c.username || '—')}</option>`;
+        }).join('')}
       </select>`;
   }
   container.innerHTML = html;

@@ -68,7 +68,13 @@ Quand un CP **valide un résumé** :
    - `sender_id` = ID du CP
 
 3. **Destinataires** = tous les utilisateurs correspondant à cette université + filière + promotion
-4. **Le CP REÇOIT sa propre notification** (pas d'exclusion)
+4. **Le CP REÇOIT sa propre notification** (pas d'exclusion). En plus du
+   ciblage par cohorte, `sender_id` est transmis à la tâche : si le profil du
+   CP ne correspond pas aux identifiants du cours, il est ajouté explicitement
+   aux destinataires. Il reçoit donc toujours la publication.
+5. **Confirmation personnelle** : `notify_summary_validated_cp` crée en plus
+   une notification « ✅ Résumé validé » pour le CP validateur. Elle est
+   idempotente (une relance Celery ne crée pas de doublon).
 
 ### Exemple
 

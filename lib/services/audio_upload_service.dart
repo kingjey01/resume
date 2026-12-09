@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/audio_draft_service.dart';
+import 'upload_keep_alive_stub.dart'
+    if (dart.library.js_interop) 'upload_keep_alive_web.dart';
 
 /// Phase réelle d'un envoi audio (tâche 59).
 ///
@@ -48,6 +50,10 @@ class AudioUploadSnapshot {
   final String message;
   final int? sessionId;
 
+  // Tâche 76 — volume transféré (octets), pour le suivi détaillé.
+  final int? sentBytes;
+  final int? totalBytes;
+
   const AudioUploadSnapshot({
     required this.draftId,
     required this.key,
@@ -55,6 +61,8 @@ class AudioUploadSnapshot {
     this.progress,
     required this.message,
     this.sessionId,
+    this.sentBytes,
+    this.totalBytes,
   });
 
   bool get enCours =>
@@ -63,14 +71,15 @@ class AudioUploadSnapshot {
       phase == AudioUploadPhase.uploading;
 
   bool get reprisePossible =>
-      phase == AudioUploadPhase.interrupted ||
-      phase == AudioUploadPhase.failed;
+      phase == AudioUploadPhase.interrupted || phase == AudioUploadPhase.failed;
 
   AudioUploadSnapshot copyWith({
     AudioUploadPhase? phase,
     double? progress,
     String? message,
     int? sessionId,
+    int? sentBytes,
+    int? totalBytes,
     bool progressIndetermine = false,
   }) {
     return AudioUploadSnapshot(
@@ -80,6 +89,8 @@ class AudioUploadSnapshot {
       progress: progressIndetermine ? null : (progress ?? this.progress),
       message: message ?? this.message,
       sessionId: sessionId ?? this.sessionId,
+      sentBytes: progressIndetermine ? null : (sentBytes ?? this.sentBytes),
+      totalBytes: totalBytes ?? this.totalBytes,
     );
   }
 }
@@ -159,8 +170,14 @@ class AudioUploadService {
       key: key,
       phase: AudioUploadPhase.preparing,
       message: 'Préparation de l\'envoi…',
+      totalBytes: audioBytes.length,
     );
     _emettre(snapshot);
+
+    // Tâche 77 — best-effort Web : wake lock et avertissement beforeunload.
+    try {
+      await UploadKeepAlive.begin();
+    } catch (_) {}
 
     try {
       await _drafts.setUploadState(draft.id, 'uploading');
@@ -172,12 +189,21 @@ class AudioUploadService {
         mimeType: mimeType,
         metadata: metadata,
         idempotenceKey: key,
+        // Un renouvellement de jeton doit abandonner l'ancienne tâche native
+        // et son ancien en-tête, tout en conservant la clé d'idempotence.
+        previousNativeTaskId: draft.nativeTaskId,
+        onNativeTaskId: (taskId) async {
+          draft.nativeTaskId = taskId;
+          await _drafts.setNativeTaskId(draft.id, taskId);
+        },
         onSendProgress: (sent, total) {
           final ratio = total > 0 ? sent / total : null;
           snapshot = snapshot.copyWith(
             phase: AudioUploadPhase.uploading,
             progress: ratio,
             message: 'Envoi en cours…',
+            sentBytes: sent,
+            totalBytes: total,
             progressIndetermine: ratio == null,
           );
           _emettre(snapshot);
@@ -211,6 +237,8 @@ class AudioUploadService {
                 phase: phase,
                 progress: 1.0,
                 message: 'Envoi terminé, confirmation du serveur…',
+                sentBytes: snapshot.totalBytes,
+                totalBytes: snapshot.totalBytes,
               );
           }
           _emettre(snapshot);
@@ -229,6 +257,8 @@ class AudioUploadService {
         progress: 1.0,
         message: 'Envoi terminé.',
         sessionId: sessionId is int ? sessionId : null,
+        sentBytes: snapshot.totalBytes,
+        totalBytes: snapshot.totalBytes,
       ));
       return response;
     } catch (_) {
@@ -239,15 +269,17 @@ class AudioUploadService {
         interrompu ? 'pending' : 'failed',
       );
       _emettre(snapshot.copyWith(
-        phase: interrompu
-            ? AudioUploadPhase.interrupted
-            : AudioUploadPhase.failed,
+        phase:
+            interrompu ? AudioUploadPhase.interrupted : AudioUploadPhase.failed,
         message: interrompu
             ? 'Envoi interrompu — le fichier est conservé.'
             : 'L\'envoi a échoué.',
       ));
       rethrow;
     } finally {
+      try {
+        await UploadKeepAlive.end();
+      } catch (_) {}
       WidgetsBinding.instance.removeObserver(observateur);
     }
   }

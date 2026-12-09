@@ -6,9 +6,13 @@ import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
+import 'package:resume_plus_clean/services/snackbar_service.dart';
 // Configuration Firebase Web (lue depuis web/firebase-config.js).
 import 'fcm_web_settings_stub.dart'
     if (dart.library.js_interop) 'fcm_web_settings_web.dart';
+// Accès direct à l'API Notification (prompt dans le geste utilisateur).
+import 'fcm_web_permission_stub.dart'
+    if (dart.library.js_interop) 'fcm_web_permission_web.dart';
 
 // ─── Background handler (top-level, hors classe) ─────────────────────────────
 // Appelé dans un isolate séparé quand app est en background ou terminée.
@@ -36,6 +40,8 @@ class FcmService {
 
   String? _currentToken;
   String? _webVapidKey;
+  bool _webInitialized = false;
+  bool _mobileInitialized = false;
 
   // Canal de notifications locales pour foreground
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
@@ -66,9 +72,17 @@ class FcmService {
     // arrière-plan. On initialise Firebase avec la configuration Web lue dans
     // `web/firebase-config.js`, puis on enregistre le jeton.
     if (kIsWeb) {
+      if (_webInitialized) return;
       await _initializeWeb();
+      _webInitialized = true;
       return;
     }
+
+    // Sur mobile, `initialize()` est aussi rappelé au démarrage et après
+    // login. Sans ce garde, chaque appel ajoutait un nouvel abonnement
+    // `onMessage`/`onTokenRefresh` : notifications locales en double et
+    // enregistrements de jeton concurrents.
+    if (_mobileInitialized) return;
 
     // 1. Enregistrer le handler background
     FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
@@ -115,6 +129,7 @@ class FcmService {
 
     // 6. Handlers de messages
     _setupMessageHandlers();
+    _mobileInitialized = true;
 
     debugPrint('✅ [FCM] Service initialisé (pré-auth)');
   }
@@ -129,11 +144,16 @@ class FcmService {
 
     _webVapidKey = settings.vapidKey;
 
-    // `main.dart` a déjà tenté Firebase.initializeApp() sans options : sur Web,
-    // cet appel échoue proprement (try/catch) et aucun app n'est créé. On
-    // initialise donc ici avec les options Web.
-    if (Firebase.apps.isEmpty) {
+    // Tâche 74 — ne JAMAIS interroger Firebase.apps avant initializeApp :
+    // sur Safari iOS, le global `firebase_core` n'est pas encore chargé et le
+    // getter `Firebase.apps` lève « Null check operator used on a null value ».
+    // `initializeApp` déclenche le chargement du SDK ; un second appel avec
+    // les mêmes options renvoie l'app existante, un conflit réel est signalé
+    // par `duplicate-app`.
+    try {
       await Firebase.initializeApp(options: settings.options);
+    } on FirebaseException catch (e) {
+      if (e.code != 'duplicate-app') rethrow;
     }
 
     // La permission est demandée au moment de l'enregistrement du jeton
@@ -149,6 +169,19 @@ class FcmService {
       } else {
         NotificationService().refresh();
       }
+
+      // Tâche 74 — affichage au premier plan. En arrière-plan, c'est
+      // firebase-messaging-sw.js qui affiche la notification système.
+      final title =
+          message.notification?.title ?? message.data['title']?.toString();
+      final body =
+          message.notification?.body ?? message.data['body']?.toString();
+      if (title != null && title.isNotEmpty) {
+        SnackbarService.show(
+          body != null && body.isNotEmpty ? '$title\n$body' : title,
+          duration: const Duration(seconds: 5),
+        );
+      }
     });
 
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
@@ -158,7 +191,11 @@ class FcmService {
 
     _messaging.onTokenRefresh.listen((newToken) async {
       _currentToken = newToken;
-      await _api.registerFcmToken(newToken, deviceType: 'web');
+      try {
+        await _api.registerFcmToken(newToken, deviceType: 'web');
+      } catch (e) {
+        debugPrint('⚠️ [FCM Web] Rafraîchissement token non enregistré: $e');
+      }
     });
 
     debugPrint('✅ [FCM Web] Push initialisé.');
@@ -169,44 +206,151 @@ class FcmService {
     if (kIsWeb) {
       final vapidKey = _webVapidKey;
       if (vapidKey == null) return null;
-      return _messaging.getToken(vapidKey: vapidKey);
+      try {
+        return await _messaging.getToken(vapidKey: vapidKey);
+      } catch (e) {
+        // Au tout premier appel, le service worker Firebase peut ne pas être
+        // encore activé (« no active service worker »). Le plugin réessaie
+        // immédiatement ; on ajoute un second essai différé pour laisser
+        // l'activation se terminer.
+        debugPrint(
+          '⚠️ [FCM Web] getToken échoué, nouvel essai après activation: $e',
+        );
+        await Future<void>.delayed(const Duration(seconds: 2));
+        return await _messaging.getToken(vapidKey: vapidKey);
+      }
     }
     return _messaging.getToken();
   }
 
-  /// À APPELER APRÈS LE LOGIN
-  /// Récupère le token actuel et l'envoie au backend avec le user authentifié
-  Future<bool> registerCurrentUserToken() async {
+  /// À APPELER APRÈS LE LOGIN.
+  ///
+  /// - Mobile : comportement inchangé (la permission a été demandée à
+  ///   l'initialisation) ;
+  /// - Web : n'affiche JAMAIS de demande de permission. Le jeton n'est
+  ///   récupéré que si l'utilisateur a déjà accordé les notifications.
+  ///   Pour déclencher la demande, utiliser
+  ///   [requestWebPushPermissionAndRegister] depuis une action utilisateur.
+  Future<bool> registerCurrentUserToken(
+      {bool requestWebPermission = false}) async {
     try {
-      if (kIsWeb && _webVapidKey != null) {
-        final granted = await _requestPermissions();
-        if (!granted) {
-          debugPrint('⚠️ [FCM Web] Permission notifications refusée.');
+      if (kIsWeb) {
+        await initialize();
+        if (_webVapidKey == null) {
+          debugPrint('ℹ️ [FCM Web] Configuration absente — jeton non demandé.');
+          return false;
+        }
+        var autorise = await _permissionWebAccordee();
+        if (!autorise && requestWebPermission) {
+          autorise = await _requestPermissions();
+        }
+        if (!autorise) {
+          debugPrint('⚠️ [FCM Web] Permission notifications non accordée.');
           return false;
         }
       }
-      final token = await _getToken();
-      if (token == null) {
-        debugPrint('⚠️ [FCM] Aucun token disponible (permissions refusées?)');
-        return false;
-      }
-
-      _currentToken = token;
-      debugPrint('📱 [FCM] Token récupéré: ...${token.substring(token.length - 10)}');
-
-      // Toujours envoyer au backend après login (FORCE)
-      // — pas de check token != _currentToken pour gérer le changement d'user
-      final success = await _api.registerFcmToken(token, deviceType: _deviceType());
-      if (success) {
-        debugPrint('✅ [FCM] Token enregistré pour le user actuel');
-      } else {
-        debugPrint('❌ [FCM] Échec enregistrement token');
-      }
-      return success;
+      return await _enregistrerToken(_deviceType());
     } catch (e) {
       debugPrint('❌ [FCM] Erreur registerCurrentUserToken: $e');
       return false;
     }
+  }
+
+  /// Web : enregistre le jeton uniquement si la permission est DÉJÀ accordée.
+  ///
+  /// Utilisable au démarrage et après l'auto-login : ne déclenche aucun
+  /// prompt, donc aucun blocage lié à l'absence de geste utilisateur.
+  Future<bool> registerWebTokenIfAlreadyGranted() async {
+    if (!kIsWeb) return false;
+    try {
+      await initialize();
+      if (_webVapidKey == null) return false;
+      if (!await _permissionWebAccordee()) return false;
+      return await _enregistrerToken('web');
+    } catch (e) {
+      debugPrint('⚠️ [FCM Web] Enregistrement silencieux impossible: $e');
+      return false;
+    }
+  }
+
+  /// Web : demande la permission puis enregistre le jeton.
+  ///
+  /// À appeler depuis un tap (bouton « Activer les notifications »). Le prompt
+  /// navigateur est déclenché DIRECTEMENT, avant tout await réseau, pour que
+  /// Safari iOS conserve le geste utilisateur.
+  Future<bool> requestWebPushPermissionAndRegister() async {
+    if (!kIsWeb) return false;
+    try {
+      final permission = await requestWebNotificationPermission();
+      debugPrint('🔔 [FCM Web] Permission navigateur: $permission');
+
+      if (permission == 'unsupported') {
+        debugPrint(
+          '⚠️ [FCM Web] API Notification indisponible (PWA non installée ?).',
+        );
+        return false;
+      }
+      if (permission != 'granted') {
+        debugPrint('⚠️ [FCM Web] Permission non accordée: $permission');
+        return false;
+      }
+
+      await initialize();
+      if (_webVapidKey == null) {
+        debugPrint('⚠️ [FCM Web] Configuration Firebase absente.');
+        return false;
+      }
+      return await _enregistrerToken('web');
+    } catch (e) {
+      debugPrint('❌ [FCM Web] Activation impossible: $e');
+      return false;
+    }
+  }
+
+  /// État de la permission de notifications sur Web (null hors Web).
+  Future<AuthorizationStatus?> webNotificationStatus() async {
+    if (!kIsWeb) return null;
+    switch (webNotificationPermission()) {
+      case 'granted':
+        return AuthorizationStatus.authorized;
+      case 'denied':
+        return AuthorizationStatus.denied;
+      case 'default':
+        return AuthorizationStatus.notDetermined;
+      default:
+        return null;
+    }
+  }
+
+  /// Vrai si l'API Notification existe dans ce navigateur/PWA.
+  bool get isWebNotificationSupported =>
+      kIsWeb && isWebNotificationApiAvailable;
+
+  /// Vrai si le push Web est réellement configuré (Firebase + VAPID).
+  bool get isWebPushConfigured => kIsWeb && _webVapidKey != null;
+
+  bool _permissionWebAccordee() => webNotificationPermission() == 'granted';
+
+  Future<bool> _enregistrerToken(String deviceType) async {
+    final token = await _getToken();
+    if (token == null) {
+      debugPrint('⚠️ [FCM] Aucun token disponible (permissions refusées?)');
+      return false;
+    }
+
+    _currentToken = token;
+    debugPrint(
+        '📱 [FCM] Token récupéré: ...${token.substring(token.length - 10)}');
+
+    // Toujours envoyer au backend après login (FORCE)
+    // — pas de check token != _currentToken pour gérer le changement d'user
+    final success = await _api.registerFcmToken(token, deviceType: deviceType);
+    if (success) {
+      debugPrint('✅ [FCM] Token enregistré pour le user actuel');
+    } else {
+      debugPrint('❌ [FCM] Échec enregistrement token');
+    }
+    return success;
   }
 
   // ─── Permissions ─────────────────────────────────────────────────────────
@@ -222,8 +366,9 @@ class FcmService {
       criticalAlert: false,
     );
 
-    final granted = settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional;
+    final granted =
+        settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
 
     debugPrint(granted
         ? '✅ [FCM] Permissions accordées'
@@ -243,7 +388,8 @@ class FcmService {
         _currentToken = token;
         // FORCE l'envoi (pas de check d'égalité avec _currentToken)
         await _api.registerFcmToken(token, deviceType: _deviceType());
-        debugPrint('📱 [FCM] Token enregistré (force): ...${token.substring(token.length - 10)}');
+        debugPrint(
+            '📱 [FCM] Token enregistré (force): ...${token.substring(token.length - 10)}');
       }
       return token;
     } catch (e) {
@@ -258,13 +404,14 @@ class FcmService {
     try {
       // 1. D'abord récupérer le token actuel s'il n'est pas en cache
       final token = _currentToken ?? await _getToken();
-      
+
       // 2. Désactiver côté backend (pendant que le JWT est encore valide)
       if (token != null) {
-        debugPrint('🗑️ [FCM] Désactivation token côté backend: ...${token.substring(token.length - 10)}');
+        debugPrint(
+            '🗑️ [FCM] Désactivation token côté backend: ...${token.substring(token.length - 10)}');
         await _api.unregisterFcmToken(token);
       }
-      
+
       // 3. Supprimer côté Firebase (force la régénération au prochain getToken)
       await _messaging.deleteToken();
       _currentToken = null;
@@ -292,8 +439,9 @@ class FcmService {
     );
 
     // Créer le canal Android
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final androidPlugin =
+        _localNotifications.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.createNotificationChannel(_channel);
   }
 
@@ -328,7 +476,8 @@ class FcmService {
           largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
           playSound: true,
           enableVibration: true,
-          number: badgeCount, // Compteur de non lues sur la notification (Android 8+)
+          number:
+              badgeCount, // Compteur de non lues sur la notification (Android 8+)
           styleInformation: BigTextStyleInformation(
             notification.body ?? '',
             htmlFormatBigText: false,
@@ -372,7 +521,8 @@ class FcmService {
     // App terminée → tap sur notification
     _messaging.getInitialMessage().then((message) {
       if (message != null) {
-        debugPrint('🚀 [FCM TERMINATED] App ouverte via notification: ${message.data}');
+        debugPrint(
+            '🚀 [FCM TERMINATED] App ouverte via notification: ${message.data}');
         NotificationService().refresh();
         _handleNotificationPayload(_buildPayload(message.data));
       }

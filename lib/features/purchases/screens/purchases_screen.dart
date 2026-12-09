@@ -5,6 +5,7 @@ import 'package:resume_plus_clean/providers/tab_refresh_provider.dart';
 import 'package:resume_plus_clean/models/summary.dart';
 import 'package:resume_plus_clean/features/summary_details/screens/summary_details_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
 
 class PurchasesScreen extends ConsumerStatefulWidget {
   const PurchasesScreen({super.key});
@@ -16,7 +17,10 @@ class PurchasesScreen extends ConsumerStatefulWidget {
 class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  late final SearchDebouncer _searchDebouncer;
+  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  String _searchDraft = '';
 
   // Contrôleurs de scroll pour la pagination au seuil (au lieu de charger
   // toutes les pages dès que le footer devient visible).
@@ -27,6 +31,16 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        setState(() => _searchQuery = query);
+        // Recherche serveur : les deux onglets parcourent toutes leurs pages,
+        // pas seulement celles déjà chargées.
+        ref.read(purchasedSummariesProvider.notifier).setSearch(query);
+        ref.read(purchaseHistoryProvider.notifier).setSearch(query);
+      },
+    );
     _summaryScrollController.addListener(_onSummaryScroll);
     _historyScrollController.addListener(_onHistoryScroll);
   }
@@ -35,6 +49,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
   void dispose() {
     _summaryScrollController.dispose();
     _historyScrollController.dispose();
+    _searchController.dispose();
+    _searchDebouncer.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -122,15 +138,23 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                     borderRadius: BorderRadius.circular(23),
                   ),
                   child: TextField(
+                    controller: _searchController,
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: 'Rechercher...',
                       hintStyle: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14),
                       prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.8)),
-                      suffixIcon: _searchQuery.isNotEmpty
+                      suffixIcon: _searchDraft.isNotEmpty
                           ? IconButton(
                               icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 20),
-                              onPressed: () => setState(() => _searchQuery = ''),
+                              onPressed: () {
+                                _searchController.clear();
+                                _searchDebouncer.clear();
+                                setState(() {
+                                  _searchDraft = '';
+                                  _searchQuery = '';
+                                });
+                              },
                             )
                           : null,
                       border: InputBorder.none,
@@ -139,7 +163,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       filled: false,
                     ),
-                    onChanged: (value) => setState(() => _searchQuery = value),
+                    onChanged: (value) {
+                      setState(() => _searchDraft = value);
+                      _searchDebouncer.update(value);
+                    },
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -197,7 +224,6 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
         // objet Summary (une carte par résumé — pas de doublon, même si
         // plusieurs transactions complétées existent en base).
         extraFilter: (p) => p is Map && p['titre'] != null,
-        searchText: (p) => _getPropertySafely(p, 'titre', ''),
         itemBuilder: (summary) => _buildPurchasedSummaryCard(summary),
         scrollController: _summaryScrollController,
       ),
@@ -369,11 +395,6 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
             : 'Vos paiements apparaîtront ici',
         errorTitle: 'Erreur lors du chargement de l\'historique',
         extraFilter: (p) => true,
-        searchText: (p) {
-          final title = _getPropertySafely(p, 'summary_title', '');
-          final txn = _getPropertySafely(p, 'transaction_id', '');
-          return '$title $txn';
-        },
         itemBuilder: (purchase) {
           try {
             return _buildPaymentHistoryCard(purchase);
@@ -401,7 +422,6 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     required IconData emptyIcon,
     required String errorTitle,
     required bool Function(dynamic) extraFilter,
-    required String Function(dynamic) searchText,
     required Widget Function(dynamic) itemBuilder,
     ScrollController? scrollController,
   }) {
@@ -412,11 +432,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
       return _buildErrorState(errorTitle);
     }
 
-    final query = _searchQuery.toLowerCase();
-    final items = state.items
-        .where(extraFilter)
-        .where((p) => searchText(p).toLowerCase().contains(query))
-        .toList();
+    // Le filtrage texte est fait par le serveur (`/purchases/?search=` et
+    // `/summaries/achetes/?search=`) : on n'applique aucun second filtre local
+    // qui masquerait des résultats non encore chargés.
+    final items = state.items.where(extraFilter).toList();
 
     if (items.isEmpty) {
       return _buildEmptyState(icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle);

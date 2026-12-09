@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'audio_draft_storage_stub.dart'
+    if (dart.library.io) 'audio_draft_storage_io.dart'
+    if (dart.library.js_interop) 'audio_draft_storage_web.dart';
 
 /// Données d'un brouillon audio.
 class AudioDraft {
@@ -31,6 +32,15 @@ class AudioDraft {
   String? professeurNom;
   int? professeurId;
 
+  // Tâche 76 — suivi et isolation des comptes.
+  /// Taille du fichier audio (octets), pour le suivi de transfert.
+  int? fileSize;
+
+  /// Téléphone du compte propriétaire (le compte Muhtasari+ est identifié par
+  /// son numéro). Empêche un autre compte du même navigateur de voir les
+  /// brouillons du précédent.
+  String? ownerPhone;
+
   // ── ENVOI EN ARRIÈRE-PLAN / REPRISE (tâche 58) ────────────────────────
   //
   // La clé d'idempotence est générée avec le brouillon et CONSERVÉE entre les
@@ -42,6 +52,11 @@ class AudioDraft {
   String? uploadState;
   int? sessionId;
   DateTime? uploadUpdatedAt;
+
+  /// Identifiant de la tâche native courante (WorkManager/URLSession ou
+  /// Background Fetch). Il change lors d'un renouvellement de jeton, tandis
+  /// que `idempotenceKey` reste identique côté serveur.
+  String? nativeTaskId;
 
   AudioDraft({
     required this.id,
@@ -63,10 +78,13 @@ class AudioDraft {
     DateTime? createdAt,
     this.professeurNom,
     this.professeurId,
+    this.fileSize,
+    this.ownerPhone,
     this.idempotenceKey,
     this.uploadState,
     this.sessionId,
     this.uploadUpdatedAt,
+    this.nativeTaskId,
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -88,10 +106,13 @@ class AudioDraft {
         'createdAt': createdAt.toIso8601String(),
         'professeurNom': professeurNom,
         'professeurId': professeurId,
+        'fileSize': fileSize,
+        'ownerPhone': ownerPhone,
         'idempotenceKey': idempotenceKey,
         'uploadState': uploadState,
         'sessionId': sessionId,
         'uploadUpdatedAt': uploadUpdatedAt?.toIso8601String(),
+        'nativeTaskId': nativeTaskId,
       };
 
   factory AudioDraft.fromJson(Map<String, dynamic> json) => AudioDraft(
@@ -115,12 +136,15 @@ class AudioDraft {
             : DateTime.now(),
         professeurNom: json['professeurNom'] as String?,
         professeurId: json['professeurId'] as int?,
+        fileSize: json['fileSize'] as int?,
+        ownerPhone: json['ownerPhone'] as String?,
         idempotenceKey: json['idempotenceKey'] as String?,
         uploadState: json['uploadState'] as String?,
         sessionId: json['sessionId'] as int?,
         uploadUpdatedAt: json['uploadUpdatedAt'] != null
             ? DateTime.tryParse(json['uploadUpdatedAt'] as String)
             : null,
+        nativeTaskId: json['nativeTaskId'] as String?,
       );
 
   String get durationFormatted {
@@ -141,8 +165,12 @@ class AudioDraft {
 /// - métadonnées (liste JSON) → SharedPreferences
 class AudioDraftService {
   static const String _draftListKey = 'audio_draft_list';
-  static const String _draftDir = 'drafts';
   static const int maxDrafts = 5;
+
+  /// Dernière erreur de stockage (quota IndexedDB, stockage indisponible…).
+  /// Permet à l'interface d'afficher un message précis plutôt que « limite
+  /// atteinte ».
+  String? lastStorageError;
 
   // ─── Singleton ──────────────────────────────────────────────────
   static final AudioDraftService _instance = AudioDraftService._internal();
@@ -153,8 +181,12 @@ class AudioDraftService {
 
   /// Clé d'idempotence d'un envoi (tâche 58). Suffisamment unique pour
   /// distinguer deux audios, et stable tant que le MÊME audio est réessayé.
+  ///
+  /// `1 << 32` vaut 0 en JavaScript (les décalages sont 32 bits) : sur Web,
+  /// `Random.nextInt(0)` levait une RangeError avant même de créer le
+  /// brouillon. On reste donc sous 2^31.
   static String nouvelleCleIdempotence() =>
-      '${DateTime.now().microsecondsSinceEpoch}-${_alea.nextInt(1 << 32)}';
+      '${DateTime.now().microsecondsSinceEpoch}-${_alea.nextInt(0x7FFFFFFF)}';
 
   // ─── CRUD : Liste ───────────────────────────────────────────────
 
@@ -179,8 +211,20 @@ class AudioDraftService {
 
   // ─── CRUD : Ajouter ─────────────────────────────────────────────
 
-  /// Ajoute un brouillon. Retourne `true` si succès, `false` si limite atteinte.
+  /// Brouillons appartenant au compte identifié par [ownerPhone].
+  ///
+  /// Les brouillons sans propriétaire (créés avant la tâche 76) ne sont pas
+  /// exposés ici : cela évite qu'un autre compte du même navigateur les voie.
+  Future<List<AudioDraft>> listDraftsForOwner(String? ownerPhone) async {
+    if (ownerPhone == null || ownerPhone.isEmpty) return [];
+    final drafts = await listDrafts();
+    return drafts.where((d) => d.ownerPhone == ownerPhone).toList();
+  }
+
+  /// Ajoute un brouillon. Retourne `true` si succès, `false` si limite atteinte
+  /// ou si le stockage audio est indisponible.
   Future<bool> addDraft(AudioDraft draft) async {
+    lastStorageError = null;
     final drafts = await listDrafts();
 
     if (drafts.length >= maxDrafts) {
@@ -192,18 +236,30 @@ class AudioDraftService {
     // brouillon pour toutes les tentatives suivantes.
     draft.idempotenceKey ??= nouvelleCleIdempotence();
 
-    // Sauvegarder le fichier audio
-    if (draft.audioBytes != null && draft.audioFilePath == null) {
-      final filePath = await _writeAudioFile(
-        draft.audioBytes!,
-        '${draft.id}.${_extensionFromMime(draft.mimeType ?? 'audio/m4a')}',
-      );
-      draft.audioFilePath = filePath;
+    // Persister l'audio : fichier local sur mobile, IndexedDB sur Web.
+    if (draft.audioBytes != null && draft.audioBytes!.isNotEmpty) {
+      try {
+        draft.audioFilePath = await storageSaveAudio(
+          draft.id,
+          draft.audioBytes!,
+          draft.mimeType ?? 'audio/m4a',
+        );
+        // Les octets sont désormais persistés : pas de seconde copie en
+        // mémoire. Sur Web, audioFilePath reste null (IndexedDB).
+        draft.audioBytes = null;
+      } catch (e) {
+        print('❌ AudioDraft: stockage audio impossible: $e');
+        lastStorageError =
+            'Impossible de conserver l\'audio : stockage du navigateur '
+            'indisponible ou plein.';
+        return false;
+      }
     }
 
     drafts.insert(0, draft);
     await _persistList(drafts);
-    print('💾 AudioDraft: brouillon ajouté (${draft.fileName}) — total: ${drafts.length}');
+    print(
+        '💾 AudioDraft: brouillon ajouté (${draft.fileName}) — total: ${drafts.length}');
     return true;
   }
 
@@ -225,15 +281,12 @@ class AudioDraftService {
     if (draft == null) return null;
 
     if (draft.audioBytes != null) return draft.audioBytes;
-    if (draft.audioFilePath != null) {
-      try {
-        final file = File(draft.audioFilePath!);
-        if (await file.exists()) return await file.readAsBytes();
-      } catch (e) {
-        print('⚠️ AudioDraft: erreur lecture fichier $id: $e');
-      }
+    try {
+      return await storageLoadAudio(draft.id, draft.audioFilePath);
+    } catch (e) {
+      print('⚠️ AudioDraft: erreur lecture audio $id: $e');
+      return null;
     }
-    return null;
   }
 
   // ─── CRUD : Mettre à jour ───────────────────────────────────────
@@ -242,6 +295,7 @@ class AudioDraftService {
   /// fichier audio). Si [updated.audioBytes] est fourni, le fichier audio
   /// est réécrit sur disque (l'ancien est supprimé si l'extension change).
   Future<void> updateDraft(AudioDraft updated) async {
+    lastStorageError = null;
     final drafts = await listDrafts();
     final index = drafts.indexWhere((d) => d.id == updated.id);
     if (index == -1) return;
@@ -251,22 +305,32 @@ class AudioDraftService {
     updated.idempotenceKey ??=
         drafts[index].idempotenceKey ?? nouvelleCleIdempotence();
 
-    // Réécrire le fichier audio si de nouveaux bytes sont fournis.
-    if (updated.audioBytes != null) {
-      final oldFile = drafts[index].audioFilePath;
-      final newPath = await _writeAudioFile(
-        updated.audioBytes!,
-        '${updated.id}.${_extensionFromMime(updated.mimeType ?? 'audio/m4a')}',
-      );
-      updated.audioFilePath = newPath;
+    // Réécrire l'audio si de nouveaux bytes sont fournis.
+    if (updated.audioBytes != null && updated.audioBytes!.isNotEmpty) {
+      final oldPath = drafts[index].audioFilePath;
+      try {
+        final newPath = await storageSaveAudio(
+          updated.id,
+          updated.audioBytes!,
+          updated.mimeType ?? 'audio/m4a',
+        );
+        updated.audioFilePath = newPath;
+        updated.audioBytes = null;
 
-      if (oldFile != null && oldFile != newPath) {
-        try {
-          final old = File(oldFile);
-          if (await old.exists()) await old.delete();
-        } catch (e) {
-          print('⚠️ AudioDraft: erreur suppression ancien fichier ${updated.id}: $e');
+        if (oldPath != null && oldPath != newPath) {
+          try {
+            await storageDeleteAudio(updated.id, oldPath);
+          } catch (e) {
+            print(
+                '⚠️ AudioDraft: erreur suppression ancien audio ${updated.id}: $e');
+          }
         }
+      } catch (e) {
+        print('❌ AudioDraft: mise à jour audio impossible: $e');
+        lastStorageError =
+            'Impossible de conserver l\'audio : stockage du navigateur '
+            'indisponible ou plein.';
+        return;
       }
     }
 
@@ -277,16 +341,15 @@ class AudioDraftService {
 
   // ─── CRUD : Supprimer ───────────────────────────────────────────
 
-  /// Supprime un brouillon par son ID (fichier + métadonnées).
+  /// Supprime un brouillon par son ID (audio + métadonnées).
   Future<void> deleteDraft(String id) async {
-    // Supprimer le fichier audio
+    // Supprimer l'audio (fichier local ou entrée IndexedDB).
     final draft = await getDraft(id);
-    if (draft?.audioFilePath != null) {
+    if (draft != null) {
       try {
-        final file = File(draft!.audioFilePath!);
-        if (await file.exists()) await file.delete();
+        await storageDeleteAudio(draft.id, draft.audioFilePath);
       } catch (e) {
-        print('⚠️ AudioDraft: erreur suppression fichier $id: $e');
+        print('⚠️ AudioDraft: erreur suppression audio $id: $e');
       }
     }
 
@@ -294,7 +357,8 @@ class AudioDraftService {
     final drafts = await listDrafts();
     drafts.removeWhere((d) => d.id == id);
     await _persistList(drafts);
-    print('🗑️ AudioDraft: brouillon supprimé ($id) — restants: ${drafts.length}');
+    print(
+        '🗑️ AudioDraft: brouillon supprimé ($id) — restants: ${drafts.length}');
   }
 
   // ─── CRUD : Compter ─────────────────────────────────────────────
@@ -337,6 +401,16 @@ class AudioDraftService {
     await _persistList(drafts);
   }
 
+  /// Mémorise l'identifiant de la tâche native courante (renouvellement de
+  /// jeton inclus). La clé d'idempotence serveur, elle, ne change pas.
+  Future<void> setNativeTaskId(String id, String taskId) async {
+    final drafts = await listDrafts();
+    final index = drafts.indexWhere((d) => d.id == id);
+    if (index == -1) return;
+    drafts[index].nativeTaskId = taskId;
+    await _persistList(drafts);
+  }
+
   /// Brouillons dont l'envoi n'a pas encore été confirmé par le serveur.
   Future<List<AudioDraft>> listPendingUploads() async {
     final drafts = await listDrafts();
@@ -364,34 +438,5 @@ class AudioDraftService {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(drafts.map((d) => d.toJson()).toList());
     await prefs.setString(_draftListKey, encoded);
-  }
-
-  // ─── Helper fichier ─────────────────────────────────────────────
-
-  Future<String> _writeAudioFile(Uint8List bytes, String fileName) async {
-    final dir = await getApplicationDocumentsDirectory();
-    final draftDir = Directory('${dir.path}/$_draftDir');
-    if (!await draftDir.exists()) {
-      await draftDir.create(recursive: true);
-    }
-
-    final file = File('${draftDir.path}/$fileName');
-    await file.writeAsBytes(bytes);
-    return file.path;
-  }
-
-  String _extensionFromMime(String mime) {
-    switch (mime) {
-      case 'audio/wav':
-        return 'wav';
-      case 'audio/mp3':
-      case 'audio/mpeg':
-        return 'mp3';
-      case 'audio/ogg':
-      case 'audio/webm':
-        return 'ogg';
-      default:
-        return 'm4a';
-    }
   }
 }

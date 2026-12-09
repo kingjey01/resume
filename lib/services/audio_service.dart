@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'web_audio_service.dart';
+import 'web_audio_service_stub.dart'
+    if (dart.library.js_interop) 'web_audio_service.dart';
 
 /// Service audio unifié qui utilise la bonne implémentation selon la plateforme.
 ///
@@ -44,6 +45,9 @@ class AudioService {
   /// Les callbacks asynchrones (completionHandler, errorHandler) vérifient ce
   /// compteur avant d'agir — si la génération a changé entre-temps, ils
   /// s'ignorent.  Élimine la race condition speak()→stop()→callback tardif.
+  // Compteur conservé pour l'ordre des callbacks natifs ; les gardes réelles
+  // reposent sur _isPlaying/_isPaused.
+  // ignore: unused_field
   int _generation = 0;
 
   // Callbacks pour les événements
@@ -62,12 +66,12 @@ class AudioService {
       if (kIsWeb) {
         _webAudioService = WebAudioService();
         final success = await _webAudioService!.initialize().timeout(
-              const Duration(seconds: 5),
-              onTimeout: () {
-                debugPrint('⏱️ AudioService Web: timeout init');
-                return false;
-              },
-            );
+          const Duration(seconds: 5),
+          onTimeout: () {
+            debugPrint('⏱️ AudioService Web: timeout init');
+            return false;
+          },
+        );
         if (success) {
           _setupWebCallbacks();
           _isInitialized = true;
@@ -94,7 +98,8 @@ class AudioService {
       debugPrint('❌ AudioService: Erreur d\'initialisation: $e');
       if (!kIsWeb && _flutterTts != null) {
         _isInitialized = true;
-        debugPrint('⚠️ AudioService: Init avec moteur par défaut (erreur ignorée)');
+        debugPrint(
+            '⚠️ AudioService: Init avec moteur par défaut (erreur ignorée)');
         return true;
       }
     }
@@ -331,7 +336,8 @@ class AudioService {
   }) async {
     if (!isAvailable) {
       // Tentative de réinitialisation silencieuse
-      debugPrint('🔄 AudioService: speak called but not initialized — reinit...');
+      debugPrint(
+          '🔄 AudioService: speak called but not initialized — reinit...');
       _isInitialized = false;
       _flutterTts = null;
       await initialize();
@@ -346,26 +352,25 @@ class AudioService {
       //    utterance seront ignorés (correction #1)
       _generation++;
 
-      // 2) Arrêter la lecture en cours et remettre l'état à zéro
-      await _stopInternal();
-
       final cleanText = _cleanTextForTTS(text);
       if (cleanText.isEmpty) {
         onError?.call('Texte vide');
         return;
       }
 
-      // 3) Sauvegarder le texte et les paramètres
-      _currentText = cleanText;
-      _currentRate = rate;
-      _currentPitch = pitch;
-      _currentVolume = volume;
-      _currentLanguage = language;
-
-      _isPlaying = true;
-      _isPaused = false;
-
+      // Web : ne PAS appeler cancel() juste avant speak(). Sur Safari/iOS,
+      // WebKit perd alors les événements de la nouvelle utterance. Le service
+      // Web gère lui-même l'arrêt de la lecture précédente et découpe le texte.
+      // Cet appel reste synchrone dans le geste utilisateur.
       if (kIsWeb && _webAudioService != null) {
+        _currentText = cleanText;
+        _currentRate = rate;
+        _currentPitch = pitch;
+        _currentVolume = volume;
+        _currentLanguage = language;
+        _isPlaying = true;
+        _isPaused = false;
+
         await _webAudioService!.speak(
           cleanText,
           rate: rate,
@@ -375,6 +380,18 @@ class AudioService {
         );
         return;
       }
+
+      // 2) Arrêter la lecture native en cours et remettre l'état à zéro
+      await _stopInternal();
+
+      // 3) Sauvegarder le texte et les paramètres
+      _currentText = cleanText;
+      _currentRate = rate;
+      _currentPitch = pitch;
+      _currentVolume = volume;
+      _currentLanguage = language;
+      _isPlaying = true;
+      _isPaused = false;
 
       if (_flutterTts == null) {
         onError?.call('Moteur TTS non disponible');

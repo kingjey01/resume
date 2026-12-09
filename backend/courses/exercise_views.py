@@ -5,6 +5,7 @@ from rest_framework import status, permissions
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from django.db.models import Count, Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.contrib.auth.models import User
 from .models import Summary, Exercise, ExerciseQuestion, ExerciseAttempt
@@ -37,8 +38,11 @@ def generate_exercise_view(request, summary_id):
         difficulty = request.data.get('difficulty', 'medium') if request.data else 'medium'
         force_regenerate = request.data.get('force_regenerate', False) if request.data else False
         
-        # Vérifier que le résumé existe et est validé
-        summary = get_object_or_404(Summary, id=summary_id, is_validated=True)
+        # Vérifier que le résumé existe, est validé et n'est pas archivé
+        summary = get_object_or_404(
+            Summary, id=summary_id, is_validated=True,
+            course__is_archived=False,
+        )
 
         # Un QCM ne peut être lancé que sur un résumé acheté (ou gratuit/CP)
         if not user_can_access_summary(request.user, summary):
@@ -166,9 +170,9 @@ def generate_exercise_view(request, summary_id):
             'quota': quota,
         }, status=status.HTTP_201_CREATED)
             
-    except Summary.DoesNotExist:
+    except (Http404, Summary.DoesNotExist):
         return Response({
-            'error': 'Résumé introuvable ou non validé'
+            'error': 'Résumé introuvable, non validé ou archivé'
         }, status=status.HTTP_404_NOT_FOUND)
     except Exception as e:
         logger.error(f"Erreur génération exercice: {str(e)}")
@@ -184,9 +188,9 @@ def get_exercise_view(request, exercise_id):
     Récupère un exercice avec ses questions
     """
     try:
-        exercise = get_object_or_404(Exercise, id=exercise_id)
-
-        # S'assurer que l'exercice appartient à cet utilisateur (ou est legacy sans propriétaire)
+        exercise = get_object_or_404(
+            Exercise, id=exercise_id, summary__course__is_archived=False,
+        )
         if exercise.created_by is not None and exercise.created_by != request.user:
             return Response({'error': 'Exercice introuvable'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -239,7 +243,7 @@ def get_exercise_view(request, exercise_id):
             'questions': questions_data
         }, status=status.HTTP_200_OK)
         
-    except Exercise.DoesNotExist:
+    except (Http404, Exercise.DoesNotExist):
         return Response({
             'error': 'Exercice introuvable ou non disponible'
         }, status=status.HTTP_404_NOT_FOUND)
@@ -257,7 +261,10 @@ def submit_exercise_view(request, exercise_id):
     Soumet les réponses d'un exercice et calcule le score
     """
     try:
-        exercise = get_object_or_404(Exercise, id=exercise_id, status='completed')
+        exercise = get_object_or_404(
+            Exercise, id=exercise_id, status='completed',
+            summary__course__is_archived=False,
+        )
 
         # S'assurer que l'exercice appartient à cet utilisateur
         if exercise.created_by is not None and exercise.created_by != request.user:
@@ -315,7 +322,7 @@ def submit_exercise_view(request, exercise_id):
             'results': results
         }, status=status.HTTP_200_OK)
         
-    except Exercise.DoesNotExist:
+    except (Http404, Exercise.DoesNotExist):
         return Response({
             'error': 'Exercice introuvable'
         }, status=status.HTTP_404_NOT_FOUND)
@@ -333,7 +340,10 @@ def get_attempt_result_view(request, attempt_id):
     Récupère les détails d'une tentative (questions, réponses, corrections)
     """
     try:
-        attempt = get_object_or_404(ExerciseAttempt, id=attempt_id, student=request.user)
+        attempt = get_object_or_404(
+            ExerciseAttempt, id=attempt_id, student=request.user,
+            exercise__summary__course__is_archived=False,
+        )
         exercise = attempt.exercise
         questions = exercise.questions.all().order_by('order')
         answers = attempt.answers or {}
@@ -370,6 +380,8 @@ def get_attempt_result_view(request, attempt_id):
             'results': results,
         }, status=status.HTTP_200_OK)
 
+    except Http404:
+        return Response({'error': 'Tentative introuvable'}, status=status.HTTP_404_NOT_FOUND)
     except Exception as e:
         logger.error(f"Erreur récupération résultat tentative: {str(e)}")
         return Response({'error': 'Erreur interne du serveur'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -383,7 +395,10 @@ def get_exercise_attempts_view(request):
     Query params: page / page_size (optionnels : pagination opt-in)
     """
     try:
-        base = ExerciseAttempt.objects.filter(student=request.user)
+        base = ExerciseAttempt.objects.filter(
+            student=request.user,
+            exercise__summary__course__is_archived=False,
+        )
         attempts = base.select_related(
             'exercise', 'exercise__summary'
         ).order_by('-completed_at')

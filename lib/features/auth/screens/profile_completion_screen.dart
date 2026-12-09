@@ -13,25 +13,31 @@ class ProfileCompletionScreen extends StatefulWidget {
   });
 
   @override
-  State<ProfileCompletionScreen> createState() => _ProfileCompletionScreenState();
+  State<ProfileCompletionScreen> createState() =>
+      _ProfileCompletionScreenState();
 }
 
 class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   final _formKey = GlobalKey<FormState>();
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
-  
+
   bool _isLoading = false;
   bool _isLoadingData = true;
-  
+
   List<Map<String, dynamic>> _universites = [];
   List<Map<String, dynamic>> _promotions = [];
   List<Map<String, dynamic>> _filieres = [];
-  
+
   int? _selectedUniversiteId;
   int? _selectedPromotionId;
   int? _selectedFiliereId;
-  
+  String? _suggestedPromotionName;
+  String? _currentPromotionName;
+  int? _currentPromotionId;
+  int? _pendingUniversiteId;
+  int? _pendingFiliereId;
+
   late Dio _dio;
 
   @override
@@ -66,11 +72,46 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         _dio.get('${ApiService.baseUrl}/courses/filieres/'),
       ]);
 
+      // Préremplir le profil actuel (nom, université, filière, promotion).
+      try {
+        final token = await _getAccessToken();
+        if (token != null) {
+          final me = await _dio.get(
+            '${ApiService.baseUrl}/auth/user/',
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
+          final profile = me.data['profile'] as Map<String, dynamic>?;
+          if (profile != null) {
+            _firstNameController.text = me.data['first_name'] ?? '';
+            _lastNameController.text = me.data['last_name'] ?? '';
+            _pendingUniversiteId = profile['universite'] as int?;
+            _pendingFiliereId = profile['filiere'] as int?;
+            _currentPromotionId = profile['promotion'] as int?;
+          }
+        }
+      } catch (_) {/* préremplissage non bloquant */}
+
       if (mounted) {
         setState(() {
           _universites = _parseListResponse(responses[0].data);
           _promotions = _parseListResponse(responses[1].data);
           _filieres = _parseListResponse(responses[2].data);
+          _selectedUniversiteId =
+              _containsId(_universites, _pendingUniversiteId)
+                  ? _pendingUniversiteId
+                  : null;
+          _selectedFiliereId = _containsId(_filieres, _pendingFiliereId)
+              ? _pendingFiliereId
+              : null;
+          if (_currentPromotionId != null) {
+            for (final promo in _promotions) {
+              if (promo['id'] == _currentPromotionId) {
+                _currentPromotionName = promo['nom']?.toString();
+                break;
+              }
+            }
+          }
+          _applyPromotionSuggestion();
           _isLoadingData = false;
         });
       }
@@ -100,10 +141,48 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
     }
   }
 
+  bool _containsId(List<Map<String, dynamic>> items, int? id) {
+    if (id == null) return false;
+    return items.any((item) => item['id'] == id);
+  }
+
+  void _applyPromotionSuggestion() {
+    final currentId = _currentPromotionId;
+    // Sans promotion précédente connue, aucune suggestion n'est inventée.
+    final nextNames = {
+      'L1': 'L2',
+      'L2': 'L3',
+      'L3': 'M1',
+      'M1': 'M2',
+    };
+    final currentName = _currentPromotionName;
+    if (currentName == null) return;
+    final proposed = nextNames[currentName] ?? currentName;
+    Map<String, dynamic>? candidate;
+    for (final promo in _promotions) {
+      if (promo['nom']?.toString() == proposed) {
+        candidate = promo;
+        break;
+      }
+    }
+    if (candidate == null && currentId != null) {
+      for (final promo in _promotions) {
+        if (promo['id'] == currentId) {
+          candidate = promo;
+          break;
+        }
+      }
+    }
+    if (candidate != null) {
+      _suggestedPromotionName = candidate['nom']?.toString();
+      _selectedPromotionId = candidate['id'] as int?;
+    }
+  }
+
   Future<void> _completeProfile() async {
     if (_formKey.currentState?.validate() ?? false) {
       FocusScope.of(context).unfocus();
-      
+
       setState(() {
         _isLoading = true;
       });
@@ -111,16 +190,17 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
       try {
         // Récupérer le token d'accès depuis le storage
         final accessToken = await _getAccessToken();
-        
+
         if (accessToken == null) {
           throw Exception('Token non disponible');
         }
-        
+
         if (kDebugMode) {
-          print('Profile completion - Access token: ${accessToken.isNotEmpty ? "Present" : "Missing"}');
+          print(
+              'Profile completion - Access token: ${accessToken.isNotEmpty ? "Present" : "Missing"}');
           print('Profile completion - Token length: ${accessToken.length}');
         }
-        
+
         final response = await _dio.post(
           '${ApiService.baseUrl}/auth/profile/complete/',
           data: {
@@ -155,7 +235,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
               // Étudiant / standard → onboarding général (2 pages) puis Accueil.
               // L'onboarding CP reste déclenché uniquement par la logique existante.
               Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const GeneralOnboardingScreen()),
+                MaterialPageRoute(
+                    builder: (_) => const GeneralOnboardingScreen()),
                 (route) => false,
               );
               return;
@@ -164,7 +245,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
             // CP (l'onboarding CP est géré par MainNavigationScreen) ou
             // onboarding général déjà terminé → espace principal.
             Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (_) => MainNavigationScreen(key: MainNavigationScreen.navKey)),
+              MaterialPageRoute(
+                  builder: (_) =>
+                      MainNavigationScreen(key: MainNavigationScreen.navKey)),
               (route) => false,
             );
           }
@@ -178,14 +261,16 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
             print('Profile completion - Dio headers: ${e.response?.headers}');
           }
         }
-        
+
         if (mounted) {
           String errorMessage = 'Erreur lors de la complétion du profil';
-          
+
           if (e is DioException && e.response?.data != null) {
-            errorMessage = e.response?.data['error'] ?? e.response?.data['message'] ?? errorMessage;
+            errorMessage = e.response?.data['error'] ??
+                e.response?.data['message'] ??
+                errorMessage;
           }
-          
+
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(errorMessage),
@@ -234,7 +319,11 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                  colors: [
+                    AppTheme.primaryBlueDark,
+                    AppTheme.primaryBlue,
+                    AppTheme.primaryBlueLight
+                  ],
                 ),
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(32),
@@ -244,22 +333,26 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
               child: Column(
                 children: [
                   Container(
-                    width: 70, height: 70,
+                    width: 70,
+                    height: 70,
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Icon(Icons.person_add_rounded, color: Colors.white, size: 36),
+                    child: const Icon(Icons.person_add_rounded,
+                        color: Colors.white, size: 36),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'Complétez votre profil',
-                    style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Quelques informations pour personnaliser votre expérience',
-                    style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14),
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.8), fontSize: 14),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -286,15 +379,32 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                       // Prénom
                       TextFormField(
                         controller: _firstNameController,
-                        style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black87),
                         decoration: InputDecoration(
                           labelText: 'Prénom *',
-                          labelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppTheme.primaryBlue),
+                          labelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white70
+                                  : AppTheme.primaryBlue),
+                          floatingLabelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : AppTheme.primaryBlue),
                           hintText: 'Votre prénom',
-                          hintStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.grey),
+                          hintStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white38
+                                  : Colors.grey),
                           prefixIcon: const Icon(Icons.person_outline_rounded),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         textInputAction: TextInputAction.next,
                         validator: (value) {
@@ -304,21 +414,38 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           return null;
                         },
                       ),
-                      
+
                       const SizedBox(height: 16),
-                      
+
                       // Nom
                       TextFormField(
                         controller: _lastNameController,
-                        style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black87),
                         decoration: InputDecoration(
                           labelText: 'Nom *',
-                          labelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppTheme.primaryBlue),
+                          labelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white70
+                                  : AppTheme.primaryBlue),
+                          floatingLabelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : AppTheme.primaryBlue),
                           hintText: 'Votre nom de famille',
-                          hintStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white38 : Colors.grey),
+                          hintStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white38
+                                  : Colors.grey),
                           prefixIcon: const Icon(Icons.person_outline_rounded),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         textInputAction: TextInputAction.next,
                         validator: (value) {
@@ -328,21 +455,37 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           return null;
                         },
                       ),
-                      
+
                       const SizedBox(height: 16),
-                      
+
                       // Université
                       DropdownButtonFormField<int>(
                         value: _selectedUniversiteId,
                         isExpanded: true,
-                        dropdownColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1A1D2E) : Colors.white,
-                        style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        dropdownColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF1A1D2E)
+                                : Colors.white,
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black87),
                         decoration: InputDecoration(
                           labelText: 'Université *',
-                          labelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppTheme.primaryBlue),
+                          labelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white70
+                                  : AppTheme.primaryBlue),
+                          floatingLabelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : AppTheme.primaryBlue),
                           prefixIcon: const Icon(Icons.school_outlined),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         items: _universites.map((universite) {
                           return DropdownMenuItem<int>(
@@ -366,21 +509,37 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           return null;
                         },
                       ),
-                      
+
                       const SizedBox(height: 16),
-                      
+
                       // Promotion
                       DropdownButtonFormField<int>(
                         value: _selectedPromotionId,
                         isExpanded: true,
-                        dropdownColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1A1D2E) : Colors.white,
-                        style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        dropdownColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF1A1D2E)
+                                : Colors.white,
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black87),
                         decoration: InputDecoration(
                           labelText: 'Promotion *',
-                          labelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppTheme.primaryBlue),
+                          labelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white70
+                                  : AppTheme.primaryBlue),
+                          floatingLabelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : AppTheme.primaryBlue),
                           prefixIcon: const Icon(Icons.calendar_today_outlined),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         items: _promotions.map((promotion) {
                           return DropdownMenuItem<int>(
@@ -404,21 +563,49 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           return null;
                         },
                       ),
-                      
+                      if (_suggestedPromotionName != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8, left: 4),
+                          child: Text(
+                            'Promotion proposée : $_suggestedPromotionName. '
+                            'Vous pouvez conserver votre promotion si vous redoublez.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.primaryBlue,
+                            ),
+                          ),
+                        ),
+
                       const SizedBox(height: 16),
-                      
+
                       // Filière
                       DropdownButtonFormField<int>(
                         value: _selectedFiliereId,
                         isExpanded: true,
-                        dropdownColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1A1D2E) : Colors.white,
-                        style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : Colors.black87),
+                        dropdownColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF1A1D2E)
+                                : Colors.white,
+                        style: TextStyle(
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Colors.white
+                                    : Colors.black87),
                         decoration: InputDecoration(
                           labelText: 'Filière *',
-                          labelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? Colors.white : AppTheme.primaryBlue),
+                          labelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white70
+                                  : AppTheme.primaryBlue),
+                          floatingLabelStyle: TextStyle(
+                              color: Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white
+                                  : AppTheme.primaryBlue),
                           prefixIcon: const Icon(Icons.subject_outlined),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                         ),
                         items: _filieres.map((filiere) {
                           return DropdownMenuItem<int>(
@@ -442,9 +629,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           return null;
                         },
                       ),
-                      
+
                       const SizedBox(height: 24),
-                      
+
                       // Information
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -454,7 +641,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.info_outline, color: AppTheme.primaryBlue, size: 20),
+                            Icon(Icons.info_outline,
+                                color: AppTheme.primaryBlue, size: 20),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
@@ -468,9 +656,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           ],
                         ),
                       ),
-                      
+
                       const SizedBox(height: 24),
-                      
+
                       // Bouton de validation
                       SizedBox(
                         height: 50,
@@ -480,14 +668,20 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                             backgroundColor: AppTheme.primaryBlue,
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                           ),
                           child: _isLoading
                               ? const SizedBox(
-                                  width: 22, height: 22,
-                                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2.5, color: Colors.white),
                                 )
-                              : const Text('Terminer l\'inscription', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                              : const Text('Terminer l\'inscription',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600)),
                         ),
                       ),
                     ],

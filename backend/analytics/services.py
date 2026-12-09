@@ -21,6 +21,7 @@ Sources des données :
 - Abonnements      → payments.Abonnement ; revenus = Purchase.service non nul
 """
 from datetime import timedelta
+from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db.models import Count, Q, Sum
@@ -29,6 +30,7 @@ from django.utils import timezone
 
 from courses.models import Exercise, Summary, UserPersonalizedExercise
 from payments.models import Abonnement, Purchase
+from .models import Expense
 
 from .periods import (
     _start_of_day,
@@ -343,6 +345,50 @@ def subscriptions_stats(start, end, service_id=None):
 # 7. REVENUS
 # ══════════════════════════════════════════════════════════════════
 
+EXPENSE_CATEGORY_LABELS = dict(Expense.CATEGORY_CHOICES)
+
+
+def expenses_stats(start, end):
+    """Charges enregistrées : total, série quotidienne et ventilation."""
+    qs = Expense.objects.filter(
+        spent_on__gte=start.date(),
+        spent_on__lt=end.date(),
+    )
+    total_period = qs.aggregate(total=Sum('amount'))['total'] or 0
+    total_all = Expense.objects.aggregate(total=Sum('amount'))['total'] or 0
+
+    rows = {
+        row['spent_on']: row['total']
+        for row in qs.values('spent_on').annotate(total=Sum('amount'))
+    }
+    daily = []
+    cursor = start.date()
+    while cursor < end.date():
+        daily.append({
+            'date': cursor.isoformat(),
+            'total': _money(rows.get(cursor, 0)),
+        })
+        cursor += timedelta(days=1)
+
+    by_category = []
+    for row in qs.values('category').annotate(
+        total=Sum('amount'), count=Count('id')
+    ).order_by('-total'):
+        by_category.append({
+            'category': row['category'],
+            'label': EXPENSE_CATEGORY_LABELS.get(row['category'], row['category']),
+            'amount': _money(row['total']),
+            'count': row['count'],
+        })
+
+    return {
+        'amount_total': _money(total_all),
+        'amount_in_period': _money(total_period),
+        'daily': daily,
+        'by_category': by_category,
+    }
+
+
 def revenue_stats(start, end, service_id=None):
     purchases_qs = Purchase.objects.filter(summary__isnull=False, status='completed')
     subscriptions_qs = Purchase.objects.filter(service__isnull=False, status='completed')
@@ -359,6 +405,10 @@ def revenue_stats(start, end, service_id=None):
     previous_total = _amount_in(purchases_qs, previous_start, previous_end) + \
         _amount_in(subscriptions_qs, previous_start, previous_end)
     current_total = purchases_period + subscriptions_period
+    expenses = expenses_stats(start, end)
+    previous_expenses = expenses_stats(previous_start, previous_end)
+    real_current = round(current_total - expenses['amount_in_period'], 2)
+    real_previous = round(previous_total - previous_expenses['amount_in_period'], 2)
     evolution = (round((current_total - previous_total) / previous_total * 100, 1)
                  if previous_total else None)
 
@@ -397,6 +447,15 @@ def revenue_stats(start, end, service_id=None):
                 status='completed',
             ).filter(Q(summary__isnull=False) | Q(service__isnull=False))),
             'daily': _merge_amount_series(),
+        },
+        'expenses': expenses,
+        'real_revenue': {
+            'amount_in_period': _money(real_current),
+            'previous_amount': _money(real_previous),
+            'amount_total': _money(
+                (purchases_amount or 0) + (subscriptions_amount or 0)
+                - Decimal(str(expenses['amount_total']))
+            ),
         },
         'previous_period': {
             'start': previous_start.isoformat(),

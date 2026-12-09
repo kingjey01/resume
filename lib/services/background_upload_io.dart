@@ -52,6 +52,23 @@ Future<String?> statutTacheArrierePlan(String taskId) async {
   }
 }
 
+/// Vrai si le moteur natif WorkManager/URLSession est utilisable.
+Future<bool> transfertArrierePlanDisponible() async {
+  await initialiserEnvoiArrierePlan();
+  return _initialise;
+}
+
+/// Annule et efface une tâche native, pour ne pas réutiliser ses anciens
+/// en-têtes (jeton expiré) lors d'une nouvelle tentative.
+Future<void> annulerTacheArrierePlan(String taskId) async {
+  try {
+    await FileDownloader().cancelTaskWithId(taskId);
+  } catch (_) {}
+  try {
+    await FileDownloader().database.deleteRecordWithId(taskId);
+  } catch (_) {}
+}
+
 Future<Map<String, dynamic>?> uploadEnArrierePlan({
   required String url,
   required String? filePath,
@@ -64,7 +81,6 @@ Future<Map<String, dynamic>?> uploadEnArrierePlan({
   void Function(int sent, int total)? onProgress,
   void Function(String status)? onStatus,
 }) async {
-
   // LE PAQUET N'ENVOIE QUE DES FICHIERS D'UN RÉPERTOIRE DE BASE CONNU. On
   // dépose donc une copie dans le dossier temporaire de l'application : le
   // fichier d'origine peut venir de n'importe où (sélecteur de fichiers,
@@ -105,9 +121,12 @@ Future<Map<String, dynamic>?> uploadEnArrierePlan({
     transferHints: const {TransferHint.largeFile},
     retries: 3,
     // Un transfert réellement mort ne doit pas rester « en cours » pour
-    // toujours : après 5 min sans progression, le moteur le signale en échec
-    // et la reprise est proposée (le fichier local reste intact).
-    stallTimeout: const Duration(minutes: 5),
+    // toujours : après 30 min sans progression, le moteur le signale en échec
+    // et la reprise est proposée (le fichier local reste intact). Tâche 79 :
+    // 5 min était trop court pour un fichier de plusieurs dizaines de Mo sur
+    // un réseau mobile — le système marquait « échoué » un transfert sain
+    // pendant que l'application était suspendue.
+    stallTimeout: const Duration(minutes: 30),
     displayName: 'Envoi de ${fields['summary_title'] ?? 'votre cours'}',
   );
 
@@ -147,15 +166,17 @@ Future<Map<String, dynamic>?> uploadEnArrierePlan({
   final statutInitial = transfert.statusNotifier.value;
   remonterStatut(statutInitial);
 
-  // ── GARDE-FOU DE DÉMARRAGE (tâche 59) : corrige le blocage à 0 % ────────
+  // ── GARDE-FOU DE DÉMARRAGE (tâche 59, porté à 60 s tâche 79) ─────────────
   // WorkManager peut laisser une tâche `enqueued` sans jamais la démarrer
   // (contraintes réseau, batterie, arrière-plan). Au PREMIER PLAN, au bout de
-  // 15 s sans octet ni statut `running`, on annule la tâche native et on rend
+  // 60 s sans octet ni statut `running`, on annule la tâche native et on rend
   // la main : l'appelant reprend avec Dio, qui affiche une vraie progression.
   // La clé d'idempotence est identique, donc aucun doublon serveur.
+  // 15 s était trop court sur un réseau mobile : la tâche native était tuée
+  // avant même d'avoir eu la possibilité de démarrer.
   // EN ARRIÈRE-PLAN, on attend : le système peut démarrer la tâche plus tard.
   final demarrage = Completer<void>();
-  Timer(const Duration(seconds: 15), () {
+  Timer(const Duration(seconds: 60), () {
     if (!demarrage.isCompleted) demarrage.complete();
   });
   transfert.progressNotifier.addListener(() {
@@ -181,7 +202,7 @@ Future<Map<String, dynamic>?> uploadEnArrierePlan({
       statutApresAttente != TaskStatus.running &&
       statutApresAttente != TaskStatus.complete) {
     debugPrint(
-      '↻ Transfert natif non démarré après 15 s '
+      '↻ Transfert natif non démarré après 60 s '
       '(statut: $statutApresAttente) : repli Dio.',
     );
     try {

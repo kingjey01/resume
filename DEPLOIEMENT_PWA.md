@@ -12,13 +12,38 @@ Le backend Django et ses routes `/api` restent inchangés.
 Depuis `resume/` :
 
 ```bash
+# 1. Générer la configuration Firebase Web depuis .env.pwa (jamais commitée).
+dart run tool/generate_firebase_config.dart
+
+# 2. Refuser un build dont la configuration est encore un placeholder.
+if grep -q "REMPLACER" web/firebase-config.js; then
+  echo "ERREUR : web/firebase-config.js contient encore des valeurs REMPLACER."
+  exit 1
+fi
+
+# 3. Construire le bundle.
 flutter build web --release --base-href=/
 ```
 
 Le bundle est produit dans `build/web/`. Le `--base-href=/` sert la PWA à la
 racine du domaine.
 
-> Si Git Bash réécrit le chemin, préfixer par `MSYS_NO_PATHCONV=1`.
+Contrôles avant copie :
+
+```bash
+grep -c "REMPLACER" build/web/firebase-config.js   # doit afficher 0
+cat build/web/version.json                         # version/build attendus
+```
+
+> Tâche 73 : `web/firebase-config.js` est généré et ignoré par Git. Une CI ou
+> une autre machine sans `.env.pwa` produirait un fichier absent ou
+> placeholder : le push Web serait silencieusement désactivé. L'étape de
+> génération ci-dessus est donc obligatoire.
+>
+> Après un redéploiement, `sw.js` sert `firebase-config.js` en network-first
+> (version de cache `muhtasari-pwa-v2`) : un rechargement récupère la nouvelle
+> configuration. Si un ancien service worker est encore actif, faire un
+> rechargement forcé (Ctrl+Shift+R) une fois.
 
 ## 2. Copier sur le serveur
 

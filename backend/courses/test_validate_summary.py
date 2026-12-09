@@ -15,6 +15,8 @@ Chaque test de refus est doublé d'un test de NON-RÉGRESSION sur le cas autoris
 pour prouver que le contrôle ne bloque que l'opération interdite.
 """
 
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -231,3 +233,78 @@ class ResumeAcheteIntouchableTest(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertTrue(Summary.objects.filter(id=summary.id).exists())
+
+    # ─────────────── Notifications CP (validation + publication) ─────────────
+
+    @patch('notifications.tasks.notify_summary_validated_cp.apply_async')
+    @patch('notifications.tasks.create_and_send_notification.apply_async')
+    def test_validation_planifie_confirmation_cp_et_diffusion(
+        self, mock_diffusion, mock_confirmation
+    ):
+        """Le CP reçoit une confirmation, ET la diffusion inclut son sender_id."""
+        summary = self._creer_resume(is_validated=False)
+        self.client.force_authenticate(user=self.cp_user)
+
+        response = self.client.post(
+            reverse('validate-summary', args=[summary.id]),
+            {'is_validated': True},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_confirmation.assert_called_once()
+        confirmation_kwargs = mock_confirmation.call_args.kwargs['kwargs']
+        self.assertEqual(confirmation_kwargs['summary_id'], summary.id)
+        self.assertEqual(confirmation_kwargs['cp_user_id'], self.cp_user.id)
+
+        mock_diffusion.assert_called_once()
+        diffusion_kwargs = mock_diffusion.call_args.kwargs['kwargs']
+        self.assertEqual(diffusion_kwargs['summary_id'], summary.id)
+        self.assertEqual(diffusion_kwargs['sender_id'], self.cp_user.id)
+        # Les étudiants restent ciblés par la cohorte du cours.
+        self.assertEqual(diffusion_kwargs['universite_id'], self.universite.id)
+        self.assertEqual(diffusion_kwargs['filiere_id'], self.filiere.id)
+        self.assertEqual(diffusion_kwargs['promotion_id'], self.promotion.id)
+
+    @patch('notifications.tasks.notify_summary_validated_cp.apply_async')
+    @patch('notifications.tasks.create_and_send_notification.apply_async')
+    def test_invalidation_ne_planifie_aucune_notification(
+        self, mock_diffusion, mock_confirmation
+    ):
+        summary = self._creer_resume(is_validated=True)
+        self.client.force_authenticate(user=self.cp_user)
+
+        response = self.client.post(
+            reverse('validate-summary', args=[summary.id]),
+            {'is_validated': False},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_confirmation.assert_not_called()
+        mock_diffusion.assert_not_called()
+
+    def test_notification_confirmation_cp_est_idempotente(self):
+        """Une relance de la tâche ne crée ni doublon ni second lien."""
+        from notifications.models import AppNotification, UserNotification
+        from notifications.tasks import notify_summary_validated_cp
+
+        summary = self._creer_resume(is_validated=True, titre='Résumé confirmé')
+        result1 = notify_summary_validated_cp(summary.id, self.cp_user.id)
+        result2 = notify_summary_validated_cp(summary.id, self.cp_user.id)
+
+        self.assertEqual(result1['notification_id'], result2['notification_id'])
+        self.assertEqual(
+            AppNotification.objects.filter(
+                summary_id=summary.id,
+                title='✅ Résumé validé',
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            UserNotification.objects.filter(
+                user=self.cp_user,
+                notification_id=result1['notification_id'],
+            ).count(),
+            1,
+        )

@@ -11,15 +11,19 @@ import 'package:resume_plus_clean/services/background_task_service.dart';
 // Android WorkManager). Version sans effet sur le web.
 import 'package:resume_plus_clean/services/background_upload_stub.dart'
     if (dart.library.io) 'package:resume_plus_clean/services/background_upload_io.dart'
+    if (dart.library.js_interop) 'package:resume_plus_clean/services/background_upload_web.dart'
     as background_upload;
 import 'package:resume_plus_clean/services/snackbar_service.dart';
+import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/services/audio_mime.dart';
 import 'package:resume_plus_clean/services/audio_draft_service.dart';
+import 'package:resume_plus_clean/services/audio_file_player_service.dart';
 import 'package:resume_plus_clean/services/audio_upload_service.dart';
+import 'package:resume_plus_clean/features/upload/models/audio_upload_messages.dart';
 import 'package:resume_plus_clean/models/course.dart';
 import 'package:resume_plus_clean/models/professeur.dart';
 import 'package:resume_plus_clean/features/upload/screens/course_selection_screen.dart';
 import '../../../services/mobile_audio_recorder.dart';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 /// Classe pour gérer les enregistrements sauvegardés
@@ -44,7 +48,10 @@ class SavedRecording {
 }
 
 class RecordAudioScreen extends StatefulWidget {
-  const RecordAudioScreen({super.key});
+  /// Brouillon à ouvrir directement (reprise depuis l'écran de suivi).
+  final String? initialDraftId;
+
+  const RecordAudioScreen({super.key, this.initialDraftId});
 
   @override
   State<RecordAudioScreen> createState() => _RecordAudioScreenState();
@@ -57,8 +64,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   // Utiliser le recorder universel (supporte Web et Mobile)
   final MobileAudioRecorder _audioRecorder = MobileAudioRecorder();
   final ApiService _apiService = ApiService();
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  
+  final AudioFilePlayerService _player = AudioFilePlayerService();
+
   Course? _selectedCourse;
   Professeur? _selectedProfesseur;
   List<Professeur> _professeurs = [];
@@ -66,12 +73,13 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   // Erreur transitoire au chargement : non bloquante (le champ professeur est
   // en saisie libre), on propose juste un « Réessayer » discret dans l'UI.
   bool _professeursLoadFailed = false;
-  
+
   // Auto-résolution du professeur via Dispense (Objectif 7)
   String? _autoResolvedProfessorName;
   int? _autoResolvedProfessorId;
   bool _isResolvingProfessor = false;
-  final TextEditingController _professorNameController = TextEditingController();
+  final TextEditingController _professorNameController =
+      TextEditingController();
   Uint8List? _recordedBytes;
   // LE FICHIER SUR LE DISQUE, QUAND IL EXISTE (2026-10-16).
   //
@@ -87,7 +95,12 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   String? _recordedMimeType;
   int _recordDuration = 0;
   bool _isPlaying = false;
+  bool _isAudioLoading = false;
+  Duration _audioPosition = Duration.zero;
+  Duration _audioDuration = Duration.zero;
   bool _isUploading = false;
+  // Tâche 77 — l'avertissement de transfert n'est affiché qu'une fois par envoi.
+  bool _uploadWarningAccepted = false;
   int _uploadProgress = 0; // Pourcentage de progression (0-100)
   double _uploadSpeed = 0; // KB/s
   int _estimatedSecondsRemaining = 0;
@@ -104,30 +117,37 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   bool _envoiPasseEnArrierePlan = false;
   RecordingState _recordingState = RecordingState.idle;
   Timer? _timer;
-  
+
   // Champs obligatoires pour le résumé
   final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _priceController = TextEditingController(text: '0');
-  double _minimumPrice = 300; // Valeur par défaut, mise à jour via API
+  final TextEditingController _priceController =
+      TextEditingController(text: '0');
+  double _minimumPrice = 500; // Valeur par défaut, mise à jour via API
   final _formKey = GlobalKey<FormState>();
-  
+
   // Brouillons audio locaux
   List<AudioDraft> _localDrafts = [];
   bool _isLoadingDrafts = false;
-  String? _activeDraftId; // ID du brouillon actuellement chargé dans le formulaire
-  Future<void>? _pendingDraftSave; // Sauvegarde de brouillon en cours (attente avant sortie)
+  String?
+      _activeDraftId; // ID du brouillon actuellement chargé dans le formulaire
+  Future<void>?
+      _pendingDraftSave; // Sauvegarde de brouillon en cours (attente avant sortie)
   bool _isExiting = false; // Anti double-sortie pendant la sauvegarde de sortie
-  bool _draftIntentionallyDiscarded = false; // Brouillon actif supprimé explicitement → ne pas le recréer à la sortie
+  bool _draftIntentionallyDiscarded =
+      false; // Brouillon actif supprimé explicitement → ne pas le recréer à la sortie
+
+  // Tâche 76 — propriétaire des brouillons (isolation entre comptes).
+  String? _ownerPhone;
 
   // Sauvegarde locale - Liste des 5 derniers enregistrements
   List<SavedRecording> _savedRecordings = [];
   static const int maxSavedRecordings = 5;
-  
+
   // Upload fichier audio existant
   bool _isFileUploaded = false;
   String? _uploadedFileName;
   bool _isImporting = false; // Indique qu'une importation est en cours
-  
+
   // Animation controllers pour les effets visuels
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -138,9 +158,16 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     WidgetsBinding.instance.addObserver(this);
     _initializeAnimations();
     _setupRecorderCallbacks();
+    _setupPlayer();
     _loadProfesseurs();
     _loadPricingConfig();
     _loadDraftsList();
+    _chargerTelephoneProprietaire();
+    if (widget.initialDraftId != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _ouvrirBrouillonInitial(),
+      );
+    }
     // Tâche 58 : réconcilier les envois interrompus/terminés pendant que
     // l'application était fermée.
     _reconcilerEnvois();
@@ -155,6 +182,35 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     // Le service peut avoir progressé pendant que l'écran était détruit ;
     // on réapplique son état dès qu'on connaît la clé active.
     _onUploadServiceState();
+  }
+
+  Future<void> _chargerTelephoneProprietaire() async {
+    final phone = await StorageService().getRegisteredPhone();
+    if (mounted) _ownerPhone = phone;
+  }
+
+  Future<void> _ouvrirBrouillonInitial() async {
+    if (!mounted) return;
+    final id = widget.initialDraftId;
+    if (id == null) return;
+
+    final phone = _ownerPhone ?? await StorageService().getRegisteredPhone();
+    _ownerPhone = phone;
+
+    final draft = await AudioDraftService().getDraft(id);
+    if (draft == null || !mounted) return;
+
+    if (draft.ownerPhone != null &&
+        phone != null &&
+        draft.ownerPhone != phone) {
+      SnackbarService.show(
+        'Ce brouillon appartient à un autre compte.',
+        isError: true,
+      );
+      return;
+    }
+
+    await _loadDraftIntoForm(draft);
   }
 
   void _onUploadServiceState() {
@@ -209,7 +265,10 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     }
     if (state != AppLifecycleState.resumed) return;
     _reconcilerEnvois();
-    if (_uploadInterromptu && !_isUploading) {
+    // Tâche 79 §12 — sur PWA, aucun moteur ne garantit la poursuite après
+    // fermeture ; réappeler l'envoi au retour annulerait une Background Fetch
+    // encore active. La reprise reste explicite via le brouillon.
+    if (!kIsWeb && _uploadInterromptu && !_isUploading) {
       _uploadInterromptu = false;
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted && !_isUploading && _recordedBytes != null) {
@@ -223,7 +282,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   Future<void> _loadDraftsList() async {
     if (!mounted) return;
     setState(() => _isLoadingDrafts = true);
-    final drafts = await AudioDraftService().listDrafts();
+    final phone = _ownerPhone ?? await StorageService().getRegisteredPhone();
+    _ownerPhone = phone;
+    final drafts = await AudioDraftService().listDraftsForOwner(phone);
     if (mounted) {
       setState(() {
         _localDrafts = drafts;
@@ -284,11 +345,16 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         continue;
       }
 
-      final statut = await background_upload.statutTacheArrierePlan(cle);
+      final statut = await background_upload.statutTacheArrierePlan(
+        draft.nativeTaskId ?? cle,
+      );
       final actif = statut == 'running' ||
           statut == 'enqueued' ||
           statut == 'waitingToRetry' ||
-          statut == 'paused';
+          statut == 'paused' ||
+          // Terminé pendant l'absence : le résultat doit être relu/confirmé
+          // avant de déclarer le brouillon « échoué ».
+          statut == 'complete';
 
       if (actif && draft.uploadState != 'uploading') {
         await service.setUploadState(draft.id, 'uploading');
@@ -352,25 +418,23 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       _autoResolvedProfessorId = draft.professeurId;
     }
 
-    // Restaurer les bytes audio
+    // Restaurer les bytes audio (fichier mobile ou IndexedDB Web)
     Uint8List? audioBytes = draft.audioBytes;
-    if (audioBytes == null && draft.audioFilePath != null) {
+    if (audioBytes == null) {
       try {
-        final file = File(draft.audioFilePath!);
-        if (await file.exists()) {
-          audioBytes = await file.readAsBytes();
-        }
+        audioBytes = await AudioDraftService().loadDraftAudio(draft.id);
       } catch (e) {
-        print('⚠️ AudioDraft: erreur lecture fichier: $e');
+        print('⚠️ AudioDraft: erreur lecture audio: $e');
       }
     }
 
     if (audioBytes != null) {
       _recordedBytes = audioBytes;
-      // Le brouillon peut désigner son fichier : on le retient pour que
-      // l'envoi parte du disque, comme pour un enregistrement ou un import.
-      _recordedFilePath = draft.audioFilePath;
-      _recordedMimeType = draft.mimeType ?? 'audio/m4a';
+      // Sur Web, les octets sont dans IndexedDB : aucun chemin de fichier.
+      _recordedFilePath = kIsWeb ? null : draft.audioFilePath;
+      _recordedMimeType = draft.mimeType != null
+          ? normaliserMimeAudio(draft.mimeType)
+          : 'audio/mp4';
     }
 
     _activeDraftId = draft.id;
@@ -400,17 +464,20 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     });
 
     try {
-      print('🔍 [Flutter] Chargement des professeurs... (tentative ${retryCount + 1}/$maxRetries)');
+      print(
+          '🔍 [Flutter] Chargement des professeurs... (tentative ${retryCount + 1}/$maxRetries)');
       final professeursData = await _apiService.getProfesseurs();
       print('✅ [Flutter] ${professeursData.length} professeurs chargés');
 
       setState(() {
-        _professeurs = professeursData.map((json) => Professeur.fromJson(json)).toList();
+        _professeurs =
+            professeursData.map((json) => Professeur.fromJson(json)).toList();
         _isLoadingProfesseurs = false;
         _professeursLoadFailed = false;
       });
     } on DioException catch (e) {
-      print('❌ [Flutter] DioException chargement professeurs: ${e.type} | ${e.message} | status: ${e.response?.statusCode}');
+      print(
+          '❌ [Flutter] DioException chargement professeurs: ${e.type} | ${e.message} | status: ${e.response?.statusCode}');
       setState(() {
         _isLoadingProfesseurs = false;
       });
@@ -440,7 +507,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       // Erreur serveur réelle → message clair
       String userMessage;
       if (statusCode == 500) {
-        userMessage = 'Le serveur rencontre un problème temporaire. Veuillez réessayer plus tard.';
+        userMessage =
+            'Le serveur rencontre un problème temporaire. Veuillez réessayer plus tard.';
       } else if (statusCode == 403) {
         userMessage = 'Accès refusé. Vérifiez vos permissions.';
       } else if (statusCode == 404) {
@@ -455,7 +523,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         _isLoadingProfesseurs = false;
         _professeursLoadFailed = true;
       });
-      SnackbarService.show('Impossible de charger la liste des professeurs.', isError: true);
+      SnackbarService.show('Impossible de charger la liste des professeurs.',
+          isError: true);
     }
   }
 
@@ -478,14 +547,64 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     _audioRecorder.onRecordingComplete = _onRecordingComplete;
     _audioRecorder.onError = _onRecordingError;
     _audioRecorder.onDebug = (msg) => print('🎤 Recorder: $msg');
+  }
 
-    // Configurer le player audio
-    _audioPlayer.onPlayerComplete.listen((_) {
+  /// Tâche 79 — lecteur commun (HTML5 sur Web, audioplayers sur mobile),
+  /// avec durée réelle, progression et erreurs explicites.
+  Future<void> _setupPlayer() async {
+    final pret = await _player.initialize();
+    if (!mounted) return;
+    if (!pret) {
+      SnackbarService.show('Lecteur audio indisponible', isError: true);
+      return;
+    }
+
+    _player.onStart = () {
+      if (!mounted) return;
+      setState(() {
+        _isPlaying = true;
+        _isAudioLoading = false;
+      });
+    };
+    _player.onComplete = () {
       if (!mounted) return;
       setState(() {
         _isPlaying = false;
+        _audioPosition = Duration.zero;
       });
-    });
+    };
+    _player.onPause = () {
+      if (!mounted) return;
+      setState(() => _isPlaying = false);
+    };
+    _player.onResume = () {
+      if (!mounted) return;
+      setState(() => _isPlaying = true);
+    };
+    _player.onError = (message) {
+      if (!mounted) return;
+      setState(() {
+        _isPlaying = false;
+        _isAudioLoading = false;
+      });
+      final incompatibilite = message == messageAudioNonCompatible;
+      SnackbarService.show(
+        incompatibilite ? message : '❌ $message',
+        isError: !incompatibilite,
+      );
+    };
+    _player.onDurationChanged = (duree) {
+      if (!mounted) return;
+      setState(() => _audioDuration = duree);
+    };
+    _player.onPositionChanged = (position) {
+      if (!mounted) return;
+      setState(() => _audioPosition = position);
+    };
+    _player.onLoadingChanged = (chargement) {
+      if (!mounted) return;
+      setState(() => _isAudioLoading = chargement);
+    };
   }
 
   void _onRecordingStart() {
@@ -573,14 +692,19 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       title: title.isNotEmpty ? title : base?.title,
       price: price ?? base?.price,
       duration: _recordDuration,
-      professeurNom: profNom?.isNotEmpty == true ? profNom : base?.professeurNom,
-      professeurId: (_autoResolvedProfessorId ?? _selectedProfesseur?.id) ?? base?.professeurId,
+      professeurNom:
+          profNom?.isNotEmpty == true ? profNom : base?.professeurNom,
+      professeurId: (_autoResolvedProfessorId ?? _selectedProfesseur?.id) ??
+          base?.professeurId,
+      fileSize: bytes.length,
+      ownerPhone: _ownerPhone ?? base?.ownerPhone,
       createdAt: createdAt ?? DateTime.now(),
       // Nouvelle piste = nouvelle clé ; simple sauvegarde = même clé.
       idempotenceKey: idempotenceKey ?? base?.idempotenceKey,
       uploadState: resetUploadState ? null : base?.uploadState,
       sessionId: resetUploadState ? null : base?.sessionId,
       uploadUpdatedAt: resetUploadState ? null : base?.uploadUpdatedAt,
+      nativeTaskId: resetUploadState ? null : base?.nativeTaskId,
     );
   }
 
@@ -588,6 +712,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   /// Si un brouillon est actif (chargé dans le formulaire), il est mis à jour
   /// au lieu d'en créer un doublon.
   Future<void> _autoSaveDraft(Uint8List bytes, String mimeType) async {
+    _ownerPhone ??= await StorageService().getRegisteredPhone();
     final draftService = AudioDraftService();
 
     // Mettre à jour le brouillon actif s'il existe (re-enregistrement).
@@ -608,6 +733,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           idempotenceKey: nouvelleCle,
           resetUploadState: true,
         ));
+        _showStorageErrorIfAny(draftService);
         await _loadDraftsList();
         return;
       }
@@ -638,6 +764,17 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       _uploadIdempotenceKey = nouvelleCle;
       _uploadInterromptu = false;
       await _loadDraftsList();
+    } else if (draftService.lastStorageError != null) {
+      SnackbarService.show(draftService.lastStorageError!, isError: true);
+    }
+  }
+
+  /// Affiche l'erreur de stockage audio (quota IndexedDB, stockage bloqué…)
+  /// au lieu de perdre le brouillon silencieusement.
+  void _showStorageErrorIfAny(AudioDraftService service) {
+    final error = service.lastStorageError;
+    if (error != null && error.isNotEmpty) {
+      SnackbarService.show(error, isError: true);
     }
   }
 
@@ -664,6 +801,59 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     return '${minutes.toString().padLeft(2, '0')}:${remainingSeconds.toString().padLeft(2, '0')}';
   }
 
+  String _formatDureeLecture(Duration duree) {
+    final minutes = duree.inMinutes.remainder(60);
+    final secondes = duree.inSeconds.remainder(60);
+    return '${minutes.toString().padLeft(2, '0')}:'
+        '${secondes.toString().padLeft(2, '0')}';
+  }
+
+  /// Progression de lecture (tâche 79) : position réelle remontée par le
+  /// lecteur, durée des métadonnées. Affiché uniquement quand une durée est
+  /// connue ou qu'une lecture a commencé.
+  Widget _buildLectureProgression() {
+    final duree = _audioDuration > Duration.zero
+        ? _audioDuration
+        : Duration(seconds: _recordDuration);
+    if (duree <= Duration.zero &&
+        _audioPosition <= Duration.zero &&
+        !_isPlaying &&
+        !_isAudioLoading) {
+      return const SizedBox.shrink();
+    }
+
+    final valeur = duree > Duration.zero
+        ? (_audioPosition.inMilliseconds / duree.inMilliseconds).clamp(0.0, 1.0)
+        : null;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Text(
+            _formatDureeLecture(_audioPosition),
+            style: const TextStyle(color: AppTheme.textLight, fontSize: 12),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: LinearProgressIndicator(
+                value: valeur,
+                minHeight: 4,
+                backgroundColor: Colors.grey.shade200,
+                color: AppTheme.success,
+              ),
+            ),
+          ),
+          Text(
+            duree > Duration.zero ? _formatDureeLecture(duree) : '--:--',
+            style: const TextStyle(color: AppTheme.textLight, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _selectCourse() async {
     final selectedCourse = await Navigator.of(context).push<Course>(
       MaterialPageRoute(
@@ -674,7 +864,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         ),
       ),
     );
-    
+
     if (selectedCourse != null && mounted) {
       setState(() {
         _selectedCourse = selectedCourse;
@@ -684,8 +874,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         _professorNameController.clear();
         _isResolvingProfessor = true;
       });
-      SnackbarService.show('✅ Cours sélectionné: ${selectedCourse.nom}', isError: false);
-      
+      SnackbarService.show('✅ Cours sélectionné: ${selectedCourse.nom}',
+          isError: false);
+
       // Auto-résoudre le professeur via Dispense (Objectif 7)
       try {
         final result = await _apiService.resolveProfessor(selectedCourse.id);
@@ -728,9 +919,20 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: const [
-          'mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'amr', 'flac', 'caf', 'mp4',
+          'mp3',
+          'm4a',
+          'aac',
+          'wav',
+          'ogg',
+          'opus',
+          'amr',
+          'flac',
+          'caf',
+          'mp4',
         ],
         allowMultiple: false,
+        // Sur Web, le fichier est fourni en mémoire (pas de chemin local).
+        withData: kIsWeb,
       );
 
       if (result == null || result.files.isEmpty) return;
@@ -749,15 +951,16 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         );
       }
 
-      if (pickedFile.path == null) {
+      if (kIsWeb ? pickedFile.bytes == null : pickedFile.path == null) {
         if (mounted) setState(() => _isImporting = false);
         SnackbarService.show('Impossible de lire le fichier', isError: true);
         return;
       }
 
-      // Lire les bytes du fichier
-      final file = File(pickedFile.path!);
-      final bytes = await file.readAsBytes();
+      // Lire les bytes du fichier (mémoire sur Web, fichier sur mobile)
+      final bytes = kIsWeb
+          ? pickedFile.bytes!
+          : await File(pickedFile.path!).readAsBytes();
 
       if (bytes.isEmpty) {
         if (mounted) setState(() => _isImporting = false);
@@ -765,107 +968,68 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         return;
       }
 
-      // Vérifier la durée de l'audio (<= 3h)
+      // Tâche 79 — le MIME vient d'abord du CONTENU (signature binaire).
+      // Un fichier nommé `.aac` qui contient du MP4 doit être lu comme
+      // `audio/mp4`, sinon Safari refuse la lecture.
+      final mimeType = mimeAudioEffectif(
+        bytes,
+        mimeAudioDepuisExtension(pickedFile.extension),
+      );
+
+      // Durée réelle à partir des métadonnées du fichier.
       const int maxDurationSeconds = 10800; // 3 heures = 180 minutes
-      final tempPlayer = AudioPlayer();
-      try {
-        await tempPlayer.setSource(DeviceFileSource(pickedFile.path!));
-        final duration = await tempPlayer.getDuration();
-        await tempPlayer.dispose();
+      final duration = await _player.durationOf(bytes, mimeType);
 
-        // Logs de debug détaillés
-        if (duration != null) {
-          final totalSeconds = duration.inSeconds;
-          final totalMinutes = totalSeconds / 60.0;
-          print('🎵 [Flutter] Fichier audio sélectionné: ${pickedFile.name}');
-          print('🎵 [Flutter] Durée brute (Duration): $duration');
-          print('🎵 [Flutter] Durée en secondes: $totalSeconds');
-          print('🎵 [Flutter] Durée en minutes: ${totalMinutes.toStringAsFixed(2)}');
-          print('🎵 [Flutter] Limite max: ${maxDurationSeconds}s (${maxDurationSeconds ~/ 60}min)');
-        } else {
-          print('⚠️ [Flutter] Impossible de lire la durée du fichier');
-        }
-
-        if (duration != null && duration.inSeconds > maxDurationSeconds) {
-          SnackbarService.show(
-            'La durée de l\'audio ne doit pas dépasser 3 heures (${_formatDuration(duration.inSeconds)} détecté)',
-            isError: true,
-          );
-          return;
-        }
-
-        // Déterminer le type MIME
-        final extension = pickedFile.extension?.toLowerCase() ?? '';
-        String mimeType;
-        switch (extension) {
-          case 'mp3':
-            mimeType = 'audio/mpeg';
-            break;
-          case 'wav':
-            mimeType = 'audio/wav';
-            break;
-          case 'ogg':
-            mimeType = 'audio/ogg';
-            break;
-          case 'm4a':
-          case 'aac':
-            mimeType = 'audio/aac';
-            break;
-          case 'webm':
-            mimeType = 'audio/webm';
-            break;
-          default:
-            mimeType = 'audio/$extension';
-        }
-
-        setState(() {
-          _recordedBytes = bytes;
-          _recordedFilePath = pickedFile.path;
-          _recordedMimeType = mimeType;
-          _recordDuration = duration?.inSeconds ?? 0;
-          _recordingState = RecordingState.stopped;
-          _isFileUploaded = true;
-          _uploadedFileName = pickedFile.name;
-          _isImporting = false;
-        });
-
-        // Tâche 58 : le fichier importé est immédiatement persisté comme
-        // brouillon, avec sa clé d'idempotence, pour survivre à un
-        // verrouillage ou à un redémarrage pendant l'envoi.
-        _pendingDraftSave = _autoSaveDraft(bytes, mimeType);
-
-        SnackbarService.show(
-          '✅ Fichier importé avec succès: ${pickedFile.name}',
-          isError: false,
-        );
-      } catch (e) {
-        await tempPlayer.dispose();
-        // Si on ne peut pas lire la durée, accepter quand même le fichier
-        // mais avec un avertissement
-        setState(() {
-          _recordedBytes = bytes;
-          _recordedFilePath = pickedFile.path;
-          _recordedMimeType = 'audio/${pickedFile.extension?.toLowerCase() ?? 'wav'}';
-          _recordDuration = 0;
-          _recordingState = RecordingState.stopped;
-          _isFileUploaded = true;
-          _uploadedFileName = pickedFile.name;
-          _isImporting = false;
-        });
-
-        _pendingDraftSave = _autoSaveDraft(
-          bytes,
-          'audio/${pickedFile.extension?.toLowerCase() ?? 'wav'}',
-        );
-
-        SnackbarService.show(
-          '✅ Fichier importé (durée non vérifiable): ${pickedFile.name}',
-          isError: false,
+      if (duration != null) {
+        final totalSeconds = duration.inSeconds;
+        final totalMinutes = totalSeconds / 60.0;
+        print('🎵 [Flutter] Fichier audio sélectionné: ${pickedFile.name}');
+        print('🎵 [Flutter] Durée brute (Duration): $duration');
+        print('🎵 [Flutter] Durée en secondes: $totalSeconds');
+        print(
+            '🎵 [Flutter] Durée en minutes: ${totalMinutes.toStringAsFixed(2)}');
+        print(
+            '🎵 [Flutter] Limite max: ${maxDurationSeconds}s (${maxDurationSeconds ~/ 60}min)');
+      } else {
+        print(
+          '⚠️ [Flutter] Durée illisible pour ${pickedFile.name} : le fichier '
+          'est conservé, la durée sera affichée comme inconnue.',
         );
       }
+
+      if (duration != null && duration.inSeconds > maxDurationSeconds) {
+        if (mounted) setState(() => _isImporting = false);
+        SnackbarService.show(
+          'La durée de l\'audio ne doit pas dépasser 3 heures (${_formatDuration(duration.inSeconds)} détecté)',
+          isError: true,
+        );
+        return;
+      }
+
+      setState(() {
+        _recordedBytes = bytes;
+        _recordedFilePath = kIsWeb ? null : pickedFile.path;
+        _recordedMimeType = mimeType;
+        _recordDuration = duration?.inSeconds ?? 0;
+        _recordingState = RecordingState.stopped;
+        _isFileUploaded = true;
+        _uploadedFileName = pickedFile.name;
+        _isImporting = false;
+      });
+
+      // Tâche 58 : le fichier importé est immédiatement persisté comme
+      // brouillon, avec sa clé d'idempotence, pour survivre à un
+      // verrouillage ou à un redémarrage pendant l'envoi.
+      _pendingDraftSave = _autoSaveDraft(bytes, mimeType);
+
+      SnackbarService.show(
+        '✅ Fichier importé avec succès: ${pickedFile.name}',
+        isError: false,
+      );
     } catch (e) {
       if (mounted) setState(() => _isImporting = false);
-      SnackbarService.show('❌ Erreur lors de l\'importation: $e', isError: true);
+      SnackbarService.show('❌ Erreur lors de l\'importation: $e',
+          isError: true);
     }
   }
 
@@ -887,7 +1051,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
 
   Future<void> _startRecording() async {
     if (_selectedCourse == null) {
-      SnackbarService.show('⚠️ Veuillez d\'abord sélectionner un cours', isError: true);
+      SnackbarService.show('⚠️ Veuillez d\'abord sélectionner un cours',
+          isError: true);
       return;
     }
 
@@ -907,7 +1072,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     final success = await _audioRecorder.startRecording();
 
     if (!success) {
-      SnackbarService.show('❌ Impossible de démarrer l\'enregistrement', isError: true);
+      SnackbarService.show('❌ Impossible de démarrer l\'enregistrement',
+          isError: true);
       return;
     }
 
@@ -916,10 +1082,12 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     // refuse de démarrer un service de type microphone depuis l'arrière-plan.
     // Lancé ici, il prend le relais au moment où l'utilisateur verrouille son
     // téléphone ou change d'application.
-    await BackgroundTaskService.demarrer(
-      titre: 'Enregistrement en cours',
-      texte: 'Votre cours est enregistré, même en arrière-plan.',
-    );
+    if (!kIsWeb) {
+      await BackgroundTaskService.demarrer(
+        titre: 'Enregistrement en cours',
+        texte: 'Votre cours est enregistré, même en arrière-plan.',
+      );
+    }
   }
 
   Future<void> _stopRecording() async {
@@ -927,7 +1095,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     // L'enregistrement est terminé : plus rien à protéger de la mise en
     // arrière-plan (tâche 40). L'envoi, lui, a son propre service — voir
     // _uploadAudio, qui le relance avec sa propre notification.
-    await BackgroundTaskService.arreter();
+    if (!kIsWeb) {
+      await BackgroundTaskService.arreter();
+    }
   }
 
   Future<void> _pauseRecording() async {
@@ -938,117 +1108,52 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     await _audioRecorder.resumeRecording();
   }
 
-  /// Écrit les octets audio dans un fichier temporaire AVEC UNE EXTENSION.
+  /// Tâche 79 — lecture via le service commun.
   ///
-  /// POURQUOI PAS `BytesSource` : sur iOS, `audioplayers` écrit les octets reçus
-  /// dans un fichier temporaire SANS extension. AVPlayer ne peut alors pas
-  /// déterminer le format et refuse de lire — c'est le plantage constaté :
-  ///
-  ///   PlatformException(DarwinAudioError, Failed to set source ...
-  ///   AVPlayerItem.Status.failed on setSourceUrl: Unknown error, null)
-  ///
-  /// La seule différence avec un fichier qui se lit, c'est son nom : « .m4a »,
-  /// « .mp3 ». `Directory.systemTemp` est le dossier temporaire de
-  /// l'application, sur iOS comme sur Android.
-  Future<File> _fichierTemporaireAudio(Uint8List bytes, String? mimeType) async {
-    final fichier = File(
-      '${Directory.systemTemp.path}/lecture_'
-      '${DateTime.now().millisecondsSinceEpoch}.${_extensionAudio(mimeType)}',
-    );
-    await fichier.writeAsBytes(bytes, flush: true);
-    return fichier;
+  /// Le service choisit le moteur : `HTMLAudioElement` sur Web (flux, MIME
+  /// réel, durée des métadonnées) et `audioplayers` sur mobile (fichier
+  /// temporaire avec extension, car AVPlayer en a besoin).
+  Future<void> _playAudioBytes(Uint8List bytes, String? mimeType) async {
+    await _player.playBytes(bytes, mimeType);
   }
 
-  /// Extension de fichier correspondant au type MIME enregistré.
-  String _extensionAudio(String? mimeType) {
-    switch ((mimeType ?? '').toLowerCase()) {
-      case 'audio/mp4':
-      case 'audio/m4a':
-      case 'audio/x-m4a':
-        return 'm4a';
-      case 'audio/mpeg':
-      case 'audio/mp3':
-        return 'mp3';
-      case 'audio/aac':
-        return 'aac';
-      case 'audio/wav':
-      case 'audio/x-wav':
-      case 'audio/wave':
-        return 'wav';
-      case 'audio/caf':
-        return 'caf';
-      case 'audio/flac':
-        return 'flac';
-      case 'audio/ogg':
-        return 'ogg';
-      case 'audio/opus':
-        return 'opus';
-      default:
-        return 'm4a';
-    }
-  }
-
-  /// Lecture de l'enregistrement audio local
   Future<void> _playRecording() async {
     if (_recordedBytes == null || _recordedBytes!.isEmpty) {
       SnackbarService.show('❌ Aucun audio à lire', isError: true);
       return;
     }
 
-    try {
-      setState(() {
-        _isPlaying = true;
-      });
-
-      // Lire depuis un FICHIER, et non depuis les octets : voir
-      // _fichierTemporaireAudio — `BytesSource` échoue sur iOS.
-      final fichier =
-          await _fichierTemporaireAudio(_recordedBytes!, _recordedMimeType);
-      await _audioPlayer.play(DeviceFileSource(fichier.path));
-      SnackbarService.show('🎵 Lecture en cours...');
-
-    } catch (e) {
-      setState(() {
-        _isPlaying = false;
-      });
-      SnackbarService.show('❌ Erreur de lecture: $e', isError: true);
+    setState(() => _isAudioLoading = true);
+    // Sur mobile, jouer le fichier déjà écrit (sans recopier 60 Mo en
+    // temporaire) ; sur Web, les octets sont la seule source disponible.
+    final chemin = _recordedFilePath;
+    if (!kIsWeb &&
+        chemin != null &&
+        chemin.isNotEmpty &&
+        File(chemin).existsSync()) {
+      await _player.playFile(chemin, mimeType: _recordedMimeType);
+    } else {
+      await _playAudioBytes(_recordedBytes!, _recordedMimeType);
     }
   }
 
   /// Lecture d'un enregistrement sauvegardé
   Future<void> _playSavedRecording(SavedRecording recording) async {
-    try {
-      setState(() {
-        _isPlaying = true;
-      });
-
-      // Lire depuis un FICHIER, et non depuis les octets : `BytesSource` écrit
-      // un fichier sans extension, qu'AVPlayer refuse sur iOS. Voir
-      // _fichierTemporaireAudio.
-      final fichier =
-          await _fichierTemporaireAudio(recording.bytes, recording.mimeType);
-      await _audioPlayer.play(DeviceFileSource(fichier.path));
-      SnackbarService.show('🎵 Lecture ${recording.course.nom}...');
-
-    } catch (e) {
-      setState(() {
-        _isPlaying = false;
-      });
-      SnackbarService.show('❌ Erreur de lecture: $e', isError: true);
-    }
+    setState(() => _isAudioLoading = true);
+    await _playAudioBytes(recording.bytes, recording.mimeType);
   }
 
   /// Arrêter la lecture audio
-  void _stopPlayback() {
+  Future<void> _stopPlayback() async {
     try {
-      _audioPlayer.stop();
-      
+      await _player.stop();
+
+      if (!mounted) return;
       setState(() {
         _isPlaying = false;
+        _isAudioLoading = false;
+        _audioPosition = Duration.zero;
       });
-      
-      SnackbarService.show('⏹️ Lecture arrêtée');
-      
     } catch (e) {
       print('❌ Erreur arrêt lecture: $e');
     }
@@ -1058,7 +1163,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   void _addSavedRecording(SavedRecording recording) {
     setState(() {
       _savedRecordings.insert(0, recording);
-      
+
       // Limiter à 5 enregistrements maximum
       if (_savedRecordings.length > maxSavedRecordings) {
         _savedRecordings = _savedRecordings.take(maxSavedRecordings).toList();
@@ -1073,10 +1178,33 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     });
   }
 
+  Future<bool?> _showUploadWarningDialog(String message) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.cloud_upload_rounded),
+        title: const Text('Envoi de l\'enregistrement'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Plus tard (garder en brouillon)'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Continuer l\'envoi'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _uploadRecording() async {
     // Valider le formulaire
     if (!_formKey.currentState!.validate()) {
-      SnackbarService.show('❌ Veuillez remplir tous les champs obligatoires', isError: true);
+      SnackbarService.show('❌ Veuillez remplir tous les champs obligatoires',
+          isError: true);
       return;
     }
 
@@ -1105,6 +1233,23 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     _envoiPasseEnArrierePlan = false;
     _uploadInterromptu = false;
 
+    // Harmonisation 2026-11-14 — le même avertissement est affiché AVANT
+    // l'envoi sur Android, iOS et PWA. Un seul texte, aucune promesse de
+    // continuité en arrière-plan.
+    if (!_uploadWarningAccepted) {
+      final accepted = await _showUploadWarningDialog(audioUploadWarningText);
+      if (accepted != true) {
+        if (mounted) {
+          SnackbarService.show(
+            'Enregistrement conservé en brouillon. '
+            'Vous pourrez l\'envoyer plus tard.',
+          );
+        }
+        return;
+      }
+      _uploadWarningAccepted = true;
+    }
+
     if (!mounted) return;
     setState(() {
       _isUploading = true;
@@ -1131,16 +1276,20 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       // Logs de debug avant upload
       print('🚀 [Flutter Upload] Préparation upload audio:');
       print('   - Fichier: $fileName');
-      print('   - Taille: ${_recordedBytes!.length} bytes (${(_recordedBytes!.length / 1024 / 1024).toStringAsFixed(2)} MB)');
+      print(
+          '   - Taille: ${_recordedBytes!.length} bytes (${(_recordedBytes!.length / 1024 / 1024).toStringAsFixed(2)} MB)');
       print('   - MIME: ${_recordedMimeType ?? "audio/wav"}');
-      print('   - Durée: ${_recordDuration}s (${(_recordDuration / 60).toStringAsFixed(2)}min)');
+      print(
+          '   - Durée: ${_recordDuration}s (${(_recordDuration / 60).toStringAsFixed(2)}min)');
       print('   - Limite max: 10800s (180min)');
-      print('   - Statut durée: ${_recordDuration <= 10800 ? "✅ Valide" : "❌ Trop longue"}');
+      print(
+          '   - Statut durée: ${_recordDuration <= 10800 ? "✅ Valide" : "❌ Trop longue"}');
 
       final metadata = <String, dynamic>{
         'course_id': _selectedCourse!.id,
         'title': 'Session ${_selectedCourse!.nom}',
-        'description': 'Enregistrement de session pour le cours ${_selectedCourse!.nom}',
+        'description':
+            'Enregistrement de session pour le cours ${_selectedCourse!.nom}',
         'summary_title': summaryTitle,
         'summary_price': summaryPrice.toString(),
         'audio_duration': _recordDuration.toString(),
@@ -1166,10 +1315,12 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       // le processus en plein transfert : un envoi de 65 Mo qui dure cinq
       // minutes survivrait mal à un verrouillage d'écran. La notification
       // change simplement de texte, puisque c'est le même service qui tourne.
-      await BackgroundTaskService.demarrer(
-        titre: 'Envoi en cours',
-        texte: 'Votre enregistrement est envoyé au serveur.',
-      );
+      if (!kIsWeb) {
+        await BackgroundTaskService.demarrer(
+          titre: 'Envoi en cours',
+          texte: 'Votre enregistrement est envoyé au serveur.',
+        );
+      }
 
       // Tâche 59 : l'envoi est confié au service applicatif. Ce widget peut
       // être détruit (retour, navigation, arrière-plan) sans interrompre le
@@ -1250,11 +1401,15 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           context: context,
           builder: (ctx) => AlertDialog(
             icon: const Icon(Icons.check_circle, color: Colors.green, size: 48),
-            title: const Text('Session enregistrée avec succès'),
-            content: const Text(
-              'Votre audio est en cours de traitement.\n\n'
-              'Pour voir le résultat, allez dans Accueil puis cliquez '
-              'sur l\'icône en haut à droite (🎙️) pour accéder à vos sessions audio.',
+            title: Text(kIsWeb
+                ? 'Enregistrement envoyé'
+                : 'Session enregistrée avec succès'),
+            content: Text(
+              kIsWeb
+                  ? audioUploadSuccessText
+                  : 'Votre audio est en cours de traitement.\n\n'
+                      'Pour voir le résultat, allez dans Accueil puis cliquez '
+                      'sur l\'icône en haut à droite (🎙️) pour accéder à vos sessions audio.',
             ),
             actions: [
               TextButton(
@@ -1265,7 +1420,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           ),
         );
       }
-      
+
       // Créer un enregistrement sauvegardé
       final savedRecording = SavedRecording(
         id: timestamp.toString(),
@@ -1276,10 +1431,10 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         createdAt: DateTime.now(),
         duration: _recordDuration,
       );
-      
+
       // Ajouter à la liste des enregistrements sauvegardés
       _addSavedRecording(savedRecording);
-      
+
       // Supprimer le brouillon local après envoi réussi — uniquement celui
       // correspondant à l'audio envoyé. Jamais un autre brouillon sans
       // action explicite de l'utilisateur.
@@ -1319,13 +1474,12 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
 
       // Arrêter la lecture si en cours
       _stopPlayback();
-
     } catch (e) {
       // Tâche 58 — DISTINGUER UNE VRAIE PANNE D'UN ENVOI INTERROMPU PAR LE
       // SYSTÈME. Si l'application est passée en arrière-plan pendant le
       // transfert, un échec au retour n'est PAS une erreur réseau définitive :
-      // le fichier reste sur disque, le brouillon passe en `pending` et la
-      // reprise est automatique au prochain retour dans l'application.
+      // le fichier reste sur disque, le brouillon passe en `pending` et
+      // l'utilisateur peut relancer l'envoi depuis cette page.
       final interrompuParLeSysteme = _envoiPasseEnArrierePlan ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
 
@@ -1338,16 +1492,41 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
 
       if (interrompuParLeSysteme) {
         _uploadInterromptu = true;
+
+        // Harmonisation 2026-11-14 — le message affiché reste neutre, sans
+        // promesse de poursuite en arrière-plan. Le statut natif sert
+        // uniquement à décider d'une reprise technique côté application.
+        String? tacheNative;
+        if (_activeDraftId != null) {
+          final brouillon = await AudioDraftService().getDraft(_activeDraftId!);
+          tacheNative = brouillon?.nativeTaskId;
+        }
+        final statut = tacheNative == null
+            ? null
+            : await background_upload.statutTacheArrierePlan(tacheNative);
+        final natifActif = statut == 'running' ||
+            statut == 'enqueued' ||
+            statut == 'waitingToRetry' ||
+            statut == 'paused' ||
+            statut == 'complete';
+
         if (mounted) {
+          // Harmonisation 2026-11-14 — message neutre, identique quelle que
+          // soit la plateforme ; aucune promesse de poursuite en arrière-plan.
           SnackbarService.show(
-            '⏸️ Envoi interrompu par le système — le fichier est conservé. '
-            'La reprise est automatique au retour dans l\'application.',
+            'Envoi interrompu — le fichier et le brouillon sont conservés. '
+            'Rouvrez cette page pour relancer l\'envoi.',
             isError: false,
           );
         }
-        // Si le retour à l'application a déjà eu lieu, l'événement de cycle de
-        // vie ne reviendra pas : on programme la reprise ici.
-        if (mounted &&
+
+        // Reprogrammation automatique uniquement lorsque le moteur natif
+        // (iOS/Android) garantit la continuité. Sur Web, on laisse
+        // l'utilisateur relancer depuis le brouillon : réappeler l'envoi
+        // annulerait une Background Fetch encore active.
+        if (!kIsWeb &&
+            natifActif &&
+            mounted &&
             WidgetsBinding.instance.lifecycleState ==
                 AppLifecycleState.resumed) {
           Future.delayed(const Duration(seconds: 2), () {
@@ -1371,7 +1550,10 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       // (tâche 40). Le `finally` garantit l'arrêt même en cas d'erreur, sinon
       // la notification resterait à l'écran indéfiniment.
       _envoiPasseEnArrierePlan = false;
-      await BackgroundTaskService.arreter();
+      _uploadWarningAccepted = false;
+      if (!kIsWeb) {
+        await BackgroundTaskService.arreter();
+      }
       if (mounted) {
         setState(() {
           _isUploading = false;
@@ -1379,7 +1561,6 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       }
     }
   }
-
 
   @override
   void dispose() {
@@ -1397,7 +1578,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     }
     // Ne pas disposer le recorder car c'est un singleton - juste reset
     _audioRecorder.reset();
-    _audioPlayer.dispose();
+    // Le lecteur est un singleton partagé : on l'arrête, sans le détruire.
+    _player.stop();
     _stopTimer();
     super.dispose();
   }
@@ -1437,6 +1619,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     // Brouillon actif supprimé explicitement : ne pas le recréer à la sortie.
     if (_draftIntentionallyDiscarded) return;
 
+    _ownerPhone ??= await StorageService().getRegisteredPhone();
     final draftService = AudioDraftService();
 
     if (_activeDraftId != null) {
@@ -1452,6 +1635,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           base: existing,
           idempotenceKey: _uploadIdempotenceKey,
         ));
+        _showStorageErrorIfAny(draftService);
       }
       return;
     }
@@ -1466,8 +1650,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       return;
     }
 
-    final cle = _uploadIdempotenceKey ??
-        AudioDraftService.nouvelleCleIdempotence();
+    final cle =
+        _uploadIdempotenceKey ?? AudioDraftService.nouvelleCleIdempotence();
     final draft = _buildDraftFromCurrent(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       bytes: _recordedBytes!,
@@ -1480,6 +1664,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       _activeDraftId = draft.id;
       _uploadIdempotenceKey = cle;
       await _loadDraftsList();
+    } else if (draftService.lastStorageError != null) {
+      SnackbarService.show(draftService.lastStorageError!, isError: true);
     }
   }
 
@@ -1489,6 +1675,14 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   Future<void> _emergencySaveOnExit(String? pendingPath) async {
     try {
       await _audioRecorder.stopRecording();
+      if (kIsWeb) {
+        // Sur Web, les octets de l'enregistrement sont déjà en mémoire et
+        // partent dans IndexedDB ; il n'existe pas de fichier temporaire.
+        final bytes = _recordedBytes;
+        if (bytes == null || bytes.isEmpty) return;
+        await _autoSaveDraft(bytes, _recordedMimeType ?? 'audio/webm');
+        return;
+      }
       if (pendingPath == null) return;
       final file = File(pendingPath);
       if (!await file.exists()) return;
@@ -1496,7 +1690,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       if (bytes.isEmpty) return;
       final mime = pendingPath.endsWith('.wav')
           ? 'audio/wav'
-          : pendingPath.endsWith('.m4a') ? 'audio/mp4' : 'audio/mpeg';
+          : pendingPath.endsWith('.m4a')
+              ? 'audio/mp4'
+              : 'audio/mpeg';
       await _autoSaveDraft(bytes, mime);
     } catch (e) {
       print('⚠️ AudioDraft: sauvegarde d\'urgence échouée: $e');
@@ -1517,393 +1713,467 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         _handleExit();
       },
       child: Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Header bleu courbé
-            Container(
-              padding: EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 20),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
-                ),
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(24),
-                  bottomRight: Radius.circular(24),
-                ),
-              ),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => _handleExit(),
-                    child: Container(
-                      width: 40, height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(
-                    'Enregistrement Audio',
-                    style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Form(
-          key: _formKey,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: SingleChildScrollView(
           child: Column(
             children: [
-              // Sélection de cours (obligatoire)
+              // Header bleu courbé
               Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: AppTheme.softShadow,
-                ),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  leading: Container(
-                    width: 40, height: 40,
-                    decoration: BoxDecoration(
-                      color: (_selectedCourse != null ? AppTheme.success : AppTheme.primaryBlue).withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.school_rounded, 
-                      color: _selectedCourse != null ? AppTheme.success : AppTheme.primaryBlue,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(_selectedCourse?.nom ?? 'Sélectionner un cours *', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppTheme.textPrimary)),
-                  subtitle: _selectedCourse != null 
-                      ? Text('${_selectedCourse!.universiteDisplay} - ${_selectedCourse!.filiereDisplay}', style: const TextStyle(color: AppTheme.textLight, fontSize: 12))
-                      : const Text('Obligatoire', style: TextStyle(color: AppTheme.error, fontSize: 12)),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.textLight),
-                  onTap: _selectCourse,
-                ),
-              ),
-              
-              const SizedBox(height: 16),
-              
-              // Titre du résumé (obligatoire)
-              TextFormField(
-                controller: _titleController,
-                decoration: InputDecoration(
-                  labelText: 'Titre du résumé *',
-                  hintText: 'Ex: Chapitre 1 - Introduction',
-                  prefixIcon: const Icon(Icons.title),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Le titre est obligatoire';
-                  }
-                  return null;
-                },
-              ),
-              
-              const SizedBox(height: 16),
-              
-              // Prix du résumé (minimum dynamique depuis ResumePricingConfig)
-              TextFormField(
-                controller: _priceController,
-                decoration: InputDecoration(
-                  labelText: 'Prix du résumé (CDF) *',
-                  hintText: 'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
-                  prefixIcon: const Icon(Icons.attach_money),
-                  suffixText: 'CDF',
-                  helperText: 'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF. Les résumés gratuits ne sont pas autorisés.',
-                  helperMaxLines: 2,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Le prix est obligatoire';
-                  }
-                  final price = double.tryParse(value);
-                  if (price == null) {
-                    return 'Entrez un prix valide (nombre)';
-                  }
-                  if (price < _minimumPrice) {
-                    return 'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF';
-                  }
-                  return null;
-                },
-              ),
-              
-              const SizedBox(height: 16),
-
-              // Professeur (auto-résolu ou saisie libre) — Objectif 7
-              if (_isResolvingProfessor)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_autoResolvedProfessorName != null)
-                // Cas 1 : Professeur trouvé via Dispense → affichage en lecture seule
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.success.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.success.withOpacity(0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle, color: AppTheme.success, size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Professeur', style: TextStyle(fontSize: 11, color: AppTheme.textLight)),
-                            Text(_autoResolvedProfessorName!, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                          ],
-                        ),
-                      ),
+                padding: EdgeInsets.only(
+                    top: topPadding + 8, left: 20, right: 20, bottom: 20),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppTheme.primaryBlueDark,
+                      AppTheme.primaryBlue,
+                      AppTheme.primaryBlueLight
                     ],
                   ),
-                )
-              else ...[
-                // Cas 2 : Aucune dispense → champ libre
-                TextFormField(
-                  controller: _professorNameController,
-                  decoration: InputDecoration(
-                    labelText: 'Nom du professeur',
-                    hintText: 'Ex: Mme Judith',
-                    prefixIcon: const Icon(Icons.person),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    filled: true,
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(24),
+                    bottomRight: Radius.circular(24),
                   ),
                 ),
-                // Échec transitoire du chargement des professeurs : non bloquant,
-                // un simple « Réessayer » est proposé.
-                if (_professeursLoadFailed) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(Icons.cloud_off_rounded, size: 14, color: AppTheme.textLight),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Suggestions de professeurs indisponibles.',
-                          style: TextStyle(fontSize: 11, color: AppTheme.textLight),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _isLoadingProfesseurs ? null : _loadProfesseurs,
-                        child: const Text('Réessayer', style: TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-              
-              const SizedBox(height: 24),
-
-            // Bouton d'import de fichier audio (visible uniquement si pas en cours d'enregistrement)
-            if (!_isFileUploaded && _recordingState == RecordingState.idle && _recordedBytes == null)
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: _isImporting
-                        ? AppTheme.primaryBlue.withOpacity(0.6)
-                        : AppTheme.primaryBlue.withOpacity(0.3),
-                    width: 1.5,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  color: _isImporting
-                      ? AppTheme.primaryBlue.withOpacity(0.08)
-                      : AppTheme.primaryBlue.withOpacity(0.05),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: _isImporting ? null : _pickAudioFile,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 40, height: 40,
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryBlue.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: _isImporting
-                                ? const Padding(
-                                    padding: EdgeInsets.all(10),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: AppTheme.primaryBlue,
-                                    ),
-                                  )
-                                : const Icon(Icons.upload_file_rounded, color: AppTheme.primaryBlue, size: 22),
-                          ),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _isImporting ? 'Importation en cours...' : 'Importer un fichier audio',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.primaryBlue,
-                                ),
-                              ),
-                              Text(
-                                _isImporting
-                                    ? 'Lecture et vérification du fichier...'
-                                    : 'MP3, WAV, OGG, M4A • Max 3 heures',
-                                style: TextStyle(color: AppTheme.textLight, fontSize: 12),
-                              ),
-                            ],
-                          ),
-                          const Spacer(),
-                          if (_isImporting)
-                            const SizedBox(width: 20)
-                          else
-                            const Icon(Icons.chevron_right_rounded, color: AppTheme.primaryBlue),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            if (!_isFileUploaded && _recordingState == RecordingState.idle && _recordedBytes == null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Row(
                   children: [
-                    const Expanded(child: Divider()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text('OU', style: TextStyle(color: AppTheme.textLight, fontWeight: FontWeight.w600, fontSize: 13)),
+                    GestureDetector(
+                      onTap: () => _handleExit(),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.arrow_back_rounded,
+                            color: Colors.white, size: 22),
+                      ),
                     ),
-                    const Expanded(child: Divider()),
+                    const SizedBox(width: 14),
+                    Text(
+                      'Enregistrement Audio',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w700),
+                    ),
                   ],
                 ),
               ),
 
-            // Fichier audio uploadé - info card
-            if (_isFileUploaded && _recordedBytes != null)
-              _buildUploadedFileInfo(),
-
-            // Visualisation de l'enregistrement (masquée si fichier uploadé)
-            if (!_isFileUploaded)
-              SizedBox(
-                height: 300,
-                child: Center(
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Form(
+                  key: _formKey,
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Bouton d'enregistrement principal
-                      AnimatedBuilder(
-                        animation: _pulseAnimation,
-                        builder: (context, child) {
-                          return Transform.scale(
-                            scale: _recordingState == RecordingState.recording 
-                                ? _pulseAnimation.value 
-                                : 1.0,
-                            child: Container(
-                              width: 120,
-                              height: 120,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: _getRecordingColor(),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: _getRecordingColor().withOpacity(0.3),
-                                    blurRadius: 20,
-                                    spreadRadius: 5,
-                                  ),
-                                ],
-                              ),
-                              child: Icon(
-                                _getRecordingIcon(),
-                                size: 48,
-                                color: Colors.white,
-                              ),
+                      // Sélection de cours (obligatoire)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: AppTheme.softShadow,
+                        ),
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                          leading: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: (_selectedCourse != null
+                                      ? AppTheme.success
+                                      : AppTheme.primaryBlue)
+                                  .withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                          );
+                            child: Icon(
+                              Icons.school_rounded,
+                              color: _selectedCourse != null
+                                  ? AppTheme.success
+                                  : AppTheme.primaryBlue,
+                              size: 20,
+                            ),
+                          ),
+                          title: Text(
+                              _selectedCourse?.nom ?? 'Sélectionner un cours *',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                  color: AppTheme.textPrimary)),
+                          subtitle: _selectedCourse != null
+                              ? Text(
+                                  '${_selectedCourse!.universiteDisplay} - ${_selectedCourse!.filiereDisplay}',
+                                  style: const TextStyle(
+                                      color: AppTheme.textLight, fontSize: 12))
+                              : const Text('Obligatoire',
+                                  style: TextStyle(
+                                      color: AppTheme.error, fontSize: 12)),
+                          trailing: const Icon(Icons.chevron_right_rounded,
+                              color: AppTheme.textLight),
+                          onTap: _selectCourse,
+                        ),
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      // Titre du résumé (obligatoire)
+                      TextFormField(
+                        controller: _titleController,
+                        decoration: InputDecoration(
+                          labelText: 'Titre du résumé *',
+                          hintText: 'Ex: Chapitre 1 - Introduction',
+                          prefixIcon: const Icon(Icons.title),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          filled: true,
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Le titre est obligatoire';
+                          }
+                          return null;
                         },
                       ),
-                      
-                      const SizedBox(height: 24),
-                      
-                      // Durée d'enregistrement
-                      Text(
-                        _formatDuration(_recordDuration),
-                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: _getRecordingColor(),
-                        ),
-                      ),
-                      
+
                       const SizedBox(height: 16),
-                      
-                      // État de l'enregistrement
-                      Text(
-                        _getRecordingStateText(),
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: Colors.grey[600],
+
+                      // Prix du résumé (minimum dynamique depuis ResumePricingConfig)
+                      TextFormField(
+                        controller: _priceController,
+                        decoration: InputDecoration(
+                          labelText: 'Prix du résumé (CDF) *',
+                          hintText:
+                              'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
+                          prefixIcon: const Icon(Icons.attach_money),
+                          suffixText: 'CDF',
+                          helperText:
+                              'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF. Les résumés gratuits ne sont pas autorisés.',
+                          helperMaxLines: 2,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          filled: true,
                         ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Le prix est obligatoire';
+                          }
+                          final price = double.tryParse(value);
+                          if (price == null) {
+                            return 'Entrez un prix valide (nombre)';
+                          }
+                          if (price < _minimumPrice) {
+                            return 'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF';
+                          }
+                          return null;
+                        },
                       ),
+
+                      const SizedBox(height: 16),
+
+                      // Professeur (auto-résolu ou saisie libre) — Objectif 7
+                      if (_isResolvingProfessor)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (_autoResolvedProfessorName != null)
+                        // Cas 1 : Professeur trouvé via Dispense → affichage en lecture seule
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12, horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: AppTheme.success.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                                color: AppTheme.success.withOpacity(0.3)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.check_circle,
+                                  color: AppTheme.success, size: 20),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('Professeur',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textLight)),
+                                    Text(_autoResolvedProfessorName!,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        // Cas 2 : Aucune dispense → champ libre
+                        TextFormField(
+                          controller: _professorNameController,
+                          decoration: InputDecoration(
+                            labelText: 'Nom du professeur',
+                            hintText: 'Ex: Mme Judith',
+                            prefixIcon: const Icon(Icons.person),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            filled: true,
+                          ),
+                        ),
+                        // Échec transitoire du chargement des professeurs : non bloquant,
+                        // un simple « Réessayer » est proposé.
+                        if (_professeursLoadFailed) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.cloud_off_rounded,
+                                  size: 14, color: AppTheme.textLight),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Suggestions de professeurs indisponibles.',
+                                  style: TextStyle(
+                                      fontSize: 11, color: AppTheme.textLight),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _isLoadingProfesseurs
+                                    ? null
+                                    : _loadProfesseurs,
+                                child: const Text('Réessayer',
+                                    style: TextStyle(fontSize: 11)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+
+                      const SizedBox(height: 24),
+
+                      // Bouton d'import de fichier audio (visible uniquement si pas en cours d'enregistrement)
+                      if (!_isFileUploaded &&
+                          _recordingState == RecordingState.idle &&
+                          _recordedBytes == null)
+                        Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: _isImporting
+                                  ? AppTheme.primaryBlue.withOpacity(0.6)
+                                  : AppTheme.primaryBlue.withOpacity(0.3),
+                              width: 1.5,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            color: _isImporting
+                                ? AppTheme.primaryBlue.withOpacity(0.08)
+                                : AppTheme.primaryBlue.withOpacity(0.05),
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: _isImporting ? null : _pickAudioFile,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 18, horizontal: 16),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.primaryBlue
+                                            .withOpacity(0.1),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: _isImporting
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(10),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.5,
+                                                color: AppTheme.primaryBlue,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.upload_file_rounded,
+                                              color: AppTheme.primaryBlue,
+                                              size: 22),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _isImporting
+                                              ? 'Importation en cours...'
+                                              : 'Importer un fichier audio',
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.primaryBlue,
+                                          ),
+                                        ),
+                                        Text(
+                                          _isImporting
+                                              ? 'Lecture et vérification du fichier...'
+                                              : 'MP3, WAV, OGG, M4A • Max 3 heures',
+                                          style: TextStyle(
+                                              color: AppTheme.textLight,
+                                              fontSize: 12),
+                                        ),
+                                      ],
+                                    ),
+                                    const Spacer(),
+                                    if (_isImporting)
+                                      const SizedBox(width: 20)
+                                    else
+                                      const Icon(Icons.chevron_right_rounded,
+                                          color: AppTheme.primaryBlue),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      if (!_isFileUploaded &&
+                          _recordingState == RecordingState.idle &&
+                          _recordedBytes == null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            children: [
+                              const Expanded(child: Divider()),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text('OU',
+                                    style: TextStyle(
+                                        color: AppTheme.textLight,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13)),
+                              ),
+                              const Expanded(child: Divider()),
+                            ],
+                          ),
+                        ),
+
+                      // Fichier audio uploadé - info card
+                      if (_isFileUploaded && _recordedBytes != null)
+                        _buildUploadedFileInfo(),
+
+                      // Visualisation de l'enregistrement (masquée si fichier uploadé)
+                      if (!_isFileUploaded)
+                        SizedBox(
+                          height: 300,
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                // Bouton d'enregistrement principal
+                                AnimatedBuilder(
+                                  animation: _pulseAnimation,
+                                  builder: (context, child) {
+                                    return Transform.scale(
+                                      scale: _recordingState ==
+                                              RecordingState.recording
+                                          ? _pulseAnimation.value
+                                          : 1.0,
+                                      child: Container(
+                                        width: 120,
+                                        height: 120,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: _getRecordingColor(),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: _getRecordingColor()
+                                                  .withOpacity(0.3),
+                                              blurRadius: 20,
+                                              spreadRadius: 5,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Icon(
+                                          _getRecordingIcon(),
+                                          size: 48,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+
+                                const SizedBox(height: 24),
+
+                                // Durée d'enregistrement
+                                Text(
+                                  _formatDuration(_recordDuration),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: _getRecordingColor(),
+                                      ),
+                                ),
+
+                                const SizedBox(height: 16),
+
+                                // État de l'enregistrement
+                                Text(
+                                  _getRecordingStateText(),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyLarge
+                                      ?.copyWith(
+                                        color: Colors.grey[600],
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                      // Contrôles d'enregistrement (masqués si fichier uploadé)
+                      if (!_isFileUploaded) _buildRecordingControls(),
+
+                      const SizedBox(height: 16),
+
+                      // Brouillons locaux — TOUJOURS visibles, même sans enregistrement
+                      // en cours, pour permettre de reprendre ou supprimer un brouillon
+                      // existant après avoir quitté et rouvert l'écran (tache6).
+                      if (_localDrafts.isNotEmpty) _buildDraftsPanel(),
+
+                      if (_localDrafts.isNotEmpty) const SizedBox(height: 16),
+
+                      // Contrôles de session
+                      if (_recordedBytes != null) _buildSessionControls(),
+
+                      const SizedBox(height: 16),
+
+                      // Section des enregistrements sauvegardés
+                      if (_savedRecordings.isNotEmpty)
+                        _buildSavedRecordingsSection(),
                     ],
                   ),
                 ),
               ),
-            
-            // Contrôles d'enregistrement (masqués si fichier uploadé)
-            if (!_isFileUploaded) _buildRecordingControls(),
-
-            const SizedBox(height: 16),
-
-            // Brouillons locaux — TOUJOURS visibles, même sans enregistrement
-            // en cours, pour permettre de reprendre ou supprimer un brouillon
-            // existant après avoir quitté et rouvert l'écran (tache6).
-            if (_localDrafts.isNotEmpty) _buildDraftsPanel(),
-
-            if (_localDrafts.isNotEmpty) const SizedBox(height: 16),
-
-            // Contrôles de session
-            if (_recordedBytes != null) _buildSessionControls(),
-
-            const SizedBox(height: 16),
-
-            // Section des enregistrements sauvegardés
-            if (_savedRecordings.isNotEmpty) _buildSavedRecordingsSection(),
             ],
           ),
         ),
-      ),
-          ],
-        ),
-      ),
       ),
     );
   }
@@ -1925,12 +2195,14 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
             Row(
               children: [
                 Container(
-                  width: 44, height: 44,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
                     color: AppTheme.success.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.audio_file_rounded, color: AppTheme.success, size: 24),
+                  child: const Icon(Icons.audio_file_rounded,
+                      color: AppTheme.success, size: 24),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1948,8 +2220,10 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Durée: ${_formatDuration(_recordDuration)} • Taille: ${(_recordedBytes!.length / 1024).toStringAsFixed(1)} KB',
-                        style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6), fontSize: 12),
+                        'Durée: ${_recordDuration > 0 ? _formatDuration(_recordDuration) : 'inconnue'} • Taille: ${(_recordedBytes!.length / 1024).toStringAsFixed(1)} KB',
+                        style: TextStyle(
+                            color: theme.colorScheme.onSurface.withOpacity(0.6),
+                            fontSize: 12),
                       ),
                     ],
                   ),
@@ -1974,12 +2248,16 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline_rounded, size: 16, color: AppTheme.warning),
+                  const Icon(Icons.info_outline_rounded,
+                      size: 16, color: AppTheme.warning),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'L\'enregistrement audio est désactivé lorsqu\'un fichier est importé.',
-                      style: TextStyle(color: AppTheme.warning, fontSize: 12, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                          color: AppTheme.warning,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500),
                     ),
                   ),
                 ],
@@ -2006,7 +2284,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
             Text(
               'Brouillons locaux (${_localDrafts.length}/${AudioDraftService.maxDrafts})',
               style: const TextStyle(
-                fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textSecondary,
               ),
             ),
           ],
@@ -2031,17 +2311,22 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
       decoration: BoxDecoration(
-        color: isActive ? AppTheme.primaryBlue.withOpacity(0.06) : theme.colorScheme.surface,
+        color: isActive
+            ? AppTheme.primaryBlue.withOpacity(0.06)
+            : theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isActive ? AppTheme.primaryBlue.withOpacity(0.3) : theme.dividerTheme.color ?? Colors.grey.shade200,
+          color: isActive
+              ? AppTheme.primaryBlue.withOpacity(0.3)
+              : theme.dividerTheme.color ?? Colors.grey.shade200,
           width: isActive ? 1.5 : 1,
         ),
       ),
       child: Row(
         children: [
           // Icône
-          Icon(Icons.audio_file_rounded, size: 24,
+          Icon(Icons.audio_file_rounded,
+              size: 24,
               color: isActive ? AppTheme.primaryBlue : AppTheme.textLight),
           const SizedBox(width: 8),
           // Texte
@@ -2064,7 +2349,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                 Flexible(
                   child: Text(
                     '${draft.durationFormatted} — ${draft.createdAt.toString().substring(0, 10)}',
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurface.withOpacity(0.5)),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -2090,7 +2377,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           // Reprendre l'envoi interrompu
           if (aReprendre)
             SizedBox(
-              width: 30, height: 30,
+              width: 30,
+              height: 30,
               child: IconButton(
                 onPressed: () async {
                   await _loadDraftIntoForm(draft);
@@ -2106,20 +2394,23 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           // Charger
           if (!isActive)
             SizedBox(
-              width: 30, height: 30,
+              width: 30,
+              height: 30,
               child: IconButton(
                 onPressed: () async {
                   await _loadDraftIntoForm(draft);
                   if (mounted) setState(() {});
                 },
-                icon: Icon(Icons.download_rounded, size: 16, color: AppTheme.primaryBlue),
+                icon: Icon(Icons.download_rounded,
+                    size: 16, color: AppTheme.primaryBlue),
                 tooltip: 'Charger',
                 padding: EdgeInsets.zero,
               ),
             ),
           // Supprimer
           SizedBox(
-            width: 30, height: 30,
+            width: 30,
+            height: 30,
             child: IconButton(
               onPressed: () async {
                 await AudioDraftService().deleteDraft(draft.id);
@@ -2133,7 +2424,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                 if (mounted) setState(() {});
                 SnackbarService.show('Brouillon supprimé', isError: false);
               },
-              icon: Icon(Icons.delete_outline_rounded, size: 16, color: AppTheme.error),
+              icon: Icon(Icons.delete_outline_rounded,
+                  size: 16, color: AppTheme.error),
               tooltip: 'Supprimer',
               padding: EdgeInsets.zero,
             ),
@@ -2147,7 +2439,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        if (_recordingState == RecordingState.idle || _recordingState == RecordingState.stopped)
+        if (_recordingState == RecordingState.idle ||
+            _recordingState == RecordingState.stopped)
           ElevatedButton.icon(
             onPressed: _startRecording,
             icon: const Icon(Icons.mic_rounded),
@@ -2157,10 +2450,10 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
               foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
           ),
-        
         if (_recordingState == RecordingState.recording)
           ElevatedButton.icon(
             onPressed: _pauseRecording,
@@ -2171,10 +2464,10 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
               foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
           ),
-        
         if (_recordingState == RecordingState.paused)
           ElevatedButton.icon(
             onPressed: _resumeRecording,
@@ -2185,11 +2478,12 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
               foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
           ),
-        
-        if (_recordingState == RecordingState.recording || _recordingState == RecordingState.paused)
+        if (_recordingState == RecordingState.recording ||
+            _recordingState == RecordingState.paused)
           ElevatedButton.icon(
             onPressed: _stopRecording,
             icon: const Icon(Icons.stop_rounded),
@@ -2199,7 +2493,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
               foregroundColor: Colors.white,
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
           ),
       ],
@@ -2222,20 +2517,24 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                 Row(
                   children: [
                     Container(
-                      width: 36, height: 36,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: AppTheme.success.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 20),
+                      child: const Icon(Icons.check_circle_rounded,
+                          color: AppTheme.success, size: 20),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Enregistrement terminé',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600, color: AppTheme.textPrimary,
-                        ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimary,
+                                ),
                       ),
                     ),
                   ],
@@ -2244,160 +2543,204 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('Taille: ${(_recordedBytes!.length / 1024).toStringAsFixed(1)} KB', style: const TextStyle(color: AppTheme.textLight, fontSize: 13)),
+                    Text(
+                        'Taille: ${(_recordedBytes!.length / 1024).toStringAsFixed(1)} KB',
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 13)),
                     const SizedBox(width: 16),
-                    Text('Durée: ${_formatDuration(_recordDuration)}', style: const TextStyle(color: AppTheme.textLight, fontSize: 13)),
+                    Text(
+                        _recordDuration > 0
+                            ? 'Durée: ${_formatDuration(_recordDuration)}'
+                            : 'Durée: inconnue',
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 13)),
                   ],
                 ),
                 const SizedBox(height: 8),
-
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   alignment: WrapAlignment.center,
                   children: [
-                ElevatedButton.icon(
-                  onPressed: (_isUploading || _isPlaying) ? null : _playRecording,
-                  icon: _isPlaying 
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.play_arrow_rounded, size: 18),
-                  label: Text(_isPlaying ? 'Lecture...' : 'Écouter'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.success,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                
-                if (_isPlaying)
-                  ElevatedButton.icon(
-                    onPressed: _stopPlayback,
-                    icon: const Icon(Icons.stop_rounded, size: 18),
-                    label: const Text('Arrêter'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orange,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ElevatedButton.icon(
+                      onPressed: (_isUploading || _isPlaying || _isAudioLoading)
+                          ? null
+                          : _playRecording,
+                      icon: (_isPlaying || _isAudioLoading)
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text(_isAudioLoading
+                          ? 'Chargement...'
+                          : _isPlaying
+                              ? 'Lecture...'
+                              : 'Écouter'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.success,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
                     ),
-                  ),
-                
-                ElevatedButton.icon(
-                  onPressed: (_isUploading || _isPlaying) ? null : () {
-                    _stopPlayback();
-                    setState(() {
-                      _recordedBytes = null;
-                      _recordedFilePath = null;
-                      _recordedMimeType = null;
-                      _recordDuration = 0;
-                      _recordingState = RecordingState.idle;
-                    });
-                  },
-                  icon: const Icon(Icons.delete_rounded, size: 18),
-                  label: const Text('Supprimer'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.error,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-                
-                ElevatedButton.icon(
-                  onPressed: (_isUploading || _isPlaying) ? null : _uploadRecording,
-                  icon: _isUploading 
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.cloud_upload_rounded, size: 18),
-                  label: Text(_isUploading ? 'Upload...' : 'Sauvegarder'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryBlue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      ),
-      
-      // Overlay de chargement pendant l'upload avec progression
-      if (_isUploading == true)
-        Positioned.fill(
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.9),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Barre de progression
-                Container(
-                  width: 200,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade200,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      // null = indéterminé : la tâche est en file, pas à 0 %.
-                      value: _uploadIndeterminate ? null : _uploadProgress / 100,
-                      backgroundColor: Colors.transparent,
-                      color: AppTheme.primaryBlue,
-                      minHeight: 8,
+                    if (_isPlaying || _isAudioLoading)
+                      ElevatedButton.icon(
+                        onPressed: _stopPlayback,
+                        icon: const Icon(Icons.stop_rounded, size: 18),
+                        label: const Text('Arrêter'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.orange,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ElevatedButton.icon(
+                      onPressed: (_isUploading || _isPlaying)
+                          ? null
+                          : () {
+                              _stopPlayback();
+                              setState(() {
+                                _recordedBytes = null;
+                                _recordedFilePath = null;
+                                _recordedMimeType = null;
+                                _recordDuration = 0;
+                                _recordingState = RecordingState.idle;
+                              });
+                            },
+                      icon: const Icon(Icons.delete_rounded, size: 18),
+                      label: const Text('Supprimer'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.error,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Pourcentage (ou état indéterminé)
-                Text(
-                  _uploadIndeterminate ? 'En cours…' : '$_uploadProgress%',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryBlue,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _uploadStatusMessage,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-                if (!_uploadIndeterminate) ...[
-                  const SizedBox(height: 4),
-                  // Vitesse et temps restant
-                  Text(
-                    '${_uploadSpeed.toStringAsFixed(1)} KB/s · ${_estimatedSecondsRemaining}s restantes',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppTheme.textLight,
+                    ElevatedButton.icon(
+                      onPressed: (_isUploading || _isPlaying)
+                          ? null
+                          : _uploadRecording,
+                      icon: _isUploading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.cloud_upload_rounded, size: 18),
+                      label: Text(_isUploading ? 'Upload...' : 'Sauvegarder'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
                     ),
-                  ),
-                ],
-                const SizedBox(height: 2),
-                Text(
-                  'Vous pouvez mettre l\'application en arrière-plan pendant '
-                  'le sauvegarde. Toutefois, ne verrouillez pas votre téléphone '
-                  'avant la fin du transfert, afin d\'éviter toute interruption '
-                  'de l\'envoi.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.textLight,
-                    fontSize: 11,
-                  ),
+                  ],
                 ),
+                _buildLectureProgression(),
               ],
             ),
           ),
         ),
+
+        // Overlay de chargement pendant l'upload avec progression
+        if (_isUploading == true)
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.9),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              // Contenu adaptatif : si l'écran est petit ou la police grande,
+              // le contenu défile au lieu de déborder sur les boutons.
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Barre de progression
+                      Container(
+                        width: 200,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade200,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            // null = indéterminé : la tâche est en file, pas à 0 %.
+                            value: _uploadIndeterminate
+                                ? null
+                                : _uploadProgress / 100,
+                            backgroundColor: Colors.transparent,
+                            color: AppTheme.primaryBlue,
+                            minHeight: 8,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // Pourcentage (ou état indéterminé)
+                      Text(
+                        _uploadIndeterminate
+                            ? 'En cours…'
+                            : '$_uploadProgress%',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.primaryBlue,
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _uploadStatusMessage,
+                        textAlign: TextAlign.center,
+                        softWrap: true,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
+                      ),
+                      const SizedBox(height: 10),
+                      // Message unique, identique sur Android, iOS et PWA.
+                      Text(
+                        audioUploadWarningText,
+                        textAlign: TextAlign.center,
+                        softWrap: true,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          height: 1.4,
+                          color: AppTheme.textLight,
+                        ),
+                      ),
+                      if (!_uploadIndeterminate) ...[
+                        const SizedBox(height: 8),
+                        // Vitesse et temps restant
+                        Text(
+                          '${_uploadSpeed.toStringAsFixed(1)} KB/s · '
+                          '${_estimatedSecondsRemaining}s restantes',
+                          textAlign: TextAlign.center,
+                          softWrap: true,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppTheme.textLight,
+                                  ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -2417,24 +2760,26 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
             Row(
               children: [
                 Container(
-                  width: 36, height: 36,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: AppTheme.primaryBlue.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.history_rounded, color: AppTheme.primaryBlue, size: 20),
+                  child: const Icon(Icons.history_rounded,
+                      color: AppTheme.primaryBlue, size: 20),
                 ),
                 const SizedBox(width: 10),
                 Text(
                   'Enregistrements récents (${_savedRecordings.length}/$maxSavedRecordings)',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600, color: AppTheme.textPrimary,
-                  ),
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -2453,7 +2798,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
 
   Widget _buildSavedRecordingCard(SavedRecording recording) {
     final theme = Theme.of(context);
-    
+
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
@@ -2473,7 +2818,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                     color: AppTheme.primaryBlue.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.school_rounded, color: AppTheme.primaryBlue, size: 16),
+                  child: const Icon(Icons.school_rounded,
+                      color: AppTheme.primaryBlue, size: 16),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -2483,14 +2829,16 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                       Text(
                         recording.course.nom,
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600, color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
                         '${recording.course.universiteDisplay} • ${_formatDuration(recording.duration)}',
-                        style: const TextStyle(color: AppTheme.textLight, fontSize: 12),
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 12),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -2499,13 +2847,12 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                 ),
                 Text(
                   _formatDate(recording.createdAt),
-                  style: const TextStyle(color: AppTheme.textLight, fontSize: 11),
+                  style:
+                      const TextStyle(color: AppTheme.textLight, fontSize: 11),
                 ),
               ],
             ),
-            
             const SizedBox(height: 8),
-            
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
@@ -2516,12 +2863,14 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.info_outline_rounded, size: 14, color: AppTheme.textLight),
+                      const Icon(Icons.info_outline_rounded,
+                          size: 14, color: AppTheme.textLight),
                       const SizedBox(width: 4),
                       Text(
                         'Détails du fichier',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600, color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
                         ),
                       ),
                     ],
@@ -2532,11 +2881,13 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                     children: [
                       Text(
                         'Taille: ${(recording.bytes.length / 1024).toStringAsFixed(1)} KB',
-                        style: const TextStyle(color: AppTheme.textLight, fontSize: 11),
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 11),
                       ),
                       Text(
                         'Format: ${recording.mimeType.split('/').last.toUpperCase()}',
-                        style: const TextStyle(color: AppTheme.textLight, fontSize: 11),
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 11),
                       ),
                     ],
                   ),
@@ -2545,40 +2896,52 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                     children: [
                       Text(
                         'Filière: ${recording.course.filiereDisplay}',
-                        style: const TextStyle(color: AppTheme.textLight, fontSize: 11),
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 11),
                       ),
                       Text(
                         'ID: ${recording.id.substring(recording.id.length - 6)}',
-                        style: const TextStyle(color: AppTheme.textLight, fontSize: 11),
+                        style: const TextStyle(
+                            color: AppTheme.textLight, fontSize: 11),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            
             const SizedBox(height: 12),
-            
             Row(
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: _isPlaying ? null : () => _playSavedRecording(recording),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                    label: const Text('Écouter'),
+                    onPressed: (_isPlaying || _isAudioLoading)
+                        ? null
+                        : () => _playSavedRecording(recording),
+                    icon: (_isPlaying || _isAudioLoading)
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.play_arrow_rounded, size: 16),
+                    label: Text(_isAudioLoading
+                        ? 'Chargement...'
+                        : _isPlaying
+                            ? 'Lecture...'
+                            : 'Écouter'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.success,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       textStyle: const TextStyle(fontSize: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                
-                if (_isPlaying)
+                if (_isPlaying || _isAudioLoading)
                   ElevatedButton.icon(
                     onPressed: _stopPlayback,
                     icon: const Icon(Icons.stop_rounded, size: 16),
@@ -2587,29 +2950,34 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                       backgroundColor: Colors.orange,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 8, horizontal: 12),
                       textStyle: const TextStyle(fontSize: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
-                
                 const SizedBox(width: 8),
-                
                 ElevatedButton.icon(
-                  onPressed: _isPlaying ? null : () => _removeSavedRecording(recording.id),
+                  onPressed: (_isPlaying || _isAudioLoading)
+                      ? null
+                      : () => _removeSavedRecording(recording.id),
                   icon: const Icon(Icons.delete_rounded, size: 16),
                   label: const Text('Suppr.'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.error,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
                     textStyle: const TextStyle(fontSize: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
               ],
             ),
+            _buildLectureProgression(),
           ],
         ),
       ),
@@ -2619,7 +2987,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   String _formatDate(DateTime date) {
     final now = DateTime.now();
     final difference = now.difference(date);
-    
+
     if (difference.inMinutes < 1) {
       return 'À l\'instant';
     } else if (difference.inHours < 1) {
@@ -2694,7 +3062,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       attempts++;
 
       try {
-        final statusResponse = await _apiService.getAudioSessionStatus(sessionId);
+        final statusResponse =
+            await _apiService.getAudioSessionStatus(sessionId);
         final status = statusResponse['status'] as String?;
 
         if (status == null) {
@@ -2719,7 +3088,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           print('📝 Transcription OK, génération du résumé...');
         } else {
           // Processing: 90-94% based on attempts (progression lente)
-          final processingProgress = 90 + ((attempts / maxAttempts) * 4).round();
+          final processingProgress =
+              90 + ((attempts / maxAttempts) * 4).round();
           if (mounted) {
             setState(() => _uploadProgress = processingProgress.clamp(90, 94));
           }
@@ -2731,7 +3101,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     }
 
     if (!isComplete && mounted) {
-      print('⏱️ Polling arrêté après ${attempts * 10}s, traitement toujours en cours en arrière-plan');
+      print(
+          '⏱️ Polling arrêté après ${attempts * 10}s, traitement toujours en cours en arrière-plan');
     }
   }
 }

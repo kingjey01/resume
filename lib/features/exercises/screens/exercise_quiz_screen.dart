@@ -404,8 +404,8 @@ class _ExerciseQuizScreenState extends State<ExerciseQuizScreen> {
               child: _currentQuestionIndex < _questions.length - 1
                   ? ElevatedButton.icon(
                       onPressed: () => _goToQuestion(_currentQuestionIndex + 1),
-                      icon: const Text('Suivant'),
-                      label: const Icon(Icons.arrow_forward_rounded, size: 18),
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                      label: const Text('Suivant'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryBlue,
                         foregroundColor: Colors.white,

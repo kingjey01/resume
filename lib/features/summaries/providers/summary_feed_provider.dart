@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/summary.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/utils/unique_append.dart';
 
 /// Filtres partagés par les onglets de l'écran Résumés (tâche 60, axe 2).
 class SummaryFeedFilter {
@@ -165,7 +166,7 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
       );
       if (!mounted || generation != _generation) return;
       state = state.copyWith(
-        items: [...state.items, ...page.items],
+        items: appendUnique(state.items, page.items, (s) => s.id),
         isLoadingMore: false,
         hasMore: page.hasMore,
         page: state.page + 1,

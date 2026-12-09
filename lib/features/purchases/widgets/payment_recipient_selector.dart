@@ -5,18 +5,18 @@ import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
-/// Tâche 70 — « Payer pour un autre étudiant ».
+/// Tâche 70/75 — « Payer pour un autre étudiant ».
 ///
 /// Ce fichier centralise :
 /// - l'état du choix « Payer pour moi / Payer pour un autre » ;
 /// - la vérification du numéro du bénéficiaire avant paiement ;
 /// - le widget réutilisé par les écrans d'achat de résumé et d'abonnement.
 ///
-/// La fonctionnalité est volontairement limitée à Android : sur iOS et sur le
-/// Web, le widget ne s'affiche pas et l'état reste « Payer pour moi ».
+/// Disponible sur Android et sur la PWA (paiement FlexPay). iOS garde son
+/// parcours Apple In-App Purchase et n'affiche pas ce sélecteur.
 
 bool get payForSomeoneEnabled =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    kIsWeb || defaultTargetPlatform == TargetPlatform.android;
 
 class PaymentRecipientController extends ChangeNotifier {
   PaymentRecipientController({String? payerPhone})

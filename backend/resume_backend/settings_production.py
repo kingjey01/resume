@@ -28,6 +28,9 @@ ALLOWED_HOSTS = [
     '127.0.0.1',
     '0.0.0.0',
     'resumecours.gestionhospitaliare.site',  # Domaine de production
+    'app.muhtasari.com',  # PWA officielle
+    'muhtasari.com',
+    'www.muhtasari.com',
     'www.resumecours.gestionhospitaliare.site',  # Avec www si applicable
     '180.149.197.29',  # IP serveur de production
     'gestionhospitaliare.site',
@@ -215,10 +218,16 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 ]
 CORS_ALLOW_ALL_ORIGINS = True  # Temporairement activé pour développement
 CSRF_TRUSTED_ORIGINS = [
+    "https://app.muhtasari.com",
+    "https://muhtasari.com",
+    "https://www.muhtasari.com",
     "https://resumecours.gestionhospitaliare.site",
 ]
 
 CORS_ALLOWED_ORIGINS = [
+    "https://app.muhtasari.com",
+    "https://muhtasari.com",
+    "https://www.muhtasari.com",
     "https://resumecours.gestionhospitaliare.site",
     "https://www.resumecours.gestionhospitaliare.site",
     "http://localhost:60837",
@@ -298,8 +307,21 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024  # 50MB
 FILE_UPLOAD_PERMISSIONS = 0o644
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
 
-# Deepgram API Key
+# Deepgram API Key (ancien fournisseur, conservé pour compatibilité)
 DEEPGRAM_API_KEY = config('DEEPGRAM_API_KEY', default='')
+
+# Soniox API - transcription audio asynchrone (fournisseur actuel)
+SONIOX_API_KEY = config('SONIOX_API_KEY', default='')
+SONIOX_API_BASE_URL = config(
+    'SONIOX_API_BASE_URL', default='https://api.soniox.com'
+)
+SONIOX_MODEL = config('SONIOX_MODEL', default='stt-async-v5')
+SONIOX_TIMEOUT_SECONDS = config(
+    'SONIOX_TIMEOUT_SECONDS', default=120, cast=int
+)
+SONIOX_MAX_WAIT_SECONDS = config(
+    'SONIOX_MAX_WAIT_SECONDS', default=1800, cast=int
+)
 
 # DeepSeek API - Génération de résumés intelligents (Étape 2)
 DEEPSEEK_API_KEY = config('DEEPSEEK_API_KEY', default='')
@@ -395,6 +417,18 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'notifications.periodic_tasks.check_subscription_expired',
         'schedule': crontab(hour=10, minute=0),  # Tous les jours à 10h du matin
     },
+    # Tâche 78 — réconciliation des paiements FlexPay : interroge le statut
+    # officiel des transactions restées 'pending' sans callback. Les délais
+    # progressifs (1, 2, 5, 10, 20, 30, 60 min) sont gérés par la tâche via
+    # `next_check_at` ; le balayage lui-même est peu coûteux.
+    'purge-academic-years': {
+        'task': 'courses.tasks.purger_annees_academiques_expirees',
+        'schedule': crontab(hour=3, minute=0),
+    },
+    'reconcile-flexpay-payments': {
+        'task': 'payments.tasks.reconcilier_paiements_flexpay',
+        'schedule': crontab(minute='*/2'),
+    },
 }
 
 
@@ -402,6 +436,7 @@ CELERY_BEAT_SCHEDULE = {
 # Keccel SMS API - Envoi d'OTP par SMS
 KECCEL_SMS_TOKEN = config('KECCEL_SMS_TOKEN', default='')
 SMS_URL = config('SMS_URL', default='https://sms.keccel.com/api/v2/sms')
+SMS_SENDER = config('SMS_SENDER', default='Muhtasari')
 
 FIREBASE_CREDENTIALS_PATH = config('FIREBASE_CREDENTIALS_PATH', default='')
 
@@ -505,3 +540,6 @@ CACHES = {
 # =============================================
 # FIREBASE / FCM CONFIGURATION
 # =============================================
+
+# Conservation des archives académiques (jours après clôture).
+ACADEMIC_RETENTION_DAYS = config('ACADEMIC_RETENTION_DAYS', default=90, cast=int)

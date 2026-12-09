@@ -36,6 +36,14 @@ class UserProfile(models.Model):
     universite = models.ForeignKey(Universite, on_delete=models.SET_NULL, blank=True, null=True)
     promotion = models.ForeignKey(Promotion, on_delete=models.SET_NULL, blank=True, null=True)
     filiere = models.ForeignKey(Filiere, on_delete=models.SET_NULL, blank=True, null=True)
+    academic_year = models.ForeignKey(
+        'courses.AcademicYear', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='profiles',
+    )
+    profile_update_required = models.BooleanField(
+        default=False,
+        help_text='Le profil doit être actualisé après clôture d’année.',
+    )
     
     points = models.IntegerField(default=0)  # Gamification
     

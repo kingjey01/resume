@@ -26,7 +26,11 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
   Future<void> _finish() async {
     if (_isFinishing) return;
     _isFinishing = true;
-    await StorageService().setGeneralOnboardingComplete();
+    // Ne jamais bloquer la sortie de l'onboarding sur une écriture de
+    // stockage lente (iOS PWA).
+    await StorageService()
+        .setGeneralOnboardingComplete()
+        .timeout(const Duration(seconds: 3), onTimeout: () {});
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
@@ -55,7 +59,9 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final media = MediaQuery.of(context);
+    final topPadding = media.padding.top;
+    final bottomInset = media.padding.bottom;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -86,13 +92,22 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
                   itemCount: 2,
                   onPageChanged: (index) => setState(() => _currentPage = index),
                   itemBuilder: (context, index) {
-                    return index == 0 ? _buildPage1() : _buildPage2();
+                    // Tâche 78 — portrait/ PWA : le contenu doit pouvoir
+                    // défiler au lieu de déborder et de recouvrir le bouton.
+                    return SingleChildScrollView(
+                      child: index == 0 ? _buildPage1() : _buildPage2(),
+                    );
                   },
                 ),
               ),
               // Indicateurs + bouton
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  4,
+                  24,
+                  24 + bottomInset,
+                ),
                 child: Column(
                   children: [
                     Row(

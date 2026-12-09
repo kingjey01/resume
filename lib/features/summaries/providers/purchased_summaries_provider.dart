@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/utils/unique_append.dart';
 
 final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
 
@@ -58,38 +59,77 @@ class PurchasedSummariesNotifier extends StateNotifier<PurchasedSummariesState> 
   final PurchasedListSource source;
 
   int _page = 1;
+  String _search = '';
+  int _generation = 0;
+
+  String get search => _search;
 
   Future<PurchasesPage> _fetch(int page) async {
     return switch (source) {
-      PurchasedListSource.achetes =>
-        await _api.getAchetesSummaries(page: page, pageSize: _pageSize),
-      PurchasedListSource.purchases =>
-        await _api.getPurchasedSummaries(page: page, pageSize: _pageSize),
+      PurchasedListSource.achetes => await _api.getAchetesSummaries(
+          page: page,
+          pageSize: _pageSize,
+          search: _search.isEmpty ? null : _search,
+        ),
+      PurchasedListSource.purchases => await _api.getPurchasedSummaries(
+          page: page,
+          pageSize: _pageSize,
+          search: _search.isEmpty ? null : _search,
+        ),
     };
   }
 
+  /// Recherche serveur : elle porte sur toutes les pages, pas seulement sur
+  /// celles déjà chargées. Les résultats précédents sont masqués le temps de
+  /// la requête pour ne jamais présenter une ancienne liste comme la nouvelle.
+  Future<void> setSearch(String query) async {
+    final q = query.trim();
+    if (q == _search) return;
+    _search = q;
+    _page = 1;
+    state = state.copyWith(
+      items: const [],
+      count: 0,
+      isLoading: true,
+      isLoadingMore: false,
+      clearError: true,
+    );
+    await refresh();
+  }
+
   Future<void> refresh() async {
+    final generation = ++_generation;
     _page = 1;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final page = await _fetch(1);
+      if (!mounted || generation != _generation) return;
       state = PurchasedSummariesState(items: page.items, count: page.count);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Impossible de charger la liste: $e');
+      if (!mounted || generation != _generation) return;
+      state = state.copyWith(
+          isLoading: false, error: 'Impossible de charger la liste: $e');
     }
   }
 
   Future<void> loadMore() async {
     if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
+    final generation = _generation;
     state = state.copyWith(isLoadingMore: true);
     try {
       final page = await _fetch(_page + 1);
+      if (!mounted || generation != _generation) return;
       _page += 1;
       state = PurchasedSummariesState(
-        items: [...state.items, ...page.items],
+        items: appendUnique(
+          state.items,
+          page.items,
+          (item) => item is Map ? item['id'] : item,
+        ),
         count: page.count,
       );
     } catch (e) {
+      if (!mounted || generation != _generation) return;
       // Échec de chargement d'une page : on laisse l'utilisateur réessayer
       // en remontant/redescendant (le footer réapparaît au prochain scroll).
       state = state.copyWith(isLoadingMore: false);

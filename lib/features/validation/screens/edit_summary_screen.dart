@@ -18,13 +18,15 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
   late TextEditingController _prixController;
   bool _isSaving = false;
 
-  double _minimumPrice = 300; // Valeur par défaut en attendant l'API
+  double _minimumPrice = 500; // Valeur par défaut en attendant l'API
 
   @override
   void initState() {
     super.initState();
-    _titreController = TextEditingController(text: widget.summary['titre'] ?? '');
-    _texteController = TextEditingController(text: widget.summary['texte_resume'] ?? '');
+    _titreController =
+        TextEditingController(text: widget.summary['titre'] ?? '');
+    _texteController =
+        TextEditingController(text: widget.summary['texte_resume'] ?? '');
     final currentPrice = widget.summary['prix'] ?? 0;
     _prixController = TextEditingController(text: currentPrice.toString());
     _loadPricingConfig();
@@ -48,7 +50,9 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
   Future<void> _saveSummary() async {
     if (_titreController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Le titre est obligatoire'), backgroundColor: AppTheme.error),
+        const SnackBar(
+            content: Text('Le titre est obligatoire'),
+            backgroundColor: AppTheme.error),
       );
       return;
     }
@@ -57,7 +61,8 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
     if (price < _minimumPrice) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF'),
+          content: Text(
+              'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF'),
           backgroundColor: AppTheme.error,
         ),
       );
@@ -78,7 +83,9 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Résumé modifié avec succès'), backgroundColor: AppTheme.success),
+          const SnackBar(
+              content: Text('Résumé modifié avec succès'),
+              backgroundColor: AppTheme.success),
         );
         Navigator.of(context).pop(true);
       }
@@ -109,12 +116,17 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
         children: [
           // Header
           Container(
-            padding: EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 20),
+            padding: EdgeInsets.only(
+                top: topPadding + 8, left: 20, right: 20, bottom: 20),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                colors: [
+                  AppTheme.primaryBlueDark,
+                  AppTheme.primaryBlue,
+                  AppTheme.primaryBlueLight
+                ],
               ),
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(24),
@@ -126,12 +138,14 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                 GestureDetector(
                   onTap: () => Navigator.of(context).pop(),
                   child: Container(
-                    width: 40, height: 40,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                    child: const Icon(Icons.arrow_back_rounded,
+                        color: Colors.white, size: 22),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -142,19 +156,25 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                       Text(
                         'Modifier le résumé',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white, fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       Row(
                         children: [
                           Icon(
-                            isAi ? Icons.smart_toy_rounded : Icons.person_rounded,
-                            size: 12, color: Colors.white.withOpacity(0.7),
+                            isAi
+                                ? Icons.smart_toy_rounded
+                                : Icons.person_rounded,
+                            size: 12,
+                            color: Colors.white.withOpacity(0.7),
                           ),
                           const SizedBox(width: 4),
                           Text(
                             isAi ? 'Généré par IA' : 'Rédigé par CP',
-                            style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 12),
+                            style: TextStyle(
+                                color: Colors.white.withOpacity(0.7),
+                                fontSize: 12),
                           ),
                         ],
                       ),
@@ -172,19 +192,24 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Titre
-                  const Text('Titre', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  const Text('Titre',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _titreController,
                     decoration: InputDecoration(
                       hintText: 'Titre du résumé',
                       prefixIcon: const Icon(Icons.title_rounded, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                   const SizedBox(height: 20),
                   // Contenu
-                  const Text('Contenu du résumé', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  const Text('Contenu du résumé',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _texteController,
@@ -192,12 +217,15 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                     decoration: InputDecoration(
                       hintText: 'Contenu du résumé...',
                       alignLabelWithHint: true,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                   const SizedBox(height: 20),
                   // Prix
-                  Text('Prix (CDF) *', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  Text('Prix (CDF) *',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _prixController,
@@ -205,9 +233,11 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                     decoration: InputDecoration(
                       hintText: 'Prix du résumé',
                       prefixIcon: const Icon(Icons.payments_rounded, size: 20),
-                      helperText: 'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
+                      helperText:
+                          'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
                       helperMaxLines: 2,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -217,16 +247,20 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.primaryBlue.withOpacity(0.05),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.primaryBlue.withOpacity(0.1)),
+                      border: Border.all(
+                          color: AppTheme.primaryBlue.withOpacity(0.1)),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.info_outline_rounded, size: 18, color: AppTheme.primaryBlue.withOpacity(0.7)),
+                        Icon(Icons.info_outline_rounded,
+                            size: 18,
+                            color: AppTheme.primaryBlue.withOpacity(0.7)),
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Text(
                             'Les modifications par un CP sont automatiquement validées.',
-                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                            style: TextStyle(
+                                fontSize: 12, color: AppTheme.textSecondary),
                           ),
                         ),
                       ],
@@ -241,7 +275,12 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10, offset: const Offset(0, -4))],
+              boxShadow: [
+                BoxShadow(
+                    color: Colors.black.withOpacity(0.06),
+                    blurRadius: 10,
+                    offset: const Offset(0, -4))
+              ],
             ),
             child: SafeArea(
               child: SizedBox(
@@ -249,14 +288,21 @@ class _EditSummaryScreenState extends State<EditSummaryScreen> {
                 child: ElevatedButton.icon(
                   onPressed: _isSaving ? null : _saveSummary,
                   icon: _isSaving
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.save_rounded, size: 20),
-                  label: Text(_isSaving ? 'Sauvegarde...' : 'Enregistrer les modifications'),
+                  label: Text(_isSaving
+                      ? 'Sauvegarde...'
+                      : 'Enregistrer les modifications'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryBlue,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ),

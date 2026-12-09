@@ -3,6 +3,7 @@ import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/models/course.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
 
 class CourseSelectionScreen extends StatefulWidget {
   final Function(Course) onCourseSelected;
@@ -21,11 +22,26 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
   List<Course> _courses = [];
   bool _isLoading = false;
   String _searchQuery = '';
+  late final SearchDebouncer _searchDebouncer;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        setState(() => _searchQuery = query);
+      },
+    );
     _loadCourses();
+  }
+
+  @override
+  void dispose() {
+    _searchDebouncer.dispose();
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadCourses() async {
@@ -105,6 +121,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
                     borderRadius: BorderRadius.circular(22),
                   ),
                   child: TextField(
+                    controller: _searchController,
                     decoration: const InputDecoration(
                       hintText: 'Rechercher un cours...',
                       hintStyle: TextStyle(color: AppTheme.textLight, fontSize: 14),
@@ -114,7 +131,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
                     ),
                     style: const TextStyle(fontSize: 14),
                     onChanged: (value) {
-                      setState(() => _searchQuery = value);
+                      _searchDebouncer.update(value);
                     },
                   ),
                 ),

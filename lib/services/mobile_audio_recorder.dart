@@ -215,7 +215,12 @@ class MobileAudioRecorder {
 
       final config = RecordConfig(
         encoder: encoder,
-        bitRate: 128000,
+        // Tâche 79 §12 — 128 kbps mono produisait ~60-80 Mo pour un cours de
+        // 90 minutes, dont l'envoi mobile durait plusieurs minutes et était
+        // interrompu par la suspension du navigateur/app. 48 kbps mono suffit
+        // largement à la transcription (Deepgram) et réduit le fichier de
+        // moitié sans changer le format ni la compatibilité.
+        bitRate: 48000,
         sampleRate: 44100,
         numChannels: 1,
         // Désactiver les fonctionnalités qui peuvent causer des problèmes

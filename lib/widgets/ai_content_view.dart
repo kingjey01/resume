@@ -113,11 +113,16 @@ class AiContentView extends StatefulWidget {
   /// affichée — c'est le point de départ de la lecture audio.
   final ValueChanged<int>? onPageChanged;
 
+  /// Page imposée par le parent (suivi de la lecture audio Web). `null`
+  /// conserve le fonctionnement natif : pagination interne uniquement.
+  final int? page;
+
   const AiContentView({
     super.key,
     required this.content,
     this.isSelectable = true,
     this.onPageChanged,
+    this.page,
   });
 
   /// Nombre de caractères visés par page pour les découpages de repli.
@@ -329,6 +334,17 @@ class _AiContentViewState extends State<AiContentView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.content != widget.content) {
       _splitContent();
+    }
+
+    // Page pilotée par la lecture audio : on l'applique uniquement quand le
+    // parent la change. Un changement local (flèches) ne sera donc pas écrasé.
+    final requested = widget.page;
+    if (requested != null &&
+        requested != oldWidget.page &&
+        requested >= 0 &&
+        requested < _pages.length &&
+        requested != _currentPage) {
+      setState(() => _currentPage = requested);
     }
   }
 

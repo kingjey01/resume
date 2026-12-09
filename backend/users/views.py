@@ -683,7 +683,7 @@ def request_otp_view(request):
             sms_data = {
                 "campaignId": 1,
                 "routeId": 1,
-                "sender": "TIKAPOINT",
+                "sender": getattr(settings, 'SMS_SENDER', 'Muhtasari'),
                 "mode": "text",
                 "message": "Bonjour #name#, Votre code OTP est : #otp# (valable 10 minutes).",
                 "contacts": [
@@ -878,10 +878,19 @@ def complete_profile_view(request):
         user.save()
         
         # Mettre à jour le profil
+        from courses.models import AcademicYear
+        active_year = AcademicYear.objects.filter(
+            universite=universite, is_closed=False,
+        ).order_by('-start_date').first()
         profile.universite = universite
         profile.promotion = promotion
         profile.filiere = filiere
-        profile.save()
+        profile.academic_year = active_year
+        profile.profile_update_required = False
+        profile.save(update_fields=[
+            'universite', 'promotion', 'filiere', 'academic_year',
+            'profile_update_required',
+        ])
         
         # Générer un nouveau username basé sur le nom complet
         new_username = f"{first_name.lower()}.{last_name.lower()}.{universite.nom[:3].lower()}"
@@ -961,7 +970,7 @@ def request_delete_otp_view(request):
             sms_data = {
                 "campaignId": 1,
                 "routeId": 1,
-                "sender": "TIKAPOINT",
+                "sender": getattr(settings, 'SMS_SENDER', 'Muhtasari'),
                 "mode": "text",
                 "message": "Bonjour #name#, Votre code de suppression de compte est : #otp# (valable 10 minutes).",
                 "contacts": [

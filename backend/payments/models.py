@@ -243,6 +243,18 @@ class Purchase(models.Model):
     transaction_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(blank=True, null=True)
+
+    # Tâche 78 — réconciliation FlexPay.
+    provider_order_number = models.CharField(
+        max_length=100, blank=True, null=True, db_index=True,
+        help_text="orderNumber retourné par FlexPay à l'initiation",
+    )
+    last_checked_at = models.DateTimeField(blank=True, null=True)
+    check_attempts = models.PositiveIntegerField(default=0)
+    next_check_at = models.DateTimeField(blank=True, null=True, db_index=True)
+    needs_review = models.BooleanField(default=False, db_index=True)
+    reconciliation_note = models.TextField(blank=True, default='')
+    provider_last_response = models.JSONField(blank=True, null=True)
     
     def __str__(self):
         summary_name = self.summary.titre if self.summary else 'Abonnement'
@@ -266,6 +278,17 @@ class Purchase(models.Model):
         verbose_name = "Achat"
         verbose_name_plural = "Achats"
         ordering = ['-created_at']
+        indexes = [
+            models.Index(
+                fields=['status', 'next_check_at'],
+                name='purchase_flex_recon_idx',
+            ),
+            # Statistiques CP : ventes d'un résumé confirmées dans une période.
+            models.Index(
+                fields=['summary', 'status', 'completed_at'],
+                name='purchase_cp_finance_idx',
+            ),
+        ]
 
 
 class AppleTransaction(models.Model):

@@ -45,12 +45,20 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
     with SingleTickerProviderStateMixin {
   final ApiService _apiService = ApiService();
   Timer? _pollingTimer;
+  Timer? _slowPollingTimer;
   _PaymentState _state = _PaymentState.waiting;
   int _elapsedSeconds = 0;
   late AnimationController _pulseController;
 
+  /// Tâche 78 : état de vérification renvoyé par le serveur.
+  /// `verifying` = réconciliation FlexPay en cours ; `review` = vérification
+  /// manuelle requise. Le front ne déclenche jamais lui-même FlexPay.
+  String _serverVerification = 'verifying';
+  String _serverNote = '';
+
   static const int _pollIntervalSec = 5;
-  static const int _timeoutSec = 120; // 2 minutes
+  static const int _timeoutSec = 120; // 2 minutes d'attente rapide
+  static const int _slowPollIntervalSec = 30; // puis suivi lent, sans blocage
 
   @override
   void initState() {
@@ -65,6 +73,7 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
   @override
   void dispose() {
     _pollingTimer?.cancel();
+    _slowPollingTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
@@ -83,10 +92,26 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
           _pollingTimer?.cancel();
           if (mounted && _state == _PaymentState.waiting) {
             setState(() => _state = _PaymentState.timeout);
+            _startSlowPolling();
           }
           return;
         }
         if (mounted && _state == _PaymentState.waiting) {
+          _checkStatus();
+        }
+      },
+    );
+  }
+
+  /// Après le délai d'attente rapide, on continue à lire l'état du serveur
+  /// à intervalle lent : le paiement peut encore être confirmé par la
+  /// réconciliation FlexPay. L'utilisateur n'est jamais invité à repayer.
+  void _startSlowPolling() {
+    _slowPollingTimer?.cancel();
+    _slowPollingTimer = Timer.periodic(
+      const Duration(seconds: _slowPollIntervalSec),
+      (_) {
+        if (mounted && _state == _PaymentState.timeout) {
           _checkStatus();
         }
       },
@@ -98,9 +123,19 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
       final result = await _apiService.checkPurchaseStatus(widget.transactionRef);
       if (!mounted) return;
       final status = result['status']?.toString().toLowerCase() ?? '';
+      final verification =
+          result['verification_state']?.toString() ?? 'verifying';
+      final note = result['reconciliation_note']?.toString() ?? '';
+      if (verification != _serverVerification || note != _serverNote) {
+        setState(() {
+          _serverVerification = verification;
+          _serverNote = note;
+        });
+      }
 
       if (status == 'completed') {
         _pollingTimer?.cancel();
+        _slowPollingTimer?.cancel();
         // Exécuter le callback si présent (ex: création abonnement).
         // Pour un cadeau, le backend a déjà créé l'abonnement au nom du
         // bénéficiaire : le payeur ne doit rien créer pour lui-même.
@@ -117,9 +152,10 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
         setState(() => _state = _PaymentState.success);
       } else if (status == 'failed' || status == 'refunded') {
         _pollingTimer?.cancel();
+        _slowPollingTimer?.cancel();
         setState(() => _state = _PaymentState.failed);
       }
-      // 'pending' → on continue le polling
+      // 'pending' → on continue le polling (rapide puis lent)
     } catch (_) {
       // Erreur réseau temporaire, on continue
     }
@@ -223,6 +259,18 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
             borderRadius: BorderRadius.circular(6),
           ),
         ),
+        if (_serverVerification == 'review') ...[
+          const SizedBox(height: 16),
+          Text(
+            'Une vérification supplémentaire est en cours. '
+            'Notre équipe a été notifiée : ne payez pas à nouveau.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Colors.orange.shade800,
+                  height: 1.4,
+                ),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ],
     );
   }
@@ -331,7 +379,13 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
         ),
         const SizedBox(height: 12),
         Text(
-          'Le paiement est toujours en cours de traitement.\nVérifiez dans « Mes Achats » ultérieurement.',
+          _serverVerification == 'review'
+              ? 'Le paiement a été débité mais nécessite une vérification '
+                  'supplémentaire. Notre équipe a été notifiée : '
+                  'ne payez pas une deuxième fois.'
+              : 'Le paiement est toujours en cours de traitement.\n'
+                  'La vérification se poursuit automatiquement, même si vous '
+                  'quittez cet écran. Ne payez pas une deuxième fois.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
                 height: 1.5,
@@ -458,22 +512,32 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
         );
 
       case _PaymentState.timeout:
-        return SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton.icon(
-            onPressed: _goHome,
-            icon: const Icon(Icons.home_rounded),
-            label: const Text('Retour à l\'accueil',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryBlue,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+        return Column(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: _checkStatus,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Actualiser le statut',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: _goHome,
+              child: const Text('Retour à l\'accueil'),
+            ),
+          ],
         );
     }
   }

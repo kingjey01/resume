@@ -13,6 +13,8 @@ class User {
   final DateTime? dateJoined;
   final bool hasActiveSubscription;
   final bool cpOnboardingCompleted;
+  final int? academicYearId;
+  final bool profileUpdateRequired;
 
   User({
     required this.id,
@@ -29,6 +31,8 @@ class User {
     this.dateJoined,
     this.hasActiveSubscription = false,
     this.cpOnboardingCompleted = false,
+    this.academicYearId,
+    this.profileUpdateRequired = false,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -46,8 +50,13 @@ class User {
       universiteId: profile?['universite'] as int?,
       promotionId: profile?['promotion'] as int?,
       filiereId: profile?['filiere'] as int?,
-      hasActiveSubscription: profile?['has_active_subscription'] as bool? ?? false,
-      cpOnboardingCompleted: profile?['cp_onboarding_completed'] as bool? ?? false,
+      hasActiveSubscription:
+          profile?['has_active_subscription'] as bool? ?? false,
+      cpOnboardingCompleted:
+          profile?['cp_onboarding_completed'] as bool? ?? false,
+      academicYearId: profile?['academic_year'] as int?,
+      profileUpdateRequired:
+          profile?['profile_update_required'] as bool? ?? false,
       dateJoined: json['date_joined'] != null
           ? DateTime.parse(json['date_joined'] as String)
           : null,
@@ -68,6 +77,8 @@ class User {
       'promotion_id': promotionId,
       'filiere_id': filiereId,
       'has_active_subscription': hasActiveSubscription,
+      'academic_year': academicYearId,
+      'profile_update_required': profileUpdateRequired,
       'date_joined': dateJoined?.toIso8601String(),
     };
   }

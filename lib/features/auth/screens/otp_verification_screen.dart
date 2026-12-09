@@ -8,8 +8,7 @@ import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/services/fcm_service.dart';
 import 'package:resume_plus_clean/services/badge_service.dart';
 import 'package:resume_plus_clean/services/apple_iap/apple_iap_service_stub.dart'
-    if (dart.library.io)
-        'package:resume_plus_clean/services/apple_iap/apple_iap_service_io.dart';
+    if (dart.library.io) 'package:resume_plus_clean/services/apple_iap/apple_iap_service_io.dart';
 import 'package:resume_plus_clean/features/onboarding/cp_onboarding_flow.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -33,11 +32,13 @@ class OtpVerificationScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
+  ConsumerState<OtpVerificationScreen> createState() =>
+      _OtpVerificationScreenState();
 }
 
 class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
-  final List<TextEditingController> _controllers = List.generate(4, (_) => TextEditingController());
+  final List<TextEditingController> _controllers =
+      List.generate(4, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
   bool _isLoading = false;
   bool _canResend = false;
@@ -116,7 +117,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         _errorMessage = null;
       });
     }
-    
+
     if (value.isNotEmpty && index < 3) {
       _focusNodes[index + 1].requestFocus();
     } else if (value.isEmpty && index > 0) {
@@ -130,7 +131,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
 
   Future<void> _verifyOtp() async {
     if (_isLoading) return;
-    
+
     final otpCode = _getOtpCode();
     if (otpCode.length != 4) {
       setState(() {
@@ -181,7 +182,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         if (!kIsWeb) {
           try {
             final fcmSuccess = await FcmService().registerCurrentUserToken();
-            print('🔔 [OTP] FCM token registration: ${fcmSuccess ? "✅ OK" : "❌ FAILED"}');
+            print(
+                '🔔 [OTP] FCM token registration: ${fcmSuccess ? "✅ OK" : "❌ FAILED"}');
           } catch (e) {
             print('⚠️ [OTP] FCM token registration error: $e');
           }
@@ -200,7 +202,21 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             print('⚠️ [OTP] Apple IAP init (non bloquant): $e');
           }
         }
-        
+
+        // Tâche 73 — Web : enregistrer le jeton seulement si l'utilisateur a
+        // déjà accordé les notifications. Le prompt n'est jamais déclenché
+        // ici (pas de geste utilisateur) ; il l'est depuis les paramètres.
+        if (kIsWeb) {
+          try {
+            final fcmSuccess =
+                await FcmService().registerWebTokenIfAlreadyGranted();
+            print('🔔 [OTP Web] FCM token (permission déjà accordée): '
+                '${fcmSuccess ? "✅ OK" : "ignoré"}');
+          } catch (e) {
+            print('⚠️ [OTP Web] FCM token registration error: $e');
+          }
+        }
+
         // Utiliser le flag profile_complete du backend pour décider de la redirection
         // profile_complete = true → profil complet → dashboard
         // profile_complete = false → profil incomplet → complétion de profil
@@ -214,7 +230,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             // et n'a jamais terminé son onboarding, rediriger DIRECTEMENT
             // vers l'onboarding CP (sans passer par l'écran d'accueil).
             final role = result['role']?.toString() ?? '';
-            final cpOnboardingCompleted = result['cp_onboarding_completed'] == true;
+            final cpOnboardingCompleted =
+                result['cp_onboarding_completed'] == true;
 
             if ((role == 'CP' || role == 'ADMIN') && !cpOnboardingCompleted) {
               print('🎓 [OTP] Premier accès CP détecté → Onboarding CP');
@@ -233,7 +250,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
               (route) => false,
             );
           } else {
-            print('📝 [OTP] Profil incomplet → Navigation vers /profile-completion');
+            print(
+                '📝 [OTP] Profil incomplet → Navigation vers /profile-completion');
             Navigator.of(context).pushNamedAndRemoveUntil(
               '/profile-completion',
               (route) => false,
@@ -270,7 +288,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
 
     try {
       final result = await _otpService.requestOtp(widget.phoneNumber);
-      
+
       if (result['success']) {
         _startResendTimer();
         setState(() {
@@ -304,7 +322,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded, color: AppTheme.textPrimary),
+          icon: const Icon(Icons.arrow_back_ios_rounded,
+              color: AppTheme.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -315,33 +334,29 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 20),
-              
               Container(
-                width: 80, height: 80,
+                width: 80,
+                height: 80,
                 decoration: BoxDecoration(
                   color: AppTheme.primaryBlue.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(24),
                 ),
-                child: const Icon(Icons.sms_outlined, color: AppTheme.primaryBlue, size: 40),
+                child: const Icon(Icons.sms_outlined,
+                    color: AppTheme.primaryBlue, size: 40),
               ),
-              
               const SizedBox(height: 24),
-              
               Text(
                 'Vérification SMS',
-                style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                style: theme.textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
-              
               const SizedBox(height: 8),
-              
               Text(
                 'Entrez le code à 4 chiffres envoyé au',
                 style: TextStyle(color: AppTheme.textLight, fontSize: 16),
                 textAlign: TextAlign.center,
               ),
-              
               const SizedBox(height: 4),
-              
               Text(
                 widget.phoneNumber,
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -349,9 +364,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   color: AppTheme.primaryBlue,
                 ),
               ),
-              
               const SizedBox(height: 32),
-              
               if (_errorMessage != null)
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -363,7 +376,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.error_outline, color: AppTheme.error, size: 20),
+                      Icon(Icons.error_outline,
+                          color: AppTheme.error, size: 20),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -374,7 +388,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     ],
                   ),
                 ),
-              
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: List.generate(4, (index) {
@@ -390,7 +403,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(1),
                       ],
-                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
                       decoration: InputDecoration(
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -398,7 +412,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: AppTheme.primaryBlue, width: 2),
+                          borderSide:
+                              BorderSide(color: AppTheme.primaryBlue, width: 2),
                         ),
                         contentPadding: EdgeInsets.zero,
                       ),
@@ -407,9 +422,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   );
                 }),
               ),
-              
               const SizedBox(height: 32),
-              
               SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -419,19 +432,22 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     backgroundColor: AppTheme.primaryBlue,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   child: _isLoading
                       ? const SizedBox(
-                          width: 22, height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: Colors.white),
                         )
-                      : const Text('Vérifier le code', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      : const Text('Vérifier le code',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
               ),
-              
               const SizedBox(height: 24),
-              
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -444,7 +460,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   if (_canResend)
                     TextButton(
                       onPressed: () => _resendCode(),
-                      child: const Text('Renvoyer', style: TextStyle(fontWeight: FontWeight.w600)),
+                      child: const Text('Renvoyer',
+                          style: TextStyle(fontWeight: FontWeight.w600)),
                     )
                   else
                     Text(

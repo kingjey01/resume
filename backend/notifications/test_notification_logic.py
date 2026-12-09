@@ -237,3 +237,41 @@ class NotificationTargetingLogicTest(TestCase):
         # Verify: 3 users total (2 existing L2 Info + 1 CP)
         count = UserNotification.objects.filter(notification=notif).count()
         self.assertEqual(count, 3, f"Expected 3 users, got {count}")
+
+    def test_sender_recoit_la_notification_meme_hors_ciblage(self):
+        """Le CP validateur est ajouté explicitement aux destinataires.
+
+        Le ciblage par cohorte peut l'oublier (profil hors cohorte, cours
+        rattaché à plusieurs filières…). Le `sender_id` doit alors garantir sa
+        notification, sans retirer aucun étudiant ciblé.
+        """
+        sender = User.objects.create_user(username='cp_hors_cohorte', password='test')
+        UserProfile.objects.create(
+            user=sender,
+            universite=self.unilu,
+            filiere=self.info_unilu,
+            promotion=self.l1_info_unilu,
+        )
+
+        result = create_and_send_notification(
+            title='Nouveau résumé disponible',
+            body='Publication',
+            notification_type='summary_validated',
+            universite_id=self.unikin.id,
+            filiere_id=self.info_unikin.id,
+            promotion_id=self.l2_info_unikin.id,
+            sender_id=sender.id,
+        )
+
+        notification = AppNotification.objects.get(id=result['notification_id'])
+        self.assertEqual(notification.sender_id, sender.id)
+        self.assertTrue(
+            UserNotification.objects.filter(
+                user=sender, notification=notification
+            ).exists(),
+            'Le CP expéditeur doit toujours recevoir sa notification',
+        )
+        # Les 2 étudiants L2 Informatique UNIKIN restent destinataires.
+        self.assertEqual(
+            UserNotification.objects.filter(notification=notification).count(), 3
+        )

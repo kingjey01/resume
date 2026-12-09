@@ -7,6 +7,8 @@ import 'package:resume_plus_clean/features/validation/screens/edit_summary_scree
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/widgets/api_error_view.dart';
 import 'package:resume_plus_clean/mixins/error_handler_mixin.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
+import 'package:resume_plus_clean/utils/unique_append.dart';
 
 class ValidationScreen extends ConsumerStatefulWidget {
   final int? initialSummaryId;
@@ -40,12 +42,20 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
   String _filter = 'all'; // 'all', 'validated', 'pending'
   String _searchQuery = '';
   Map<String, dynamic>? _selectedSummary;
-  Timer? _debounce;
+  late final SearchDebouncer _searchDebouncer;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        setState(() => _searchQuery = query);
+        _loadSummaries();
+      },
+    );
     _loadSummaries();
   }
 
@@ -53,7 +63,7 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
   void dispose() {
     _searchController.dispose();
     _scrollController.dispose();
-    _debounce?.cancel();
+    _searchDebouncer.dispose();
     super.dispose();
   }
 
@@ -66,18 +76,10 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
   }
 
   void _onSearchChanged(String query) {
-    // Mettre à jour immédiatement l'UI pour l'icône "clear"
+    // Debounce commun (400 ms, minimum 3 caractères). L'ancienne requête est
+    // neutralisée par `_generation` si elle répond après le changement.
     setState(() {});
-    
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() {
-          _searchQuery = query;
-        });
-        _loadSummaries();
-      }
-    });
+    _searchDebouncer.update(query);
   }
 
   /// Charge la liste de validation par pages.
@@ -86,6 +88,7 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
   /// `reset: false` ajoute la page suivante quand on approche du bas.
   Future<void> _loadSummaries({bool reset = true}) async {
     if (!reset && (_isLoadingMore || !_hasMore || _isLoading)) return;
+    final generation = ++_generation;
 
     if (reset) {
       setState(() {
@@ -111,7 +114,7 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
                 ? false
                 : null,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
 
       final summariesRaw = data['summaries'] as List<dynamic>? ?? [];
       final newItems = summariesRaw
@@ -122,7 +125,7 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
         if (reset) {
           _summaries = newItems;
         } else {
-          _summaries.addAll(newItems);
+          _summaries = appendUnique(_summaries, newItems, (s) => s['id']);
         }
         _page = requestedPage;
         _hasMore = data['has_more'] == true;
@@ -145,7 +148,7 @@ class _ValidationScreenState extends ConsumerState<ValidationScreen> with ErrorH
         _isLoadingMore = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _isLoading = false;
         _isLoadingMore = false;

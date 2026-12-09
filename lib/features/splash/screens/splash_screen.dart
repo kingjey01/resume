@@ -9,8 +9,7 @@ import 'package:resume_plus_clean/services/version_service.dart';
 import 'package:resume_plus_clean/services/badge_service.dart';
 import 'package:resume_plus_clean/services/fcm_service.dart';
 import 'package:resume_plus_clean/services/apple_iap/apple_iap_service_stub.dart'
-    if (dart.library.io)
-        'package:resume_plus_clean/services/apple_iap/apple_iap_service_io.dart';
+    if (dart.library.io) 'package:resume_plus_clean/services/apple_iap/apple_iap_service_io.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'force_update_screen.dart';
@@ -22,7 +21,8 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
@@ -30,9 +30,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
-    _fadeAnimation = Tween<double>(begin: 0, end: 1).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-    _scaleAnimation = Tween<double>(begin: 0.8, end: 1).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+    _controller = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1200));
+    _fadeAnimation = Tween<double>(begin: 0, end: 1)
+        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    _scaleAnimation = Tween<double>(begin: 0.8, end: 1).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
     _controller.forward();
     _determineNavigation();
   }
@@ -111,7 +114,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           // (le worker affiche « envoyés: 0, échoués: 0 »).
           try {
             final registered = await FcmService().registerCurrentUserToken();
-            print('🔔 [Splash] Ré-enregistrement token FCM: ${registered ? "✅ OK" : "⚠️ sans token/ignoré"}');
+            print(
+                '🔔 [Splash] Ré-enregistrement token FCM: ${registered ? "✅ OK" : "⚠️ sans token/ignoré"}');
           } catch (e) {
             print('⚠️ [Splash] Ré-enregistrement token FCM (non bloquant): $e');
           }
@@ -122,6 +126,20 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             await AppleIapService.instance.initialize();
           } catch (e) {
             print('⚠️ [Splash] Apple IAP init (non bloquant): $e');
+          }
+        }
+
+        // Tâche 73 — Web : rafraîchir le jeton FCM si la permission a DÉJÀ
+        // été accordée. Aucun prompt ici (pas de geste utilisateur) : la
+        // demande se fait depuis le bouton « Activer les notifications ».
+        if (kIsWeb) {
+          try {
+            final registered =
+                await FcmService().registerWebTokenIfAlreadyGranted();
+            print('🔔 [Splash Web] Jeton FCM déjà autorisé: '
+                '${registered ? "✅ OK" : "ignoré (permission absente)"}');
+          } catch (e) {
+            print('⚠️ [Splash Web] FCM (non bloquant): $e');
           }
         }
 
@@ -142,7 +160,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => MainNavigationScreen(key: MainNavigationScreen.navKey)),
+          MaterialPageRoute(
+              builder: (_) =>
+                  MainNavigationScreen(key: MainNavigationScreen.navKey)),
         );
         break;
 
@@ -179,10 +199,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       if (userProfile == null) return false;
 
       final role = userProfile['groupe']?.toString() ?? '';
-      final cpOnboardingCompleted = userProfile['cp_onboarding_completed'] == true;
+      final cpOnboardingCompleted =
+          userProfile['cp_onboarding_completed'] == true;
 
-      final needsOnboarding = (role == 'CP' || role == 'ADMIN') && !cpOnboardingCompleted;
-      print('🎓 [Splash] CP onboarding requis: $needsOnboarding (role=$role, completed=$cpOnboardingCompleted)');
+      final needsOnboarding =
+          (role == 'CP' || role == 'ADMIN') && !cpOnboardingCompleted;
+      print(
+          '🎓 [Splash] CP onboarding requis: $needsOnboarding (role=$role, completed=$cpOnboardingCompleted)');
       return needsOnboarding;
     } catch (e) {
       // Si le profil ne charge pas, on continue normalement (non bloquant)
@@ -266,7 +289,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+            colors: [
+              AppTheme.primaryBlueDark,
+              AppTheme.primaryBlue,
+              AppTheme.primaryBlueLight
+            ],
           ),
         ),
         child: AnimatedBuilder(
@@ -280,22 +307,29 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      width: 100, height: 100,
+                      width: 100,
+                      height: 100,
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(28),
                       ),
-                      child: const Icon(Icons.school_rounded, size: 52, color: Colors.white),
+                      child: const Icon(Icons.school_rounded,
+                          size: 52, color: Colors.white),
                     ),
                     const SizedBox(height: 24),
                     const Text(
                       'Muhtasari+',
-                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: -0.5),
+                      style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: -0.5),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Vos cours, simplifiés',
-                      style: TextStyle(fontSize: 14, color: Colors.white.withOpacity(0.7)),
+                      style: TextStyle(
+                          fontSize: 14, color: Colors.white.withOpacity(0.7)),
                     ),
                   ],
                 ),

@@ -7,6 +7,7 @@ import threading
 import logging
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, permissions
@@ -58,7 +59,10 @@ def generate_personalized_exercise_view(request, summary_id):
             )
 
         # Vérifier résumé
-        summary = get_object_or_404(Summary, id=summary_id, is_validated=True)
+        summary = get_object_or_404(
+            Summary, id=summary_id, is_validated=True,
+            course__is_archived=False,
+        )
         user = request.user
 
         # Un QCM ne peut être lancé que sur un résumé acheté (ou gratuit/CP)
@@ -229,7 +233,7 @@ def generate_personalized_exercise_view(request, summary_id):
             'quota': quota,
         }, status=status.HTTP_202_ACCEPTED)
 
-    except Summary.DoesNotExist:
+    except (Http404, Summary.DoesNotExist):
         return Response(
             {'error': 'Résumé introuvable ou non validé'},
             status=status.HTTP_404_NOT_FOUND
@@ -311,7 +315,8 @@ def get_personalized_exercise_view(request, exercise_id):
         exercise = get_object_or_404(
             UserPersonalizedExercise,
             id=exercise_id,
-            user=request.user
+            user=request.user,
+            summary__course__is_archived=False,
         )
 
         # L'accès au QCM est conditionné à l'achat du résumé concerné
@@ -374,7 +379,7 @@ def get_personalized_exercise_view(request, exercise_id):
             'exercise_id': exercise.id
         }, status=status.HTTP_200_OK)
 
-    except UserPersonalizedExercise.DoesNotExist:
+    except (Http404, UserPersonalizedExercise.DoesNotExist):
         return Response(
             {'error': 'Exercice introuvable'},
             status=status.HTTP_404_NOT_FOUND
@@ -422,7 +427,8 @@ def submit_personalized_exercise_view(request, exercise_id):
             UserPersonalizedExercise,
             id=exercise_id,
             user=request.user,
-            status='completed'
+            status='completed',
+            summary__course__is_archived=False,
         )
 
         # L'accès au QCM est conditionné à l'achat du résumé concerné
@@ -491,7 +497,7 @@ def submit_personalized_exercise_view(request, exercise_id):
             'message': _get_score_message(attempt.score)
         }, status=status.HTTP_200_OK)
 
-    except UserPersonalizedExercise.DoesNotExist:
+    except (Http404, UserPersonalizedExercise.DoesNotExist):
         return Response(
             {'error': 'Exercice introuvable ou non complété'},
             status=status.HTTP_404_NOT_FOUND
@@ -531,7 +537,10 @@ def get_personalized_attempts_view(request):
     try:
         summary_id = request.query_params.get('summary_id')
 
-        base = UserPersonalizedAttempt.objects.filter(user=request.user)
+        base = UserPersonalizedAttempt.objects.filter(
+            user=request.user,
+            personalized_exercise__summary__course__is_archived=False,
+        )
         if summary_id:
             base = base.filter(personalized_exercise__summary_id=summary_id)
 
@@ -622,7 +631,8 @@ def get_personalized_attempt_detail_view(request, attempt_id):
         attempt = get_object_or_404(
             UserPersonalizedAttempt,
             id=attempt_id,
-            user=request.user
+            user=request.user,
+            personalized_exercise__summary__course__is_archived=False,
         )
 
         exercise = attempt.personalized_exercise
@@ -645,7 +655,7 @@ def get_personalized_attempt_detail_view(request, attempt_id):
             'results': attempt.build_results()
         }, status=status.HTTP_200_OK)
 
-    except UserPersonalizedAttempt.DoesNotExist:
+    except (Http404, UserPersonalizedAttempt.DoesNotExist):
         return Response(
             {'error': 'Tentative introuvable'},
             status=status.HTTP_404_NOT_FOUND
@@ -674,7 +684,10 @@ def check_personalized_exercise_exists(request, summary_id):
       plus récemment consulté (pour "Continuer" sur le dernier niveau utilisé).
     """
     try:
-        summary = get_object_or_404(Summary, id=summary_id, is_validated=True)
+        summary = get_object_or_404(
+            Summary, id=summary_id, is_validated=True,
+            course__is_archived=False,
+        )
 
         # Un QCM ne peut être consulté que sur un résumé acheté (ou gratuit/CP)
         if not user_can_access_summary(request.user, summary):
@@ -717,7 +730,7 @@ def check_personalized_exercise_exists(request, summary_id):
                 'quota': quota,
             }, status=status.HTTP_200_OK)
 
-    except Summary.DoesNotExist:
+    except (Http404, Summary.DoesNotExist):
         return Response(
             {'error': 'Résumé introuvable'},
             status=status.HTTP_404_NOT_FOUND

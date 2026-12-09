@@ -3,6 +3,28 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    # Suivi financier du Chef de Promotion (données privées, CP uniquement).
+    path('cp/financial/summary/', views.CPFinancialSummaryView.as_view(),
+         name='cp-financial-summary'),
+    path('cp/financial/sales/', views.CPFinancialSalesView.as_view(),
+         name='cp-financial-sales'),
+    path('cp/financial/pdf/', views.CPFinancialPdfView.as_view(),
+         name='cp-financial-pdf'),
+    path('president/financial/summary/',
+         views.PresidentFinancialSummaryView.as_view(),
+         name='president-financial-summary'),
+    path('president/financial/sales/',
+         views.PresidentFinancialSalesView.as_view(),
+         name='president-financial-sales'),
+    path('president/financial/pdf/',
+         views.PresidentFinancialPdfView.as_view(),
+         name='president-financial-pdf'),
+
+    path('admin/statistics/commissions/', views.AdminCommissionsView.as_view(),
+         name='admin-statistics-commissions'),
+    path('admin/statistics/commissions/filters/',
+         views.AdminCommissionFiltersView.as_view(),
+         name='admin-statistics-commissions-filters'),
     path('admin/statistics/overview/', views.OverviewStatsView.as_view(),
          name='admin-statistics-overview'),
     path('admin/statistics/users/', views.UsersStatsView.as_view(),

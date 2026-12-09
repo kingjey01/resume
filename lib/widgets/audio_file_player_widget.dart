@@ -27,6 +27,7 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
   bool _isInitialized = false;
   bool _isPlaying = false;
   bool _isPaused = false;
+  bool _isLoading = false;
   String? _errorMessage;
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
@@ -52,7 +53,7 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
 
       if (success) {
         _setupCallbacks();
-        
+
         if (widget.autoPlay) {
           await _play();
         }
@@ -126,6 +127,14 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
       if (mounted) {
         setState(() {
           _position = position;
+        });
+      }
+    };
+
+    _playerService.onLoadingChanged = (chargement) {
+      if (mounted) {
+        setState(() {
+          _isLoading = chargement;
         });
       }
     };
@@ -213,7 +222,9 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
 
   @override
   void dispose() {
-    _playerService.dispose();
+    // Le service est partagé (singleton) : ne pas le détruire ici, sinon un
+    // autre lecteur encore affiché perdrait son AudioPlayer.
+    _playerService.stop();
     super.dispose();
   }
 
@@ -249,17 +260,19 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
                     children: [
                       Text(
                         widget.title ?? 'Enregistrement Audio',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
                       ),
                       if (widget.subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           widget.subtitle!,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.grey.shade600,
-                          ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Colors.grey.shade600,
+                                  ),
                         ),
                       ],
                     ],
@@ -281,7 +294,8 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.error_outline, color: Colors.red.shade600, size: 20),
+                    Icon(Icons.error_outline,
+                        color: Colors.red.shade600, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -314,9 +328,12 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
                       Expanded(
                         child: Slider(
                           value: _duration.inMilliseconds > 0
-                              ? (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0)
+                              ? (_position.inMilliseconds /
+                                      _duration.inMilliseconds)
+                                  .clamp(0.0, 1.0)
                               : 0.0,
-                          onChanged: _duration.inMilliseconds > 0 ? _seek : null,
+                          onChanged:
+                              _duration.inMilliseconds > 0 ? _seek : null,
                           activeColor: Colors.blue,
                           inactiveColor: Colors.grey.shade300,
                         ),
@@ -342,26 +359,35 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
                 // Bouton Play/Pause
                 ElevatedButton.icon(
                   onPressed: _isInitialized ? _playPause : null,
-                  icon: Icon(
-                    _isPlaying && !_isPaused
-                        ? Icons.pause
-                        : Icons.play_arrow,
-                    size: 28,
-                  ),
+                  icon: _isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : Icon(
+                          _isPlaying && !_isPaused
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                          size: 28,
+                        ),
                   label: Text(
-                    _isPlaying && !_isPaused
-                        ? 'Pause'
-                        : _isPaused
-                            ? 'Reprendre'
-                            : 'Écouter',
+                    _isLoading
+                        ? 'Chargement…'
+                        : _isPlaying && !_isPaused
+                            ? 'Pause'
+                            : _isPaused
+                                ? 'Reprendre'
+                                : 'Écouter',
                     style: const TextStyle(fontSize: 16),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _isPlaying && !_isPaused
-                        ? Colors.orange
-                        : Colors.blue,
+                    backgroundColor:
+                        _isPlaying && !_isPaused ? Colors.orange : Colors.blue,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(25),
                     ),
@@ -379,7 +405,8 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.red,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(25),
                       ),
@@ -425,11 +452,13 @@ class _AudioFilePlayerWidgetState extends State<AudioFilePlayerWidget> {
             Center(
               child: Text(
                 _isInitialized
-                    ? _isPlaying && !_isPaused
-                        ? '🎵 Lecture en cours...'
-                        : _isPaused
-                            ? '⏸️ En pause'
-                            : '⏹️ Prêt à lire'
+                    ? _isLoading
+                        ? '⏳ Chargement du fichier audio...'
+                        : _isPlaying && !_isPaused
+                            ? '🎵 Lecture en cours...'
+                            : _isPaused
+                                ? '⏸️ En pause'
+                                : '⏹️ Prêt à lire'
                     : '🔄 Initialisation...',
                 style: TextStyle(
                   fontSize: 12,

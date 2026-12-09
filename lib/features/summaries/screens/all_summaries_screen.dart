@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +8,7 @@ import 'package:resume_plus_clean/features/home/widgets/summary_card.dart';
 import 'package:resume_plus_clean/features/summaries/providers/purchased_summaries_provider.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/widgets/api_error_view.dart';
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
 
 class AllSummariesScreen extends ConsumerStatefulWidget {
   const AllSummariesScreen({super.key});
@@ -20,9 +20,11 @@ class AllSummariesScreen extends ConsumerStatefulWidget {
 class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  Timer? _searchDebounce;
+  late final SearchDebouncer _searchDebouncer;
+  final TextEditingController _searchController = TextEditingController();
   String? _lastLoadedTab;
   String _searchQuery = '';
+  String _searchDraft = '';
   String _filterProfessor = '';
   DateTimeRange? _filterDateRange;
 
@@ -31,6 +33,13 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(_onTabChanged);
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        setState(() => _searchQuery = query);
+        _reloadForTab();
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reloadForTab();
     });
@@ -38,7 +47,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
 
   @override
   void dispose() {
-    _searchDebounce?.cancel();
+    _searchDebouncer.dispose();
+    _searchController.dispose();
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     super.dispose();
@@ -81,11 +91,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   }
 
   void _onSearchChanged(String value) {
-    setState(() => _searchQuery = value);
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
-      if (mounted) _reloadForTab();
-    });
+    setState(() => _searchDraft = value);
+    _searchDebouncer.update(value);
   }
 
   @override
@@ -159,17 +166,22 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                           borderRadius: BorderRadius.circular(23),
                         ),
                         child: TextField(
+                          controller: _searchController,
                           style: const TextStyle(color: Colors.white, fontSize: 14),
                           decoration: InputDecoration(
                             hintText: 'Rechercher des résumés...',
                             hintStyle: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14),
                             prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.8)),
-                            suffixIcon: _searchQuery.isNotEmpty
+                            suffixIcon: _searchDraft.isNotEmpty
                                 ? IconButton(
                                     icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 20),
                                     onPressed: () {
-                                      setState(() => _searchQuery = '');
-                                      _reloadForTab();
+                                      _searchController.clear();
+                                      _searchDebouncer.clear();
+                                      setState(() {
+                                        _searchDraft = '';
+                                        _searchQuery = '';
+                                      });
                                     },
                                   )
                                 : null,

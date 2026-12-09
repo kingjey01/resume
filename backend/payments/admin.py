@@ -1,14 +1,66 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+
 from .models import Purchase, Service, Abonnement
+from .tasks import verifier_purchase_flexpay_task
+
+
+@admin.action(description='Interroger FlexPay maintenant')
+def verifier_flexpay_maintenant(modeladmin, request, queryset):
+    """Programme une vérification directe du statut officiel FlexPay.
+
+    Aucune attribution n'est faite depuis l'administration : la tâche applique
+    les mêmes contrôles (référence, montant, devise, idempotence) que la
+    réconciliation automatique.
+    """
+    cibles = queryset.filter(source='flexpay', status='pending')
+    envoyes = 0
+    ignores = 0
+    for purchase in cibles:
+        if not purchase.provider_order_number:
+            ignores += 1
+            continue
+        verifier_purchase_flexpay_task.delay(purchase.id)
+        envoyes += 1
+    if envoyes:
+        modeladmin.message_user(
+            request,
+            f'{envoyes} vérification(s) FlexPay programmée(s).',
+            messages.SUCCESS,
+        )
+    if ignores:
+        modeladmin.message_user(
+            request,
+            f'{ignores} transaction(s) sans orderNumber : interrogation '
+            'impossible, renseignez l’identifiant fournisseur.',
+            messages.WARNING,
+        )
 
 
 @admin.register(Purchase)
 class PurchaseAdmin(admin.ModelAdmin):
-    list_display = ['user', 'summary', 'amount', 'payment_method', 'status', 'created_at']
-    list_filter = ['payment_method', 'status', 'created_at']
-    search_fields = ['user__username', 'summary__titre', 'transaction_id']
-    readonly_fields = ['created_at', 'completed_at']
+    list_display = [
+        'user', 'summary', 'amount', 'payment_method', 'source', 'status',
+        'needs_review', 'provider_order_number', 'next_check_at', 'created_at',
+    ]
+    list_filter = [
+        'payment_method', 'source', 'status', 'needs_review', 'created_at',
+    ]
+    search_fields = [
+        'user__username', 'summary__titre', 'transaction_id',
+        'provider_order_number',
+    ]
+    readonly_fields = [
+        'created_at', 'completed_at', 'provider_order_number',
+        'last_checked_at', 'check_attempts', 'next_check_at', 'needs_review',
+        'reconciliation_note', 'provider_last_response',
+    ]
     date_hierarchy = 'created_at'
+    actions = [verifier_flexpay_maintenant]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            'user', 'summary', 'service', 'payer'
+        )
 
 
 @admin.register(Service)

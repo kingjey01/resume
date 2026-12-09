@@ -4,10 +4,24 @@ from django.db.models import Count, Q
 from rest_framework import status, permissions
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
+from courses.models import Course, Summary
 from .models import UserDevice, AppNotification, UserNotification
 from .serializers import UserDeviceSerializer, UserNotificationSerializer
 
 logger = logging.getLogger(__name__)
+
+
+def _exclude_archived_notifications(qs):
+    """Masque les notifications liées à un cours/année archivés."""
+    return qs.exclude(
+        notification__summary_id__in=Summary.objects.filter(
+            course__is_archived=True
+        ).values('id')
+    ).exclude(
+        notification__course_id__in=Course.objects.filter(
+            is_archived=True
+        ).values('id')
+    )
 
 # ─────────────────────────────────────────────
 #  FCM Device Management
@@ -125,6 +139,7 @@ def list_notifications(request):
         'notification__target_filiere',
         'notification__target_promotion',
     ).order_by('-created_at')
+    qs = _exclude_archived_notifications(qs)
 
     if unread_only:
         qs = qs.filter(is_read=False)
@@ -152,7 +167,9 @@ def list_notifications(request):
         unread = counts['unread_count']
     else:
         total = qs.count()
-        unread = UserNotification.objects.filter(user=request.user, is_read=False).count()
+        unread = _exclude_archived_notifications(
+            UserNotification.objects.filter(user=request.user, is_read=False)
+        ).count()
 
     start = (page - 1) * page_size
     notifications_page = qs[start: start + page_size]
@@ -172,7 +189,9 @@ def list_notifications(request):
 @permission_classes([permissions.IsAuthenticated])
 def unread_count(request):
     """Returns the current unread notification count for the user."""
-    count = UserNotification.objects.filter(user=request.user, is_read=False).count()
+    count = _exclude_archived_notifications(
+        UserNotification.objects.filter(user=request.user, is_read=False)
+    ).count()
     return Response({'unread_count': count})
 
 
@@ -314,7 +333,8 @@ def notification_detail(request, user_notification_id):
             'notification__target_universite',
             'notification__target_filiere',
             'notification__target_promotion',
-        ).get(id=user_notification_id, user=request.user)
+        ).filter(user=request.user)
+        un = _exclude_archived_notifications(un).get(id=user_notification_id)
 
         if not un.is_read:
             un.is_read = True

@@ -29,7 +29,7 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
   Professeur? _selectedProfesseur;
   bool _isLoadingProfesseurs = false;
 
-  double _minimumPrice = 300; // Valeur par défaut en attendant l'API
+  double _minimumPrice = 500; // Valeur par défaut en attendant l'API
 
   @override
   void initState() {
@@ -81,7 +81,8 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
       });
     } catch (e) {
       setState(() => _isLoadingCourses = false);
-      SnackbarService.show('Erreur lors du chargement des cours: $e', isError: true);
+      SnackbarService.show('Erreur lors du chargement des cours: $e',
+          isError: true);
     }
   }
 
@@ -115,7 +116,8 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
       SnackbarService.show('Résumé créé avec succès !', isError: false);
       Navigator.of(context).pop();
     } catch (e) {
-      SnackbarService.show('Erreur : ${ApiService.getErrorMessage(e)}', isError: true);
+      SnackbarService.show('Erreur : ${ApiService.getErrorMessage(e)}',
+          isError: true);
     } finally {
       setState(() {
         _isSubmitting = false;
@@ -137,12 +139,17 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
             // Header bleu - pleine largeur
             Container(
               width: double.infinity,
-              padding: EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 24),
+              padding: EdgeInsets.only(
+                  top: topPadding + 8, left: 20, right: 20, bottom: 24),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                  colors: [
+                    AppTheme.primaryBlueDark,
+                    AppTheme.primaryBlue,
+                    AppTheme.primaryBlueLight
+                  ],
                 ),
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(24),
@@ -155,23 +162,27 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                   GestureDetector(
                     onTap: () => Navigator.of(context).pop(),
                     child: Container(
-                      width: 40, height: 40,
+                      width: 40,
+                      height: 40,
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                      child: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 22),
                     ),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'Saisir un résumé',
-                    style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Rédigez votre résumé manuellement',
-                    style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14),
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.8), fontSize: 14),
                   ),
                 ],
               ),
@@ -209,7 +220,9 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                       ),
                       const SizedBox(height: 16),
                       _isLoadingCourses
-                          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue))
+                          ? const Center(
+                              child: CircularProgressIndicator(
+                                  color: AppTheme.primaryBlue))
                           : DropdownButtonFormField<Course>(
                               value: _selectedCourse,
                               isExpanded: true,
@@ -260,18 +273,21 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                                   ),
                                 );
                               }).toList(),
-                              onChanged: (value) => setState(() => _selectedProfesseur = value),
+                              onChanged: (value) =>
+                                  setState(() => _selectedProfesseur = value),
                             ),
                       const SizedBox(height: 16),
 
                       // ── Prix du résumé ──────────────────────────────────
                       TextFormField(
                         controller: _priceController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: false),
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: false),
                         decoration: InputDecoration(
                           labelText: 'Prix (CDF) *',
                           prefixIcon: const Icon(Icons.payments_rounded),
-                          helperText: 'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
+                          helperText:
+                              'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
                           helperMaxLines: 2,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -318,17 +334,24 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                             backgroundColor: AppTheme.primaryBlue,
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                           ),
                           icon: _isSubmitting
                               ? const SizedBox(
-                                  width: 20, height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
                                 )
-                              : const Icon(Icons.cloud_upload_outlined, color: Colors.white),
+                              : const Icon(Icons.cloud_upload_outlined,
+                                  color: Colors.white),
                           label: Text(
-                            _isSubmitting ? 'Création en cours...' : 'Soumettre le résumé',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                            _isSubmitting
+                                ? 'Création en cours...'
+                                : 'Soumettre le résumé',
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w600),
                           ),
                           onPressed: _isSubmitting ? null : _submitSummary,
                         ),

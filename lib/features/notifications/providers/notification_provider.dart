@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/app_notification.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
+import 'package:resume_plus_clean/utils/unique_append.dart';
 
 // ─── Unread count (live, updated by NotificationService) ────────────────────
 
@@ -96,9 +97,13 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   NotificationsNotifier() : super(const NotificationsState());
 
   final ApiService _api = ApiService();
+  int _generation = 0;
 
   Future<void> load({bool refresh = false}) async {
-    if (state.isLoading) return;
+    // Une nouvelle recherche peut remplacer une requête déjà en cours ;
+    // sa génération neutralise la réponse précédente.
+    if (state.isLoading && !refresh) return;
+    final generation = ++_generation;
 
     final page = refresh ? 1 : state.currentPage;
 
@@ -115,10 +120,13 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
         type: state.typeFilter,
         unreadOnly: state.unreadOnly,
       );
+      if (!mounted || generation != _generation) return;
       final parsed = NotificationsPage.fromJson(data);
 
       state = state.copyWith(
-        items: refresh || page == 1 ? parsed.results : [...state.items, ...parsed.results],
+        items: refresh || page == 1
+            ? parsed.results
+            : appendUnique(state.items, parsed.results, (n) => n.id),
         currentPage: parsed.page,
         totalPages: parsed.totalPages,
         unreadCount: parsed.unreadCount,
@@ -126,6 +134,7 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
         isLoadingMore: false,
       );
     } catch (e) {
+      if (!mounted || generation != _generation) return;
       state = state.copyWith(
         isLoading: false,
         isLoadingMore: false,
@@ -135,7 +144,9 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   }
 
   Future<void> loadMore() async {
-    if (state.isLoadingMore || !state.hasMore) return;
+    // Ne jamais empiler une page pendant qu'une recherche/actualisation est
+    // en cours : sinon la page suivante serait ajoutée aux anciens résultats.
+    if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
     state = state.copyWith(currentPage: state.currentPage + 1);
     await load();
   }

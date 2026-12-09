@@ -20,15 +20,21 @@ import 'package:resume_plus_clean/services/badge_service.dart';
 // que l'application était suspendue ou fermée. Version sans effet sur le web.
 import 'package:resume_plus_clean/services/background_upload_stub.dart'
     if (dart.library.io) 'package:resume_plus_clean/services/background_upload_io.dart'
+    if (dart.library.js_interop) 'package:resume_plus_clean/services/background_upload_web.dart'
     as background_upload;
-import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart' hide apiServiceProvider;
+import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart'
+    hide apiServiceProvider;
 import 'package:resume_plus_clean/features/home/providers/summary_provider.dart';
 import 'package:resume_plus_clean/features/notifications/providers/notification_provider.dart';
-import 'package:resume_plus_clean/features/summaries/providers/purchased_summaries_provider.dart' hide apiServiceProvider;
+import 'package:resume_plus_clean/features/summaries/providers/purchased_summaries_provider.dart'
+    hide apiServiceProvider;
 import 'package:resume_plus_clean/providers/purchase_badge_provider.dart';
 import 'package:resume_plus_clean/features/subscriptions/providers/subscription_provider.dart';
 import 'package:resume_plus_clean/features/subscriptions/providers/service_provider.dart';
 import 'package:resume_plus_clean/features/exercises/providers/personalized_exercise_provider.dart';
+import 'package:resume_plus_clean/services/web_viewport_sync_stub.dart'
+    if (dart.library.js_interop) 'package:resume_plus_clean/services/web_viewport_sync_web.dart'
+    as web_viewport_sync;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -71,7 +77,8 @@ void main() async {
       await ScreenSecurityService.enableGlobalScreenSecurity();
       print('🔒 Protection contre les captures d\'écran activée globalement');
     } catch (e) {
-      print('⚠️ Erreur lors de l\'initialisation de la protection d\'écran: $e');
+      print(
+          '⚠️ Erreur lors de l\'initialisation de la protection d\'écran: $e');
     }
 
     // Tâche 58 : reprendre les envois audio qui ont continué (ou été
@@ -84,6 +91,13 @@ void main() async {
   }
 
   runApp(const ProviderScope(child: MyApp()));
+
+  // iOS Safari / PWA : forcer le moteur à relire la taille réelle du viewport
+  // après le premier rendu. Sans cela, une hauteur annoncée puis corrigée
+  // silencieusement décale les zones tactiles jusqu'à une rotation.
+  if (kIsWeb) {
+    web_viewport_sync.installWebViewportSync();
+  }
 }
 
 class MyApp extends ConsumerWidget {
@@ -105,7 +119,8 @@ class MyApp extends ConsumerWidget {
       final prevId = prev?.valueOrNull?.id;
       final nextId = next.valueOrNull?.id;
       if (prevId != nextId) {
-        debugPrint('🔄 [Root] Utilisateur changé ($prevId → $nextId) — invalidation des données');
+        debugPrint(
+            '🔄 [Root] Utilisateur changé ($prevId → $nextId) — invalidation des données');
         // Vider la session API en mémoire (token + caches universités/filières)
         ref.read(apiServiceProvider).clearSession();
         ref.invalidate(recentSummariesProvider);
@@ -146,7 +161,8 @@ class MyApp extends ConsumerWidget {
       home: const SplashScreen(),
       routes: {
         '/login': (context) => const PhoneLoginScreen(),
-        '/main': (context) => MainNavigationScreen(key: MainNavigationScreen.navKey),
+        '/main': (context) =>
+            MainNavigationScreen(key: MainNavigationScreen.navKey),
         '/profile-completion': (context) => const ProfileCompletionScreen(),
       },
     );

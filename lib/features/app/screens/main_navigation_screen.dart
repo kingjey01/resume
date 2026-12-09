@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/home/screens/home_screen.dart';
 import 'package:resume_plus_clean/features/onboarding/cp_onboarding_flow.dart';
@@ -14,16 +15,22 @@ import 'package:resume_plus_clean/providers/purchase_badge_provider.dart';
 import 'package:resume_plus_clean/features/home/providers/summary_provider.dart';
 import 'package:resume_plus_clean/features/summaries/providers/purchased_summaries_provider.dart';
 import 'package:resume_plus_clean/widgets/badge_icon.dart';
+import 'package:resume_plus_clean/widgets/web_upload_indicator.dart';
 import 'package:resume_plus_clean/providers/tab_refresh_provider.dart';
+import 'package:resume_plus_clean/features/notifications/widgets/web_push_permission_prompt.dart';
+import 'package:resume_plus_clean/features/auth/screens/profile_completion_screen.dart';
+import 'package:resume_plus_clean/services/audio_draft_reconciliation.dart';
 
 class MainNavigationScreen extends ConsumerStatefulWidget {
   const MainNavigationScreen({super.key});
 
   /// Clé globale pour accéder à l'état depuis d'autres écrans
-  static final GlobalKey<_MainNavigationScreenState> navKey = GlobalKey<_MainNavigationScreenState>();
+  static final GlobalKey<_MainNavigationScreenState> navKey =
+      GlobalKey<_MainNavigationScreenState>();
 
   @override
-  ConsumerState<MainNavigationScreen> createState() => _MainNavigationScreenState();
+  ConsumerState<MainNavigationScreen> createState() =>
+      _MainNavigationScreenState();
 }
 
 class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
@@ -43,6 +50,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       });
     }
   }
+
   String _userRole = 'ETUDIANT';
   bool _isLoadingProfile = true;
   final ApiService _apiService = ApiService();
@@ -59,7 +67,9 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       return [
         const HomeScreen(),
         const AllSummariesScreen(),
-        ValidationScreen(key: ValueKey('validation_$_validationSummaryId'), initialSummaryId: _validationSummaryId),
+        ValidationScreen(
+            key: ValueKey('validation_$_validationSummaryId'),
+            initialSummaryId: _validationSummaryId),
         const PurchasesScreen(),
         const ExercisesScreen(),
       ];
@@ -131,9 +141,10 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
   /// Construit les destinations avec les badges
   List<NavigationDestination> _buildDestinations(WidgetRef ref) {
     final purchaseBadgeCount = ref.watch(purchaseBadgeCountProvider);
-    final validatedSummariesBadgeCount = ref.watch(validatedSummariesBadgeProvider);
+    final validatedSummariesBadgeCount =
+        ref.watch(validatedSummariesBadgeProvider);
     final createdSummariesBadgeCount = ref.watch(createdSummariesBadgeProvider);
-    
+
     if (_userRole == 'CP') {
       return [
         const NavigationDestination(
@@ -193,7 +204,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
         ),
       ];
     }
-    
+
     return [
       const NavigationDestination(
         icon: Icon(Icons.home_rounded),
@@ -252,6 +263,18 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     });
     // Écouter les nouvelles notifications pour rafraîchir les badges
     NotificationService().addNewNotifListener(_onNewNotification);
+
+    // Tâche 79 §12 — au démarrage authentifié, réconcilier les brouillons
+    // audio avec le serveur (aucun doublon, fichier conservé si non reçu).
+    AudioDraftReconciliationService.instance.reconcilierAuDemarrage();
+
+    // Tâche 74 — invitation à activer les notifications Push Web, une fois.
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        maybeShowWebPushPermissionPrompt(context);
+      });
+    }
   }
 
   @override
@@ -286,6 +309,15 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       // finalisation, pourrait réafficher le flux après coup.
       if (role == 'CP' && !cpOnboardingCompleted) {
         _openCPOnboarding();
+      }
+      // Clôture d'année : le profil étudiant doit être actualisé avant
+      // de retrouver un espace de travail vierge.
+      if (role == 'ETUDIANT' &&
+          profile['profile']?['profile_update_required'] == true) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const ProfileCompletionScreen()),
+          (route) => false,
+        );
       }
     } catch (e) {
       setState(() {
@@ -367,9 +399,19 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     }
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
+      // Harmonisation 2026-11-14 — le bandeau d'envoi prend sa place dans la
+      // colonne au lieu de flotter au-dessus : plus aucun chevauchement avec
+      // l'en-tête ou les boutons, et sa hauteur s'adapte au texte.
+      body: Column(
+        children: [
+          if (kIsWeb) const WebUploadIndicator(),
+          Expanded(
+            child: IndexedStack(
+              index: _currentIndex,
+              children: _screens,
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -386,7 +428,8 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
           child: NavigationBar(
             selectedIndex: _currentIndex,
             onDestinationSelected: (index) async {
-              debugPrint('📍 [Nav] Onglet sélectionné: $index (role: $_userRole)');
+              debugPrint(
+                  '📍 [Nav] Onglet sélectionné: $index (role: $_userRole)');
               // Rafraîchir les données de l'onglet sélectionné
               switch (index) {
                 case 0:
@@ -421,22 +464,32 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
                 // CP: index 1 = Résumés, index 2 = Validation, index 3 = Mes Achats
                 if (index == 1) {
                   debugPrint('🔵 [Nav] Reset badge Résumés (CP)');
-                  await ref.read(validatedSummariesBadgeProvider.notifier).resetBadge();
+                  await ref
+                      .read(validatedSummariesBadgeProvider.notifier)
+                      .resetBadge();
                 } else if (index == 2) {
                   debugPrint('🟠 [Nav] Reset badge Validation (CP)');
-                  await ref.read(createdSummariesBadgeProvider.notifier).resetBadge();
+                  await ref
+                      .read(createdSummariesBadgeProvider.notifier)
+                      .resetBadge();
                 } else if (index == 3) {
                   debugPrint('🔴 [Nav] Reset badge Achats (CP)');
-                  await ref.read(purchaseBadgeCountProvider.notifier).resetBadge();
+                  await ref
+                      .read(purchaseBadgeCountProvider.notifier)
+                      .resetBadge();
                 }
               } else {
                 // Étudiant: index 1 = Résumés, index 2 = Mes Achats
                 if (index == 1) {
                   debugPrint('🔵 [Nav] Reset badge Résumés (Étudiant)');
-                  await ref.read(validatedSummariesBadgeProvider.notifier).resetBadge();
+                  await ref
+                      .read(validatedSummariesBadgeProvider.notifier)
+                      .resetBadge();
                 } else if (index == 2) {
                   debugPrint('🔴 [Nav] Reset badge Achats (Étudiant)');
-                  await ref.read(purchaseBadgeCountProvider.notifier).resetBadge();
+                  await ref
+                      .read(purchaseBadgeCountProvider.notifier)
+                      .resetBadge();
                 }
               }
               setState(() {

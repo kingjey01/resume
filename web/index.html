@@ -7,12 +7,19 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="Muhtasari+ — résumés de cours, QCM personnalisés et résumés audio pour les étudiants.">
+  <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="theme-color" content="#1A237E">
 
   <!-- PWA / iOS -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!--
+    PAS de "black-translucent" : sur iOS standalone, ce mode décale toute la
+    vue de ~59 px (bug WebKit) sans que les coordonnées tactiles suivent le
+    rendu. Un mode opaque ("black" ou "default") laisse iOS réserver la barre
+    d'état et aligne le canvas Flutter et le hit-testing sur le même viewport.
+  -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Muhtasari+">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
@@ -46,6 +53,7 @@
 
     #pwa-splash.is-hidden {
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
     }
 
@@ -75,6 +83,172 @@
     @keyframes pwa-spin {
       to { transform: rotate(360deg); }
     }
+
+    /* ── Écran d'installation (iOS Safari / iOS autre navigateur / Android) ── */
+    #install-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: #F5F7FF;
+      color: #111827;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    #install-gate[hidden] { display: none !important; }
+    #install-gate .gate-shell {
+      min-height: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: calc(env(safe-area-inset-top, 0px) + 22px) 20px
+               calc(env(safe-area-inset-bottom, 0px) + 30px);
+      display: flex;
+      flex-direction: column;
+    }
+    .gate-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 22px;
+      color: #1A237E;
+      font-weight: 800;
+      font-size: 19px;
+    }
+    .gate-brand img {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(26, 35, 126, 0.2);
+    }
+    .gate-hero {
+      background: linear-gradient(150deg, #0D1642 0%, #1A237E 62%, #3949AB 100%);
+      border-radius: 22px;
+      padding: 26px 22px;
+      color: #fff;
+      box-shadow: 0 14px 34px rgba(13, 22, 66, 0.25);
+    }
+    .gate-hero h1 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.22;
+      letter-spacing: -0.2px;
+    }
+    .gate-hero p {
+      margin: 10px 0 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: rgba(255, 255, 255, 0.88);
+    }
+    .gate-steps {
+      list-style: none;
+      margin: 18px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+    .gate-step {
+      display: flex;
+      gap: 12px;
+      background: #fff;
+      border: 1px solid #E4E8F5;
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 4px 14px rgba(26, 35, 126, 0.06);
+    }
+    .gate-step > div { min-width: 0; flex: 1; }
+    .gate-visual {
+      margin-top: 12px;
+      padding: 8px;
+      border-radius: 14px;
+      background: #F7F9FF;
+      border: 1px solid #E4E8F5;
+      overflow: hidden;
+    }
+    .gate-visual svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+    }
+    .gate-step .num {
+      flex: 0 0 32px;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: #1A237E;
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .gate-step h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: #111827;
+    }
+    .gate-step p {
+      margin: 3px 0 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #4B5563;
+    }
+    .gate-actions {
+      display: grid;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .gate-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 52px;
+      padding: 12px 18px;
+      border-radius: 15px;
+      border: 0;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .gate-btn.primary {
+      background: #1A237E;
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(26, 35, 126, 0.25);
+    }
+    .gate-btn.secondary {
+      background: #fff;
+      color: #1A237E;
+      border: 1.5px solid #C7D0EA;
+    }
+    .gate-note {
+      margin: 14px 2px 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #6B7280;
+    }
+    .gate-warning {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #FFF7E6;
+      border: 1px solid #F3D19A;
+      color: #8A5A00;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .gate-link {
+      color: #1A237E;
+      font-weight: 700;
+      text-decoration: underline;
+      word-break: break-all;
+    }
+    #install-gate section[hidden] { display: none !important; }
+    body.gate-open { background: #F5F7FF; }
   </style>
 </head>
 <body>
@@ -84,9 +258,204 @@
     <div class="spinner" aria-label="Chargement"></div>
   </div>
 
-  <script src="firebase-config.js"></script>
-  <script src="flutter_bootstrap.js" async></script>
+  <!-- Écran d'installation : remplace complètement l'application tant que
+       l'utilisateur n'est pas dans le bon contexte (iOS Safari non installé,
+       iOS autre navigateur, Android navigateur). -->
+  <div id="install-gate" hidden>
+    <div class="gate-shell">
+      <div class="gate-brand">
+        <img src="icons/Icon-192.png" alt="">
+        <span>Muhtasari+</span>
+      </div>
 
+      <section data-gate="ios-safari" hidden>
+        <div class="gate-hero">
+          <h1>Installez Muhtasari+ sur votre écran d'accueil</h1>
+          <p>Accédez plus facilement à vos cours et à vos résumés, comme une application.</p>
+        </div>
+        <ol class="gate-steps">
+          <li class="gate-step">
+            <span class="num">1</span>
+            <div>
+              <h2>Appuyez sur le bouton Partager de Safari</h2>
+              <p>Il se trouve dans la barre d’outils de Safari, en bas de l’écran sur iPhone.</p>
+              <div class="gate-visual" role="img" aria-label="Barre d’outils Safari avec le bouton Partager entouré en bleu">
+                <svg viewBox="0 0 320 176" xmlns="http://www.w3.org/2000/svg">
+                  <rect width="320" height="176" rx="12" fill="#E9EEF9"/>
+                  <rect x="16" y="12" width="288" height="78" rx="10" fill="#FFFFFF"/>
+                  <rect x="30" y="26" width="118" height="9" rx="4.5" fill="#1A237E"/>
+                  <rect x="30" y="43" width="240" height="6" rx="3" fill="#D5DCEE"/>
+                  <rect x="30" y="56" width="210" height="6" rx="3" fill="#D5DCEE"/>
+                  <rect x="30" y="69" width="228" height="6" rx="3" fill="#D5DCEE"/>
+                  <rect x="16" y="98" width="288" height="44" rx="12" fill="#FFFFFF"/>
+                  <path d="M50 112l-9 8 9 8" fill="none" stroke="#7B87A8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M270 112l9 8-9 8" fill="none" stroke="#C4CADA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="96" y="110" width="26" height="20" rx="3" fill="none" stroke="#7B87A8" stroke-width="2.5"/>
+                  <path d="M104 110v-7h10v7" fill="none" stroke="#7B87A8" stroke-width="2.5"/>
+                  <!-- Partager : bouton mis en évidence -->
+                  <circle cx="160" cy="120" r="23" fill="#1A237E"/>
+                  <circle cx="160" cy="120" r="29" fill="none" stroke="#5B8CFF" stroke-width="3" stroke-dasharray="4 4"/>
+                  <path d="M160 106v18M151 114l9-9 9 9" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M148 122v8h24v-8" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="196" y="110" width="18" height="20" rx="2" fill="none" stroke="#7B87A8" stroke-width="2.5"/>
+                  <rect x="232" y="110" width="22" height="20" rx="3" fill="none" stroke="#7B87A8" stroke-width="2.5"/>
+                  <path d="M238 110v20M248 110v20" stroke="#7B87A8" stroke-width="2.2"/>
+                  <rect x="120" y="158" width="80" height="13" rx="6.5" fill="#1A237E"/>
+                  <text x="160" y="167.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="8" font-weight="700" fill="#FFFFFF">Partager</text>
+                </svg>
+              </div>
+            </div>
+          </li>
+          <li class="gate-step">
+            <span class="num">2</span>
+            <div>
+              <h2>Sélectionnez « Sur l’écran d’accueil »</h2>
+              <p>Ou « Ajouter à l’écran d’accueil », selon la version d’iOS.</p>
+              <div class="gate-visual" role="img" aria-label="Menu de partage iOS avec l’option Sur l’écran d’accueil mise en évidence et une invitation à faire défiler">
+                <svg viewBox="0 0 320 216" xmlns="http://www.w3.org/2000/svg">
+                  <rect width="320" height="216" rx="12" fill="#E9EEF9"/>
+                  <rect x="10" y="8" width="300" height="200" rx="14" fill="#FFFFFF"/>
+                  <rect x="132" y="15" width="56" height="5" rx="2.5" fill="#D8DDEA"/>
+                  <text x="26" y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" fill="#111827">Partager</text>
+
+                  <rect x="18" y="50" width="284" height="34" rx="9" fill="#F5F7FC"/>
+                  <path d="M34 60l3.2 6.4 7 1-5 4.9 1.2 7-6.4-3.3-6.4 3.3 1.2-7-5-4.9 7-1z" fill="none" stroke="#6B7280" stroke-width="1.8" stroke-linejoin="round"/>
+                  <text x="52" y="71" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.5" fill="#374151">Ajouter aux favoris</text>
+
+                  <!-- Option à sélectionner -->
+                  <rect x="18" y="90" width="284" height="38" rx="10" fill="#EEF3FF" stroke="#1A237E" stroke-width="2"/>
+                  <rect x="31" y="101" width="17" height="17" rx="3" fill="none" stroke="#1A237E" stroke-width="2"/>
+                  <path d="M39.5 104v11M34 109.5h11" stroke="#1A237E" stroke-width="2" stroke-linecap="round"/>
+                  <text x="56" y="107" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.5" font-weight="700" fill="#1A237E">Sur l’écran d’accueil</text>
+                  <path d="M283 104l6 5-6 5" fill="none" stroke="#1A237E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+                  <rect x="18" y="134" width="284" height="34" rx="9" fill="#F5F7FC"/>
+                  <rect x="32" y="142" width="15" height="18" rx="2" fill="none" stroke="#6B7280" stroke-width="1.8"/>
+                  <path d="M36 148h7M36 152h5" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round"/>
+                  <text x="52" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.5" fill="#374151">Ajouter au menu Lecture</text>
+
+                  <!-- Indication de défilement -->
+                  <path d="M160 181v9M154 185l6 6 6-6" fill="none" stroke="#1A237E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <text x="160" y="208" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="600" fill="#1A237E">Faites défiler vers le bas</text>
+                </svg>
+              </div>
+            </div>
+          </li>
+          <li class="gate-step">
+            <span class="num">3</span>
+            <div>
+              <h2>Confirmez l’ajout</h2>
+              <p>Appuyez sur « Ajouter » en haut à droite.</p>
+              <div class="gate-visual" role="img" aria-label="Écran de confirmation iOS avec le bouton Ajouter mis en évidence">
+                <svg viewBox="0 0 320 172" xmlns="http://www.w3.org/2000/svg">
+                  <rect width="320" height="172" rx="12" fill="#C9D2E6"/>
+                  <rect x="0" y="0" width="320" height="172" rx="12" fill="#0D1642" opacity="0.18"/>
+                  <rect x="34" y="18" width="252" height="136" rx="18" fill="#FFFFFF"/>
+                  <image href="icons/Icon-192.png" x="142" y="30" width="36" height="36"/>
+                  <text x="160" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" fill="#111827">Ajouter à l’écran d’accueil ?</text>
+                  <text x="160" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="8.5" fill="#6B7280">Muhtasari+ sera ajouté à votre écran d’accueil.</text>
+                  <line x1="34" y1="120" x2="286" y2="120" stroke="#E5E7EB" stroke-width="1"/>
+                  <line x1="160" y1="120" x2="160" y2="154" stroke="#E5E7EB" stroke-width="1"/>
+                  <text x="97" y="142" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#374151">Annuler</text>
+                  <rect x="166" y="126" width="114" height="22" rx="11" fill="#1A237E"/>
+                  <text x="223" y="141" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Ajouter</text>
+                  <rect x="163" y="123" width="120" height="28" rx="14" fill="none" stroke="#5B8CFF" stroke-width="2" stroke-dasharray="4 3"/>
+                </svg>
+              </div>
+            </div>
+          </li>
+          <li class="gate-step">
+            <span class="num">4</span>
+            <div>
+              <h2>Ouvrez Muhtasari+ depuis sa nouvelle icône</h2>
+              <p>L’application s’ouvrira en plein écran, sans guide d’installation.</p>
+              <div class="gate-visual" role="img" aria-label="Écran d’accueil iPhone avec l’icône Muhtasari+ entourée">
+                <svg viewBox="0 0 320 186" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="gate-home-bg" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#DCE6FA"/>
+                      <stop offset="1" stop-color="#BFD0F2"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="320" height="186" rx="12" fill="url(#gate-home-bg)"/>
+                  <text x="24" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9" font-weight="700" fill="#1F2937">9:41</text>
+                  <path d="M270 15h13v7h-13zM285 17h2v3h-2z" fill="#1F2937" opacity="0.8"/>
+                  <path d="M255 15c4-4 9-4 13 0M257 18c3-3 7-3 9 0M260 21c1-1 2-1 3 0" fill="none" stroke="#1F2937" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>
+
+                  <!-- Icônes de l'écran d'accueil -->
+                  <rect x="26" y="44" width="46" height="46" rx="12" fill="#F59E0B"/>
+                  <path d="M49 55l5 9 10 1.5-7 7 1.6 10L49 78l-9.6 4.5 1.6-10-7-7 10-1.5z" fill="#FFF7DB"/>
+                  <rect x="96" y="44" width="46" height="46" rx="12" fill="#FFFFFF"/>
+                  <image href="icons/Icon-192.png" x="96" y="44" width="46" height="46"/>
+                  <rect x="166" y="44" width="46" height="46" rx="12" fill="#10B981"/>
+                  <path d="M178 62h22M178 69h22M178 76h15" stroke="#E8FFF7" stroke-width="3" stroke-linecap="round"/>
+                  <rect x="236" y="44" width="46" height="46" rx="12" fill="#8B5CF6"/>
+                  <circle cx="259" cy="67" r="10" fill="none" stroke="#F3EEFF" stroke-width="3"/>
+                  <path d="M259 61v12M253 67h12" stroke="#F3EEFF" stroke-width="3" stroke-linecap="round"/>
+
+                  <rect x="26" y="112" width="46" height="46" rx="12" fill="#3B82F6"/>
+                  <path d="M40 136l7-7 6 4 7-9" fill="none" stroke="#EAF2FF" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="96" y="112" width="46" height="46" rx="12" fill="#F43F5E"/>
+                  <path d="M119 124c-5 0-9 4-9 8 0 6 9 13 9 13s9-7 9-13c0-4-4-8-9-8z" fill="#FFF0F3"/>
+                  <rect x="166" y="112" width="46" height="46" rx="12" fill="#0EA5E9"/>
+                  <path d="M177 137l8-11 7 8 6-6 5 9" fill="none" stroke="#EAF8FF" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="236" y="112" width="46" height="46" rx="12" fill="#64748B"/>
+                  <circle cx="259" cy="135" r="11" fill="none" stroke="#F1F5F9" stroke-width="2.7"/>
+                  <path d="M251 135h16M259 127c4 4 4 12 0 16M259 127c-4 4-4 12 0 16" fill="none" stroke="#F1F5F9" stroke-width="1.5"/>
+
+                  <!-- Muhtasari+ mis en évidence -->
+                  <rect x="90" y="38" width="58" height="58" rx="16" fill="none" stroke="#1A237E" stroke-width="2.5" stroke-dasharray="5 3"/>
+                  <text x="119" y="109" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="9.5" font-weight="700" fill="#1A237E">Muhtasari+</text>
+
+                  <text x="160" y="180" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="8" font-weight="600" fill="#1A237E">Ouvrez l’icône entourée</text>
+                </svg>
+              </div>
+            </div>
+          </li>
+        </ol>
+        <p class="gate-note">Cette page est le guide d’installation officiel de Muhtasari+. Aucun téléchargement n’est nécessaire.</p>
+      </section>
+
+      <section data-gate="ios-other" hidden>
+        <div class="gate-hero">
+          <h1>Pour installer Muhtasari+ sur votre iPhone ou iPad, ouvrez cette page dans Safari.</h1>
+          <p>iOS autorise l’installation sur l’écran d’accueil uniquement depuis Safari.</p>
+        </div>
+        <div class="gate-warning">
+          iOS ne permet pas toujours à un autre navigateur de forcer l’ouverture dans Safari. Si le bouton ci-dessous ne fonctionne pas, copiez le lien et collez-le dans Safari.
+        </div>
+        <div class="gate-actions">
+          <a class="gate-btn primary" id="gate-safari-scheme" href="x-safari-https://app.muhtasari.com/">
+            Essayer d’ouvrir dans Safari
+          </a>
+          <button class="gate-btn secondary" type="button" data-copy-link>
+            Copier le lien
+          </button>
+        </div>
+        <p class="gate-note">Lien à ouvrir dans Safari : <a class="gate-link" href="https://app.muhtasari.com/">https://app.muhtasari.com/</a></p>
+      </section>
+
+      <section data-gate="android" hidden>
+        <div class="gate-hero">
+          <h1>Muhtasari+ est disponible sur Android</h1>
+          <p>Installez l’application officielle depuis Google Play pour retrouver vos cours, résumés et exercices.</p>
+        </div>
+        <div class="gate-actions">
+          <a class="gate-btn primary" href="https://play.google.com/store/apps/details?id=com.resumeplus.jeycode" target="_blank" rel="noopener">
+            Télécharger Muhtasari+ sur Google Play
+          </a>
+        </div>
+        <p class="gate-note">Si Muhtasari+ est déjà installé sur cet appareil, ouvrez-le directement depuis votre écran d’accueil.</p>
+      </section>
+    </div>
+  </div>
+
+  <!--
+    Ce contrôleur est volontairement AVANT flutter_bootstrap.js : l'événement
+    `flutter-first-frame` peut être émis très tôt (bundle en cache). S'il est
+    enregistré après, l'overlay plein écran reste au-dessus du canvas et
+    intercepte tous les taps, notamment les boutons de l'onboarding.
+  -->
   <script>
     (function () {
       var splash = document.getElementById('pwa-splash');
@@ -95,7 +464,10 @@
       function hideSplash() {
         if (hidden || !splash) return;
         hidden = true;
+        // visibility + pointer-events : même pendant la transition de 400 ms,
+        // l'overlay ne peut plus intercepter un tap.
         splash.classList.add('is-hidden');
+        splash.setAttribute('aria-hidden', 'true');
         setTimeout(function () {
           if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
         }, 400);
@@ -104,8 +476,15 @@
       // Flutter émet cet événement au premier rendu réel de l'application.
       window.addEventListener('flutter-first-frame', hideSplash);
 
-      // Filet de sécurité : ne jamais laisser l'écran de chargement bloqué.
-      setTimeout(hideSplash, 15000);
+      // Retour depuis le cache arrière (bfcache) d'iOS : la page peut être
+      // restaurée sans nouvel événement de première frame.
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) hideSplash();
+      });
+
+      // Filet de sécurité court : ne jamais laisser un overlay plein écran
+      // bloquer les interactions au-delà du chargement normal.
+      setTimeout(hideSplash, 8000);
 
       // Service worker PWA (mis en cache par sw.js, pas par Flutter).
       if ('serviceWorker' in navigator) {
@@ -115,6 +494,104 @@
           });
         });
       }
+    })();
+  </script>
+
+  <script src="firebase-config.js"></script>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || '';
+
+      function isIOS() {
+        return /iPad|iPhone|iPod/.test(ua) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      }
+
+      function isAndroid() {
+        return /Android/i.test(ua);
+      }
+
+      function isStandalone() {
+        try {
+          if (window.navigator.standalone === true) return true;
+          return ['standalone', 'fullscreen', 'minimal-ui'].some(function (mode) {
+            return window.matchMedia &&
+              window.matchMedia('(display-mode: ' + mode + ')').matches;
+          });
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function isIOSSafari() {
+        if (!/Safari\//.test(ua)) return false;
+        // Tous les navigateurs iOS embarquent WebKit ; ces jetons les
+        // distinguent de Safari, y compris les navigateurs intégrés.
+        return !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|Brave|GSA\/|FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|Pinterest/i.test(ua);
+      }
+
+      function copyLink(button) {
+        var link = 'https://app.muhtasari.com/';
+        function done() {
+          if (!button) return;
+          var original = button.textContent;
+          button.textContent = 'Lien copié';
+          setTimeout(function () { button.textContent = original; }, 2000);
+        }
+        function fallback() {
+          var area = document.createElement('textarea');
+          area.value = link;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+          document.body.removeChild(area);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).then(done).catch(fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      var gate = document.getElementById('install-gate');
+      var mode = null;
+
+      if (!isStandalone()) {
+        if (isIOS()) {
+          mode = isIOSSafari() ? 'ios-safari' : 'ios-other';
+        } else if (isAndroid()) {
+          mode = 'android';
+        }
+      }
+
+      if (mode && gate) {
+        // Aucune application Flutter sous le guide : le guide est la page.
+        var splash = document.getElementById('pwa-splash');
+        if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+
+        gate.hidden = false;
+        document.body.classList.add('gate-open');
+        var section = gate.querySelector('[data-gate="' + mode + '"]');
+        if (section) section.hidden = false;
+
+        var copyButton = gate.querySelector('[data-copy-link]');
+        if (copyButton) {
+          copyButton.addEventListener('click', function () {
+            copyLink(copyButton);
+          });
+        }
+        return;
+      }
+
+      // Contexte autorisé (PWA installée ou ordinateur) : charger Flutter.
+      var script = document.createElement('script');
+      script.src = 'flutter_bootstrap.js';
+      script.async = true;
+      document.body.appendChild(script);
     })();
   </script>
 </body>

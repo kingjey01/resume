@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
 import 'package:resume_plus_clean/models/user.dart';
 import 'package:resume_plus_clean/features/home/providers/summary_provider.dart';
+import 'package:resume_plus_clean/models/summary.dart' as model;
+import 'package:resume_plus_clean/utils/search_debouncer.dart';
 import 'package:resume_plus_clean/providers/tab_refresh_provider.dart';
 import 'package:resume_plus_clean/features/home/widgets/summary_card.dart';
 import 'package:resume_plus_clean/features/home/widgets/course_tile.dart';
@@ -29,7 +31,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ApiService _apiService = ApiService();
-  Timer? _debounceTimer;
+  late final SearchDebouncer _searchDebouncer;
+  String _searchDraft = '';
   String _userRole = 'ETUDIANT';
   bool _isLoadingProfile = true;
   List<Map<String, dynamic>> _courses = [];
@@ -53,6 +56,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   @override
   void initState() {
     super.initState();
+    _searchDebouncer = SearchDebouncer(
+      onSearch: (query) {
+        if (!mounted) return;
+        ref.read(searchQueryProvider.notifier).state = query;
+      },
+    );
     _loadUserProfile();
     NotificationService().startPolling();
   }
@@ -452,19 +461,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   }
 
   void _onSearchChanged(String query) {
-    _debounceTimer?.cancel();
-    final cursorPosition = _searchController.selection;
-    _debounceTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) {
-        ref.read(searchQueryProvider.notifier).state = query;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _searchFocusNode.canRequestFocus) {
-            _searchFocusNode.requestFocus();
-            _searchController.selection = cursorPosition;
-          }
-        });
-      }
-    });
+    // Debounce commun : 400 ms, minimum 3 caractères. Le résultat n'est
+    // affiché qu'une fois la requête réellement appliquée.
+    if (_searchDraft != query) {
+      setState(() => _searchDraft = query);
+    }
+    _searchDebouncer.update(query);
   }
 
   @override
@@ -485,6 +487,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
       _userRole = liveRole;
     }
     final summariesAsync = ref.watch(recentSummariesProvider);
+    final searchDraft = _searchDraft.trim();
+    final searchApplied = ref.watch(searchQueryProvider).trim();
+    final searchResultsAsync = ref.watch(searchResultsProvider);
     final theme = Theme.of(context);
     final topPadding = MediaQuery.of(context).padding.top;
 
@@ -493,6 +498,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
       if (prev != next) {
         print('🔄 [Home] Changement de session détecté ($prev → $next) — rechargement des données');
         _apiService.clearSession();
+        // Ne jamais conserver la recherche d'un autre compte.
+        _searchDebouncer.clear();
+        _searchController.clear();
+        ref.read(searchQueryProvider.notifier).state = '';
+        if (mounted) setState(() => _searchDraft = '');
         _loadUserProfile();
         ref.invalidate(recentSummariesProvider);
       }
@@ -506,6 +516,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
       if (prev?.valueOrNull?.id != nextUser?.id && nextUser != null) {
         print('🔄 [Home] Nouvel utilisateur détecté (id=${nextUser.id}) — rechargement des données');
         _apiService.clearSession();
+        _searchDebouncer.clear();
+        _searchController.clear();
+        ref.read(searchQueryProvider.notifier).state = '';
+        if (mounted) setState(() => _searchDraft = '');
         _loadUserProfile();
         ref.invalidate(recentSummariesProvider);
       }
@@ -592,7 +606,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
               const SizedBox(height: 20),
 
               // Section résumés récents
-              if (summaries.isEmpty)
+              if (searchDraft.isNotEmpty)
+                _buildSearchResults(
+                  context,
+                  searchResultsAsync,
+                  searchDraft,
+                  searchApplied,
+                  theme,
+                )
+              else if (summaries.isEmpty)
                 _buildEmptyState(context)
               else ...[
                 _buildSectionHeader(context, 'Résumés récents', Icons.access_time_rounded, showViewAll: summaries.length > 4),
@@ -778,10 +800,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                                   icon: const Icon(Icons.close_rounded, color: Colors.black54, size: 20),
                                   onPressed: () {
                                     _searchController.clear();
-                                    _debounceTimer?.cancel();
+                                    _searchDebouncer.clear();
                                     ref.read(searchQueryProvider.notifier).state = '';
+                                    setState(() => _searchDraft = '');
                                     _searchFocusNode.requestFocus();
-                                    setState(() {});
                                   },
                                 )
                               : null,
@@ -874,6 +896,125 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
           ],
         ),
       ),
+    );
+  }
+
+  /// Résultats de la recherche Accueil : résumés via l'API + cours déjà
+  /// chargés pour la cohorte, filtrés localement lorsque la requête est
+  /// appliquée. Pendant le debounce, aucun ancien résultat n'est affiché.
+  Widget _buildSearchResults(
+    BuildContext context,
+    AsyncValue<List<model.Summary>> resultats,
+    String saisie,
+    String appliquee,
+    ThemeData theme,
+  ) {
+    if (saisie.length < kSearchMinCharacters) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Text(
+          'Saisissez au moins $kSearchMinCharacters caractères pour rechercher.',
+          style: theme.textTheme.bodyMedium,
+        ),
+      );
+    }
+
+    final enAttente = saisie != appliquee;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader(
+          context,
+          'Résultats pour « $saisie »',
+          Icons.search_rounded,
+        ),
+        const SizedBox(height: 12),
+        if (enAttente)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(color: AppTheme.primaryBlue),
+            ),
+          )
+        else
+          resultats.when(
+            loading: () => const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(color: AppTheme.primaryBlue),
+              ),
+            ),
+            error: (err, stack) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Erreur de recherche',
+                      style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Text(ApiService.getErrorMessage(err),
+                      style: theme.textTheme.bodySmall),
+                  TextButton(
+                    onPressed: () => ref.invalidate(searchResultsProvider),
+                    child: const Text('Réessayer'),
+                  ),
+                ],
+              ),
+            ),
+            data: (resumes) {
+              final requete = saisie.toLowerCase();
+              final cours = _courses.where((c) {
+                final titre = (c['title'] ?? '').toString().toLowerCase();
+                final filiere = (c['filiere'] ?? '').toString().toLowerCase();
+                return titre.contains(requete) || filiere.contains(requete);
+              }).take(5).toList();
+
+              if (resumes.isEmpty && cours.isEmpty) {
+                return Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                  child: Text(
+                    'Aucun résultat pour « $saisie ».',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final resume in resumes)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                      child: SizedBox(
+                        height: 230,
+                        child: SummaryCard(
+                          summary: resume,
+                          showAuthorBadge:
+                              _userRole == 'CP' || _userRole == 'ADMIN',
+                        ),
+                      ),
+                    ),
+                  if (cours.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _buildSectionHeader(
+                        context, 'Cours', Icons.school_rounded),
+                    const SizedBox(height: 12),
+                    for (final course in cours)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                        child: CourseTile(
+                          courseId: course['id'] as int,
+                          title: course['title'] as String,
+                          filiere: course['filiere'] as String,
+                        ),
+                      ),
+                  ],
+                ],
+              );
+            },
+          ),
+      ],
     );
   }
 
@@ -971,7 +1112,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   void dispose() {
     _searchController.dispose();
     _searchFocusNode.dispose();
-    _debounceTimer?.cancel();
+    _searchDebouncer.dispose();
     super.dispose();
   }
 }

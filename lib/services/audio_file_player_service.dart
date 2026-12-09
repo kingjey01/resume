@@ -1,25 +1,42 @@
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
-// import 'dart:html' as html; // Web only - disabled for mobile build
 
-/// Service pour lire les fichiers audio enregistrés (pas TTS)
+import 'audio_mime.dart';
+import 'audio_playback_web_stub.dart'
+    if (dart.library.js_interop) 'audio_playback_web.dart';
+
+/// Lecture des fichiers audio (enregistrements, imports, brouillons, serveur).
+///
+/// Tâche 79 — deux moteurs selon la plateforme :
+///  • Web : `HTMLAudioElement` + URL `blob:` (`WebAudioPlayback`). Le fichier
+///    est streamé, avec type MIME réel, durée issue des métadonnées et erreurs
+///    explicites (codec non supporté, réseau, autoplay).
+///  • Android/iOS : `audioplayers` sur un fichier temporaire POSSÉDANT UNE
+///    EXTENSION (AVPlayer déduit le codec du nom ; sans extension il refuse).
+///
+/// Un seul lecteur à la fois : le service est un singleton et chaque nouvelle
+/// lecture arrête la précédente.
 class AudioFilePlayerService {
-  static final AudioFilePlayerService _instance = AudioFilePlayerService._internal();
+  static final AudioFilePlayerService _instance =
+      AudioFilePlayerService._internal();
   factory AudioFilePlayerService() => _instance;
   AudioFilePlayerService._internal();
 
   AudioPlayer? _audioPlayer;
-  dynamic _webAudioElement; // html.AudioElement? _webAudioElement; // Web only - disabled for mobile build
   bool _isInitialized = false;
   bool _isPlaying = false;
   bool _isPaused = false;
+  bool _isLoading = false;
   String? _currentUrl;
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
+  File? _fichierTemporaire;
 
   // Callbacks
   VoidCallback? onStart;
@@ -29,40 +46,83 @@ class AudioFilePlayerService {
   Function(String)? onError;
   Function(Duration)? onDurationChanged;
   Function(Duration)? onPositionChanged;
+  Function(bool)? onLoadingChanged;
 
-  /// Initialise le service
+  /// Initialise le moteur de lecture de la plateforme.
   Future<bool> initialize() async {
     if (_isInitialized) return true;
 
     try {
       if (kIsWeb) {
-        // Sur le web, utiliser HTML5 Audio
+        _brancherCallbacksWeb();
         _isInitialized = true;
-        print('✅ AudioFilePlayerService: Initialisé pour le web');
-        return true;
-      } else {
-        // Sur mobile, utiliser audioplayers
-        _audioPlayer = AudioPlayer();
-        _setupMobileCallbacks();
-        _isInitialized = true;
-        print('✅ AudioFilePlayerService: Initialisé pour mobile');
         return true;
       }
+
+      _audioPlayer = AudioPlayer();
+      _brancherCallbacksNatifs();
+      _isInitialized = true;
+      return true;
     } catch (e) {
-      print('❌ AudioFilePlayerService: Erreur d\'initialisation: $e');
+      debugPrint('❌ AudioFilePlayerService: initialisation: $e');
       return false;
     }
   }
 
-  /// Configure les callbacks pour mobile
-  void _setupMobileCallbacks() {
-    if (_audioPlayer == null) return;
+  void _brancherCallbacksWeb() {
+    final lecteur = WebAudioPlayback.instance;
+    lecteur.onStart = () {
+      _isPlaying = true;
+      _isPaused = false;
+      _isLoading = false;
+      onStart?.call();
+    };
+    lecteur.onComplete = () {
+      _isPlaying = false;
+      _isPaused = false;
+      _position = Duration.zero;
+      onComplete?.call();
+    };
+    lecteur.onPause = () {
+      _isPaused = true;
+      onPause?.call();
+    };
+    lecteur.onResume = () {
+      _isPaused = false;
+      _isPlaying = true;
+      onResume?.call();
+    };
+    lecteur.onError = (message) {
+      _isPlaying = false;
+      _isPaused = false;
+      _isLoading = false;
+      debugPrint('❌ AudioFilePlayerService (Web): $message');
+      onError?.call(message);
+    };
+    lecteur.onDurationChanged = (duree) {
+      _duration = duree;
+      onDurationChanged?.call(duree);
+    };
+    lecteur.onPositionChanged = (position) {
+      _position = position;
+      onPositionChanged?.call(position);
+    };
+    lecteur.onLoadingChanged = (chargement) {
+      _isLoading = chargement;
+      onLoadingChanged?.call(chargement);
+    };
+  }
 
-    _audioPlayer!.onPlayerStateChanged.listen((state) {
+  void _brancherCallbacksNatifs() {
+    final lecteur = _audioPlayer;
+    if (lecteur == null) return;
+
+    lecteur.onPlayerStateChanged.listen((state) {
       switch (state) {
         case PlayerState.playing:
           _isPlaying = true;
           _isPaused = false;
+          _isLoading = false;
           onStart?.call();
           break;
         case PlayerState.paused:
@@ -81,182 +141,280 @@ class AudioFilePlayerService {
       }
     });
 
-    _audioPlayer!.onDurationChanged.listen((duration) {
-      _duration = duration;
-      onDurationChanged?.call(duration);
+    lecteur.onDurationChanged.listen((duree) {
+      _duration = duree;
+      onDurationChanged?.call(duree);
     });
 
-    _audioPlayer!.onPositionChanged.listen((position) {
+    lecteur.onPositionChanged.listen((position) {
       _position = position;
       onPositionChanged?.call(position);
     });
   }
 
-  /// Configure les callbacks pour le web (Web only - disabled for mobile build)
-  void _setupWebCallbacks(dynamic audio) {
-    // Web-only functionality - disabled for mobile build
-    // audio.onLoadedMetadata.listen((_) {
-    //   _duration = Duration(seconds: audio.duration?.toInt() ?? 0);
-    //   onDurationChanged?.call(_duration);
-    // });
-    // ... autres callbacks web
-  }
-
-  /// Charge et lit un fichier audio depuis une URL
+  /// Charge et lit un fichier audio depuis une URL (fichier serveur).
   Future<void> playFromUrl(String url) async {
-    if (!_isInitialized) {
-      onError?.call('Service non initialisé');
+    if (!_isInitialized && !await initialize()) {
+      onError?.call('Lecteur audio non initialisé');
       return;
     }
 
     try {
-      // Arrêter toute lecture en cours
-      await stop();
-
-      _currentUrl = url;
-      print('🎵 Lecture de: $url');
-
-      if (kIsWeb) {
-        // Sur le web (Web only - disabled for mobile build)
-        // _webAudioElement = html.AudioElement(url);
-        // _webAudioElement!.controls = false;
-        // _webAudioElement!.preload = 'auto';
-        // _setupWebCallbacks(_webAudioElement!);
-        // await _webAudioElement!.play();
-        onError?.call('Lecture web non disponible sur mobile');
-      } else {
-        // TÉLÉCHARGER PUIS LIRE, au lieu de confier l'URL au lecteur.
-        //
-        // `audioplayers` remet l'URL à AVPlayer, qui n'envoie aucun en-tête et
-        // réduit tout échec — fichier absent, page d'erreur HTML, absence de
-        // support des requêtes « Range » — au même message inexploitable :
-        //
-        //   AVPlayerItem.Status.failed on setSourceUrl: Unknown error, null
-        //
-        // Via Dio, la requête porte le jeton de l'application, le fichier
-        // arrive en entier, et un échec devient un code HTTP affichable.
-        final urlComplete = url.startsWith('http')
-            ? url
-            : '${ApiService.baseUrl.replaceAll('/api', '')}$url';
-
-        final octets = await ApiService().telechargerFichier(urlComplete);
-        if (octets.isEmpty) {
-          throw Exception('le serveur a renvoyé un fichier vide');
-        }
-
-        // Le fichier DOIT porter son extension : AVPlayer déduit le format du
-        // média de l'extension, et refuse un fichier qui n'en a pas.
-        final fichier = File(
-          '${Directory.systemTemp.path}/file_attente_'
-          '${DateTime.now().millisecondsSinceEpoch}.${_extensionDepuisUrl(urlComplete)}',
-        );
-        await fichier.writeAsBytes(octets, flush: true);
-
-        await _audioPlayer!.play(DeviceFileSource(fichier.path));
+      final urlComplete = url.startsWith('http')
+          ? url
+          : '${ApiService.baseUrl.replaceAll('/api', '')}$url';
+      final octets = await ApiService().telechargerFichier(urlComplete);
+      if (octets.isEmpty) {
+        throw Exception('le serveur a renvoyé un fichier vide');
       }
+      await playBytes(
+        octets,
+        mimeAudioDepuisExtension(
+          extensionAudioDepuisContenu(octets) ??
+              extensionAudioDepuisUrl(urlComplete),
+        ),
+      );
+      _currentUrl = url;
     } catch (e) {
-      // Le code HTTP distingue « fichier absent » (404) de « accès refusé »
-      // (403) ou d'un serveur en erreur (500) — ce que « Unknown error » ne
-      // permettait pas.
-      final detail = (e is DioException && e.response?.statusCode != null)
-          ? 'le serveur a répondu ${e.response!.statusCode}'
-          : '$e';
-      print('❌ AudioFilePlayerService: Erreur de lecture: $detail');
-      onError?.call('Erreur de lecture : $detail');
+      _signalerErreur(e);
     }
   }
 
-  /// Extension de fichier déduite de l'URL du média.
-  String _extensionDepuisUrl(String url) {
-    final sansParametres = url.split('?').first;
-    final point = sansParametres.lastIndexOf('.');
-    if (point == -1) return 'm4a';
-    final extension = sansParametres.substring(point + 1).toLowerCase();
-    return (extension.isNotEmpty && extension.length <= 5) ? extension : 'm4a';
-  }
+  /// Lit des octets audio (enregistrement, import, brouillon, fichier serveur).
+  Future<void> playBytes(Uint8List octets, String? mimeType) async {
+    if (!_isInitialized && !await initialize()) {
+      onError?.call('Lecteur audio non initialisé');
+      return;
+    }
+    if (octets.isEmpty) {
+      onError?.call('Le fichier audio est vide.');
+      return;
+    }
 
-  /// Met en pause
-  Future<void> pause() async {
-    if (!_isInitialized || !_isPlaying || _isPaused) return;
+    // Arrêter le lecteur précédent AVANT d'écraser son fichier temporaire.
+    await stop();
+    _preparerNouvelleLecture();
 
     try {
-      if (kIsWeb && _webAudioElement != null) {
-        _webAudioElement!.pause();
-      } else if (_audioPlayer != null) {
+      if (kIsWeb) {
+        final mime = mimeAudioEffectif(octets, mimeType);
+        await WebAudioPlayback.instance.playBytes(octets, mime);
+      } else {
+        final fichier = await _ecrireFichierTemporaire(octets, mimeType);
+        await _jouerFichierNatif(fichier.path);
+      }
+    } catch (e) {
+      _signalerErreur(e);
+    }
+  }
+
+  /// Lit un fichier déjà présent sur le disque (cache de session, import).
+  Future<void> playFile(String path, {String? mimeType}) async {
+    if (!_isInitialized && !await initialize()) {
+      onError?.call('Lecteur audio non initialisé');
+      return;
+    }
+
+    await stop();
+    _preparerNouvelleLecture();
+
+    try {
+      if (kIsWeb) {
+        final fichier = File(path);
+        if (!fichier.existsSync()) {
+          throw Exception('fichier local introuvable');
+        }
+        final octets = await fichier.readAsBytes();
+        await playBytes(octets, mimeType);
+      } else {
+        await _jouerFichierNatif(path);
+      }
+    } catch (e) {
+      _signalerErreur(e);
+    }
+  }
+
+  void _preparerNouvelleLecture() {
+    _isPlaying = false;
+    _isPaused = false;
+    _isLoading = true;
+    _duration = Duration.zero;
+    _position = Duration.zero;
+    onLoadingChanged?.call(true);
+    onPositionChanged?.call(Duration.zero);
+    onDurationChanged?.call(Duration.zero);
+  }
+
+  Future<void> _jouerFichierNatif(String path) async {
+    final lecteur = _audioPlayer;
+    if (lecteur == null) throw StateError('Lecteur natif indisponible.');
+
+    await lecteur.setSource(DeviceFileSource(path));
+    // Certains codecs (M4A, AAC) ne publient pas la durée tant que le média
+    // n'est pas réellement ouvert : on la force après `setSource`.
+    final duree = await lecteur.getDuration();
+    if (duree != null && duree > Duration.zero) {
+      _duration = duree;
+      onDurationChanged?.call(duree);
+    }
+    await lecteur.resume();
+  }
+
+  Future<File> _ecrireFichierTemporaire(
+    Uint8List octets,
+    String? mimeType,
+  ) async {
+    _supprimerFichierTemporaire();
+    final extension = extensionAudioDepuisContenu(octets) ??
+        extensionAudioDepuisMime(mimeType);
+    final fichier = File(
+      '${Directory.systemTemp.path}/lecture_'
+      '${DateTime.now().millisecondsSinceEpoch}.$extension',
+    );
+    await fichier.writeAsBytes(octets, flush: true);
+    _fichierTemporaire = fichier;
+    return fichier;
+  }
+
+  /// Durée réelle d'un fichier, sans démarrer la lecture.
+  ///
+  /// Utilisé à l'import : une durée `null` signifie « métadonnées illisibles »,
+  /// jamais « fichier vide ». L'utilisateur peut tout de même envoyer le
+  /// fichier ; le serveur revalidera la durée.
+  Future<Duration?> durationOf(Uint8List octets, String? mimeType) async {
+    if (octets.isEmpty) return null;
+    if (kIsWeb) {
+      return WebAudioPlayback.instance.durationOf(
+        octets,
+        mimeAudioEffectif(octets, mimeType),
+      );
+    }
+
+    AudioPlayer? lecteur;
+    File? fichier;
+    try {
+      // Fichier dédié : ne jamais toucher au fichier temporaire du lecteur
+      // principal, qui peut être en cours de lecture.
+      final extension = extensionAudioDepuisContenu(octets) ??
+          extensionAudioDepuisMime(mimeType);
+      fichier = File(
+        '${Directory.systemTemp.path}/duree_'
+        '${DateTime.now().millisecondsSinceEpoch}.$extension',
+      );
+      await fichier.writeAsBytes(octets, flush: true);
+      lecteur = AudioPlayer();
+      await lecteur.setSource(DeviceFileSource(fichier.path));
+      return await lecteur.getDuration();
+    } catch (_) {
+      return null;
+    } finally {
+      await lecteur?.dispose();
+      try {
+        if (fichier != null && fichier.existsSync()) fichier.deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  void _signalerErreur(Object e) {
+    _isPlaying = false;
+    _isPaused = false;
+    _isLoading = false;
+    onLoadingChanged?.call(false);
+
+    if (e is PlatformException) {
+      // Le fichier est lisible mais le décodeur de l'appareil le refuse
+      // (AAC brut ADTS sur iOS, conteneur exotique…). Message utilisateur,
+      // pas un code technique.
+      onError?.call(messageAudioNonCompatible);
+      return;
+    }
+    final detail = (e is DioException && e.response?.statusCode != null)
+        ? 'le serveur a répondu ${e.response!.statusCode}'
+        : '$e';
+    onError?.call('Erreur de lecture : $detail');
+  }
+
+  /// Met en pause.
+  Future<void> pause() async {
+    if (!_isInitialized) return;
+    try {
+      if (kIsWeb) {
+        await WebAudioPlayback.instance.pause();
+      } else if (_isPlaying && !_isPaused) {
         await _audioPlayer!.pause();
       }
     } catch (e) {
-      print('❌ AudioFilePlayerService: Erreur de pause: $e');
-      onError?.call('Erreur de pause: $e');
+      onError?.call('Erreur de pause : $e');
     }
   }
 
-  /// Reprend la lecture
+  /// Reprend la lecture.
   Future<void> resume() async {
-    if (!_isInitialized || !_isPlaying || !_isPaused) return;
-
+    if (!_isInitialized) return;
     try {
-      if (kIsWeb && _webAudioElement != null) {
-        await _webAudioElement!.play();
-      } else if (_audioPlayer != null) {
+      if (kIsWeb) {
+        await WebAudioPlayback.instance.resume();
+      } else if (_isPlaying && _isPaused) {
         await _audioPlayer!.resume();
       }
     } catch (e) {
-      print('❌ AudioFilePlayerService: Erreur de reprise: $e');
-      onError?.call('Erreur de reprise: $e');
+      onError?.call('Erreur de reprise : $e');
     }
   }
 
-  /// Arrête la lecture
+  /// Arrête la lecture et remet la position à zéro.
   Future<void> stop() async {
     if (!_isInitialized) return;
-
     try {
-      if (kIsWeb && _webAudioElement != null) {
-        _webAudioElement!.pause();
-        _webAudioElement!.currentTime = 0;
-        _webAudioElement = null;
-      } else if (_audioPlayer != null) {
+      if (kIsWeb) {
+        await WebAudioPlayback.instance.stop();
+      } else {
         await _audioPlayer!.stop();
       }
-
       _isPlaying = false;
       _isPaused = false;
+      _isLoading = false;
       _currentUrl = null;
       _position = Duration.zero;
+      onPositionChanged?.call(Duration.zero);
     } catch (e) {
-      print('❌ AudioFilePlayerService: Erreur d\'arrêt: $e');
+      debugPrint('❌ AudioFilePlayerService: arrêt: $e');
     }
   }
 
-  /// Cherche à une position spécifique
   Future<void> seek(Duration position) async {
     if (!_isInitialized) return;
-
     try {
-      if (kIsWeb && _webAudioElement != null) {
-        _webAudioElement!.currentTime = position.inSeconds.toDouble();
-      } else if (_audioPlayer != null) {
+      if (kIsWeb) {
+        await WebAudioPlayback.instance.seek(position);
+      } else {
         await _audioPlayer!.seek(position);
       }
     } catch (e) {
-      print('❌ AudioFilePlayerService: Erreur de seek: $e');
-      onError?.call('Erreur de seek: $e');
+      onError?.call('Erreur de navigation : $e');
     }
   }
 
-  /// Définit le volume (0.0 à 1.0)
   Future<void> setVolume(double volume) async {
     if (!_isInitialized) return;
-
     try {
-      if (kIsWeb && _webAudioElement != null) {
-        _webAudioElement!.volume = volume.clamp(0.0, 1.0);
-      } else if (_audioPlayer != null) {
+      if (kIsWeb) {
+        await WebAudioPlayback.instance.setVolume(volume);
+      } else {
         await _audioPlayer!.setVolume(volume.clamp(0.0, 1.0));
       }
     } catch (e) {
-      print('❌ AudioFilePlayerService: Erreur de volume: $e');
+      debugPrint('❌ AudioFilePlayerService: volume: $e');
+    }
+  }
+
+  void _supprimerFichierTemporaire() {
+    final fichier = _fichierTemporaire;
+    _fichierTemporaire = null;
+    if (fichier != null) {
+      try {
+        if (fichier.existsSync()) fichier.deleteSync();
+      } catch (_) {}
     }
   }
 
@@ -264,18 +422,24 @@ class AudioFilePlayerService {
   bool get isAvailable => _isInitialized;
   bool get isPlaying => _isPlaying && !_isPaused;
   bool get isPaused => _isPaused;
+  bool get isLoading => _isLoading;
   String? get currentUrl => _currentUrl;
   Duration get duration => _duration;
   Duration get position => _position;
 
-  /// Nettoie le service
+  /// Libère le lecteur. Le widget ne l'appelle pas (service partagé) ; il est
+  /// disponible pour un arrêt applicatif complet.
   void dispose() {
     stop();
-    _audioPlayer?.dispose();
-    _webAudioElement = null;
+    _supprimerFichierTemporaire();
+    if (kIsWeb) {
+      WebAudioPlayback.instance.dispose();
+    } else {
+      _audioPlayer?.dispose();
+    }
     _audioPlayer = null;
     _isInitialized = false;
-    
+
     onStart = null;
     onComplete = null;
     onPause = null;
@@ -283,5 +447,6 @@ class AudioFilePlayerService {
     onError = null;
     onDurationChanged = null;
     onPositionChanged = null;
+    onLoadingChanged = null;
   }
 }

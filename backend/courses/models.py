@@ -73,6 +73,48 @@ class ProfesseurFilieres(models.Model):
         return f"{self.professeur} - {self.filiere}"
 
 
+class AcademicYear(models.Model):
+    """Année académique d'une université, clôturable et archivable."""
+    universite = models.ForeignKey(
+        Universite, on_delete=models.PROTECT, related_name='academic_years',
+    )
+    label = models.CharField(max_length=30, help_text='Ex. 2025-2026')
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_closed = models.BooleanField(default=False)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    purge_after = models.DateTimeField(null=True, blank=True)
+    purge_blocked = models.BooleanField(
+        default=False,
+        help_text='Bloque exceptionnellement la purge (litige, obligation légale).',
+    )
+    purged_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='academic_years_closed',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Année académique'
+        verbose_name_plural = 'Années académiques'
+        ordering = ['-start_date']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['universite', 'label'],
+                name='academic_year_uniq',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['universite', 'is_closed'],
+                         name='academic_year_status_idx'),
+            models.Index(fields=['purge_after'], name='academic_year_purge_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.universite} — {self.label}"
+
+
 class Course(models.Model):
     nom = models.CharField(max_length=200)
     filiere = models.CharField(max_length=200)
@@ -102,6 +144,14 @@ class Course(models.Model):
     created_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='created_courses',
+    )
+    academic_year = models.ForeignKey(
+        AcademicYear, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='courses',
+    )
+    is_archived = models.BooleanField(
+        default=False,
+        help_text='Cours d’une année clôturée : inaccessible aux utilisateurs.',
     )
 
     def __str__(self):
@@ -206,6 +256,60 @@ class Session(models.Model):
         verbose_name = "Séance"
         verbose_name_plural = "Séances"
         ordering = ['-date']
+
+
+class UploadToken(models.Model):
+    """Jeton court et à usage limité pour le moteur de transfert natif.
+
+    Il remplace le jeton d'accès principal dans les métadonnées persistantes
+    du plugin `background_downloader` / Background Fetch. Il est lié au compte
+    et à une clé d'idempotence précise : il ne peut pas servir à une autre
+    transaction ni à un autre compte. Le jeton en clair n'est jamais stocké :
+    seule son empreinte SHA-256 est conservée.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='upload_tokens',
+    )
+    idempotence_key = models.CharField(max_length=64)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    # Audit : renseigné quand le serveur a effectivement une session pour ce
+    # transfert (création ou reprise idempotente).
+    used_at = models.DateTimeField(null=True, blank=True)
+    session = models.ForeignKey(
+        Session,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='upload_tokens',
+    )
+
+    class Meta:
+        verbose_name = "Jeton d'upload audio"
+        verbose_name_plural = "Jetons d'upload audio"
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'idempotence_key'],
+                name='unique_upload_token_per_transfer',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['expires_at'], name='upload_token_exp_idx'),
+        ]
+
+    def est_valide(self, maintenant=None):
+        maintenant = maintenant or timezone.now()
+        return self.expires_at > maintenant
+
+    def __str__(self):
+        return (
+            f"UploadToken(user={self.user_id}, "
+            f"clé={self.idempotence_key[:24]}…)"
+        )
 
 
 class Transcription(models.Model):
@@ -324,6 +428,20 @@ class Summary(models.Model):
         verbose_name = "Résumé"
         verbose_name_plural = "Résumés"
         ordering = ['-created_at']
+        indexes = [
+            # Les listes/recherches étudiantes filtrent toujours sur
+            # is_validated=True puis trient par created_at décroissant.
+            models.Index(
+                fields=['is_validated', '-created_at'],
+                name='summary_valid_created_idx',
+            ),
+            # Statistiques financières CP : résumés créés par un CP sur une
+            # période, et comptage des résumés publiés.
+            models.Index(
+                fields=['author_user', 'created_at'],
+                name='summary_author_created_idx',
+            ),
+        ]
 
 
 class Professeur(models.Model):

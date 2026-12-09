@@ -30,7 +30,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              titlePadding: const EdgeInsets.only(left: 72, bottom: 16, right: 16),
+              titlePadding:
+                  const EdgeInsets.only(left: 72, bottom: 16, right: 16),
               background: Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
@@ -46,7 +47,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               ),
             ),
           ),
-          
+
           // Contenu
           SliverPadding(
             padding: const EdgeInsets.all(20),
@@ -68,7 +69,7 @@ Ces informations sont collectées lors de :
 • Achats de résumés et abonnements
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '2. Utilisation des Données',
@@ -85,7 +86,7 @@ Protection des contenus achetés :
 Nous désactivons intentionnellement la fonction de téléchargement pour protéger les résumés achetés et empêcher leur partage entre utilisateurs. Cette mesure assure que chaque utilisateur achète individuellement son accès aux contenus, respectant ainsi les droits des créateurs et notre modèle économique.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '3. Partage des Données',
@@ -97,7 +98,7 @@ Nous ne partageons vos données personnelles avec des tiers que dans les cas sui
 • Avec votre consentement explicite
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '4. Sécurité des Données',
@@ -109,7 +110,7 @@ Nous mettons en œuvre des mesures de sécurité appropriées :
 • Mises à jour régulières de nos protocoles de sécurité
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '5. Vos Droits',
@@ -122,7 +123,7 @@ Vous avez le droit de :
 • Demander la portabilité de vos données
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '6. Conservation des Données',
@@ -135,10 +136,23 @@ Nous conservons vos données pendant :
 Les données financières sont conservées 7 ans pour raisons fiscales.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '7. Cookies et Technologies Similaires',
+                  title: '7. Années académiques, archivage et conservation',
+                  content: '''
+Les cours, résumés, achats, tentatives QCM, notifications et activités sont rattachés à une université et à une année académique.
+À la clôture d’une année, ces données deviennent immédiatement inaccessibles dans les espaces utilisateurs, mais restent temporairement conservées pour les administrateurs autorisés.
+Les étudiants actualisent alors leur profil pour la nouvelle année.
+
+Le délai de conservation avant suppression définitive est configurable par l’administration. La valeur appliquée par défaut est de trois mois après la clôture, sous réserve des obligations légales applicables.
+Les justificatifs financiers, transactions et traces comptables peuvent être conservés plus longtemps pour obligations légales et ne sont pas supprimés avec les données pédagogiques.
+                  ''',
+                ),
+
+                _buildSection(
+                  textColor: theme.colorScheme.onSurface,
+                  title: '8. Cookies et Technologies Similaires',
                   content: '''
 Nous utilisons des cookies pour :
 • Maintenir votre session active
@@ -149,10 +163,10 @@ Nous utilisons des cookies pour :
 Vous pouvez gérer les cookies dans les paramètres de votre navigateur.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '8. Modifications de cette Politique',
+                  title: '9. Modifications de cette Politique',
                   content: '''
 Nous pouvons modifier cette politique de confidentialité. Les modifications vous seront notifiées par :
 • E-mail
@@ -162,10 +176,10 @@ Nous pouvons modifier cette politique de confidentialité. Les modifications vou
 Les modifications prennent effet 30 jours après notification.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '9. Contact',
+                  title: '10. Contact',
                   content: '''
 Pour toute question concernant cette politique de confidentialité :
 • E-mail : jeyyeta01@gmail.com
@@ -175,24 +189,26 @@ Pour toute question concernant cette politique de confidentialité :
 Nous répondrons à votre demande dans un délai de 30 jours.
                   ''',
                 ),
-                
+
                 const SizedBox(height: 40),
-                
+
                 // Date de mise à jour
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: theme.colorScheme.outline.withOpacity(0.2)),
+                    border: Border.all(
+                        color: theme.colorScheme.outline.withOpacity(0.2)),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.info_outline, color: theme.colorScheme.primary),
+                      Icon(Icons.info_outline,
+                          color: theme.colorScheme.primary),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Dernière mise à jour : 29 Mars 2026',
+                          'Dernière mise à jour : 4 Décembre 2026',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurface.withOpacity(0.7),
                           ),
@@ -201,7 +217,7 @@ Nous répondrons à votre demande dans un délai de 30 jours.
                     ],
                   ),
                 ),
-                
+
                 const SizedBox(height: 40),
               ]),
             ),

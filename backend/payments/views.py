@@ -56,7 +56,9 @@ class PurchaseListCreateView(generics.ListCreateAPIView):
     ordering = ['-created_at']
     
     def get_queryset(self):
-        return Purchase.objects.filter(user=self.request.user)
+        return Purchase.objects.filter(user=self.request.user).exclude(
+            summary__course__is_archived=True
+        )
     
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -71,10 +73,17 @@ class PurchaseListCreateView(generics.ListCreateAPIView):
         - `page_size` : taille de page (défaut 10, max 100)
         - `status` / `payment_method` : filtres (ex. status=completed)
         - `summary_id` : ne renvoie que l'achat de ce résumé (check d'accès rapide)
+        - `search` : titre du résumé, nom du service ou référence de transaction
+          (recherche serveur, donc sur TOUTES les pages)
 
         Réponse : `{count, next, previous, results}` (format DRF paginé).
         """
-        purchases = Purchase.objects.filter(user=request.user).order_by('-created_at')
+        purchases = (
+            Purchase.objects.filter(user=request.user)
+            .exclude(summary__course__is_archived=True)
+            .select_related('summary', 'service')
+            .order_by('-created_at')
+        )
 
         summary_id = request.query_params.get('summary_id')
         if summary_id:
@@ -85,6 +94,13 @@ class PurchaseListCreateView(generics.ListCreateAPIView):
         payment_method = request.query_params.get('payment_method')
         if payment_method:
             purchases = purchases.filter(payment_method=payment_method)
+        search = request.query_params.get('search', '').strip()
+        if search:
+            purchases = purchases.filter(
+                Q(summary__titre__icontains=search)
+                | Q(service__nom__icontains=search)
+                | Q(transaction_id__icontains=search)
+            )
 
         paginator = PageNumberPagination()
         try:
@@ -106,9 +122,11 @@ class PurchaseListCreateView(generics.ListCreateAPIView):
 class PurchaseDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = PurchaseSerializer
-    
+
     def get_queryset(self):
-        return Purchase.objects.filter(user=self.request.user)
+        return Purchase.objects.filter(user=self.request.user).exclude(
+            summary__course__is_archived=True
+        )
 
 
 @api_view(['POST'])
@@ -503,10 +521,32 @@ def check_purchase_status(request, transaction_ref):
             Q(user=request.user) | Q(payer=request.user),
             transaction_id=transaction_ref,
         )
+        # Tâche 78 — le front ne fait que lire l'état réel du serveur. Aucune
+        # requête FlexPay n'est déclenchée par ce polling : la réconciliation
+        # automatique (Celery Beat) interroge le fournisseur à son rythme.
+        if purchase.status == 'completed':
+            verification_state = 'confirmed'
+        elif purchase.status in ('failed', 'refunded'):
+            verification_state = 'failed'
+        elif purchase.needs_review:
+            verification_state = 'review'
+        else:
+            verification_state = 'verifying'
         return Response({
             'status': purchase.status,
             'transaction_id': purchase.transaction_id,
             'summary_id': purchase.summary.id if purchase.summary else None,
+            'verification_state': verification_state,
+            'needs_review': purchase.needs_review,
+            'reconciliation_note': purchase.reconciliation_note or '',
+            'last_checked_at': (
+                purchase.last_checked_at.isoformat()
+                if purchase.last_checked_at else None
+            ),
+            'next_check_at': (
+                purchase.next_check_at.isoformat()
+                if purchase.next_check_at else None
+            ),
         })
     except Purchase.DoesNotExist:
         return Response({'error': 'Achat non trouvé pour cette référence'},

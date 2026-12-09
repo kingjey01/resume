@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import '../services/audio_service.dart';
 
@@ -10,6 +11,12 @@ class AudioPlayerWidget extends StatefulWidget {
   final double volume;
   final String language;
 
+  /// Optionnel (Web) : pages successives du résumé. Le lecteur les enchaîne
+  /// dans l'ordre et signale chaque nouvelle page. Sans cette liste, le texte
+  /// unique [text] conserve exactement le comportement natif.
+  final List<String>? segments;
+  final ValueChanged<int>? onSegmentChanged;
+
   const AudioPlayerWidget({
     super.key,
     required this.text,
@@ -18,6 +25,8 @@ class AudioPlayerWidget extends StatefulWidget {
     this.pitch = 1.0,
     this.volume = 1.0,
     this.language = 'fr-FR',
+    this.segments,
+    this.onSegmentChanged,
   });
 
   @override
@@ -31,6 +40,10 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
   bool _isPaused = false;
   String? _errorMessage;
   bool _isStoppingManually = false;
+
+  List<String> _playSegments = const [];
+  int _segmentIndex = 0;
+  bool _autoPlaySegments = false;
 
   @override
   void initState() {
@@ -62,12 +75,18 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
       };
 
       _audioService.onComplete = () {
-        if (mounted) {
-          setState(() {
-            _isPlaying = false;
-            _isPaused = false;
-          });
+        if (!mounted) return;
+        // Page suivante : on enchaîne sans repasser par stop()/cancel().
+        if (_autoPlaySegments && _segmentIndex < _playSegments.length - 1) {
+          _segmentIndex++;
+          _speakCurrentSegment();
+          return;
         }
+        setState(() {
+          _isPlaying = false;
+          _isPaused = false;
+          _autoPlaySegments = false;
+        });
       };
 
       _audioService.onPause = () {
@@ -115,6 +134,7 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
           setState(() {
             _isPlaying = false;
             _isPaused = false;
+            _autoPlaySegments = false;
             _errorMessage = userFriendlyError;
           });
         }
@@ -144,20 +164,48 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         // En pause, reprendre
         await _audioService.resume();
       } else {
-        // Pas de lecture, démarrer
-        await _audioService.speak(
-          widget.text,
-          rate: widget.rate,
-          pitch: widget.pitch,
-          volume: widget.volume,
-          language: widget.language,
-        );
+        // Pas de lecture, démarrer.
+        final segments = widget.segments;
+        _autoPlaySegments = segments != null && segments.isNotEmpty;
+        _playSegments = _autoPlaySegments
+            ? List<String>.of(segments!)
+            : <String>[widget.text];
+        _segmentIndex = 0;
+        await _speakCurrentSegment();
       }
     } catch (e) {
       setState(() {
         _errorMessage = 'Erreur de lecture: $e';
       });
     }
+  }
+
+  Future<void> _speakCurrentSegment() async {
+    while (_segmentIndex < _playSegments.length &&
+        _playSegments[_segmentIndex].trim().isEmpty) {
+      _segmentIndex++;
+    }
+    if (_segmentIndex >= _playSegments.length) {
+      _autoPlaySegments = false;
+      if (mounted) {
+        setState(() {
+          _isPlaying = false;
+          _isPaused = false;
+        });
+      }
+      return;
+    }
+
+    // Signale la page qui commence : l'écran de détail peut la rendre visible.
+    widget.onSegmentChanged?.call(_segmentIndex);
+
+    await _audioService.speak(
+      _playSegments[_segmentIndex],
+      rate: widget.rate,
+      pitch: widget.pitch,
+      volume: widget.volume,
+      language: widget.language,
+    );
   }
 
   Future<void> _stop() async {
@@ -168,6 +216,9 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
         _isStoppingManually = true;
         _isPlaying = false;
         _isPaused = false;
+        _autoPlaySegments = false;
+        _segmentIndex = 0;
+        _playSegments = const [];
         _errorMessage = null; // Effacer les messages d'erreur lors d'un arrêt manuel
       });
       await _audioService.stop();
@@ -185,6 +236,17 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
           _errorMessage = 'Erreur d\'arrêt: $e';
         });
       }
+    }
+  }
+
+  @override
+  void didUpdateWidget(AudioPlayerWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Le contenu a réellement changé (pas simplement une page d'audio qui
+    // avance) : on n'affiche pas l'ancienne lecture par-dessus le nouveau texte.
+    if (!listEquals(oldWidget.segments, widget.segments) &&
+        (_isPlaying || _isPaused)) {
+      _stop();
     }
   }
 

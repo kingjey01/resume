@@ -249,8 +249,10 @@ def create_and_send_notification(
         if promotion_id:
             from courses.models import Promotion
             notif_kwargs['target_promotion'] = Promotion.objects.get(id=promotion_id)
+        sender = None
         if sender_id:
-            notif_kwargs['sender'] = User.objects.get(id=sender_id)
+            sender = User.objects.get(id=sender_id)
+            notif_kwargs['sender'] = sender
 
         notification = AppNotification.objects.create(**notif_kwargs)
         logger.info(f'🔔 [Task] Notification créée: id={notification.id} type={notification_type}')
@@ -281,12 +283,24 @@ def create_and_send_notification(
             else:
                 logger.warning(f'⚠️ [Task] promotion_id={promotion_id} ignoré (universite_id + filiere_id requis)')
         
-        # NOTE: Sender is INCLUDED in recipients (CP receives their own notification)
+        # Le CP qui valide/publie REÇOIT toujours sa propre notification.
+        # Le ciblage par université/filière/promotion peut l'oublier (profil
+        # incomplet, cours rattaché à plusieurs cohortes, admin validateur) :
+        # on l'ajoute explicitement au lieu de dépendre du ciblage géographique.
+        destinataire_ids = list(
+            profile_qs.values_list('user_id', flat=True).distinct()
+        )
+        if (
+            sender is not None
+            and sender.is_active
+            and sender.id not in destinataire_ids
+        ):
+            destinataire_ids.append(sender.id)
 
         un_ids = []
-        for profile in profile_qs:
+        for user_id in destinataire_ids:
             un, created = UserNotification.objects.get_or_create(
-                user=profile.user,
+                user_id=user_id,
                 notification=notification,
             )
             if created:
@@ -373,6 +387,75 @@ def notify_summary_created(self, summary_id: int, author_user_id: int):
 
     except Exception as exc:
         logger.error(f'❌ [Task] notify_summary_created échoué: {exc}')
+        raise self.retry(exc=exc)
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=10)
+def notify_summary_validated_cp(self, summary_id: int, cp_user_id: int):
+    """
+    Confirmation PUSH au CP qui vient de valider un résumé.
+
+    La validation et la publication sont la même opération backend
+    (`Summary.is_validated`). Ce push confirme au CP que SON action a réussi ;
+    il est distinct de la diffusion « Nouveau résumé disponible » envoyée aux
+    étudiants (et au CP au titre de la cohorte). Une relance Celery ne crée pas
+    de doublon : la notification et le lien utilisateur sont idempotents.
+    """
+    try:
+        from django.contrib.auth.models import User
+        from courses.models import Summary
+        from .models import AppNotification, UserNotification
+
+        try:
+            summary = Summary.objects.select_related('course').get(id=summary_id)
+        except Summary.DoesNotExist:
+            logger.warning(
+                f'⚠️ [Task] notify_summary_validated_cp: résumé {summary_id} introuvable'
+            )
+            return {'sent': 0, 'reason': 'summary_not_found'}
+
+        try:
+            cp_user = User.objects.get(id=cp_user_id)
+        except User.DoesNotExist:
+            logger.warning(
+                f'⚠️ [Task] notify_summary_validated_cp: CP {cp_user_id} introuvable'
+            )
+            return {'sent': 0, 'reason': 'user_not_found'}
+
+        notif, created = AppNotification.objects.get_or_create(
+            title='✅ Résumé validé',
+            notification_type='summary_validated',
+            summary_id=summary.id,
+            defaults={
+                'body': (
+                    f'Votre résumé « {summary.titre} » a été validé et publié '
+                    f'aux étudiants du cours {summary.course.nom}.'
+                ),
+                'course_id': summary.course_id,
+                'sender': cp_user,
+            },
+        )
+
+        un, un_created = UserNotification.objects.get_or_create(
+            user=cp_user,
+            notification=notif,
+        )
+
+        if un_created:
+            send_fcm_notification.apply_async(args=[[un.id]], countdown=1)
+
+        logger.info(
+            f'🔔 [Task] Confirmation CP — summary_id={summary.id}, '
+            f'cp_id={cp_user.id}, notif_id={notif.id}, created={created}'
+        )
+        return {
+            'notification_id': notif.id,
+            'user_notification_id': un.id,
+            'created': created,
+        }
+
+    except Exception as exc:
+        logger.error(f'❌ [Task] notify_summary_validated_cp échoué: {exc}')
         raise self.retry(exc=exc)
 
 

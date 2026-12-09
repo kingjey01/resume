@@ -51,30 +51,19 @@ def _erreur_flexpay_non_configure():
     )
 
 
-# Une tentative de paiement « pending » au-delà de ce délai est considérée
-# comme abandonnée (callback jamais reçu) → on la solde pour permettre de
-# réessayer sans créer de doublon.
-PENDING_EXPIRY_MINUTES = 15
-
-
 def _check_duplicate_summary_purchase(user, summary):
     """
     Garde anti-doublon à l'initiation d'un achat de résumé.
 
     Règle métier : un résumé est « acheté » uniquement si une transaction
-    validée existe. Une tentative échouée ne compte pas. Deux callbacks de
+    validée existe. Une tentative échouée ne compte pas. Deux confirmations de
     succès sur deux lignes distinctes du même résumé ne doivent pas créer deux
     droits d'accès ni deux lignes « Résumés achetés ».
 
-    Comportement :
-    - s'il existe déjà un achat 'completed' pour (user, summary) → bloqué
-      (« déjà acheté ») ;
-    - les tentatives 'pending' OBSOLÈTES (> PENDING_EXPIRY_MINUTES) sont
-      soldées en 'failed' (l'utilisateur a abandonné) pour permettre un nouvel
-      essai ;
-    - s'il reste une tentative 'pending' encore valide → bloqué (« paiement en
-      cours ») : on évite d'empiler deux lignes pending qui seraient toutes
-      deux marquées 'completed' par les callbacks ultérieurs.
+    Une tentative 'pending' n'est JAMAIS soldée en 'failed' ici : elle peut
+    correspondre à un paiement réellement débité dont le callback manque. La
+    réconciliation FlexPay (interrogation directe du statut) tranche, et
+    l'utilisateur est invité à patienter plutôt qu'à payer une seconde fois.
 
     Retourne une chaîne d'erreur à renvoyer, ou None si l'initiation peut
     continuer.
@@ -83,14 +72,6 @@ def _check_duplicate_summary_purchase(user, summary):
         user=user, summary=summary, status='completed'
     ).exists():
         return 'Vous avez déjà acheté ce résumé'
-
-    cutoff = timezone.now() - timedelta(minutes=PENDING_EXPIRY_MINUTES)
-    stale_pending = Purchase.objects.filter(
-        user=user, summary=summary, status='pending', created_at__lt=cutoff
-    )
-    for stale in stale_pending:
-        stale.status = 'failed'
-        stale.save(update_fields=['status'])
 
     if Purchase.objects.filter(
         user=user, summary=summary, status='pending'
@@ -182,16 +163,9 @@ def _process_subscription_payment(user, data):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Éviter deux cadeaux simultanés au même bénéficiaire (deux
-            # callbacks créeraient un seul abonnement mais deux débits).
-            cutoff = timezone.now() - timedelta(minutes=PENDING_EXPIRY_MINUTES)
-            Purchase.objects.filter(
-                user=beneficiaire,
-                service=service,
-                status='pending',
-                created_at__lt=cutoff,
-            ).update(status='failed')
-
+            # Éviter deux paiements simultanés au même bénéficiaire. Une ligne
+            # 'pending' n'est jamais soldée ici : elle peut correspondre à un
+            # débit réel sans callback. La réconciliation FlexPay tranche.
             if Purchase.objects.filter(
                 user=beneficiaire,
                 service=service,
@@ -327,6 +301,9 @@ def _process_subscription_payment(user, data):
                     payment_method='mobile_money',
                     status='pending',
                     transaction_id=reference,
+                    provider_order_number=(
+                        jsonRes.get('orderNumber') or None
+                    ),
                 )
                 print(f"💳 Paiement créé: ID {paiement.id}")
 
@@ -514,6 +491,9 @@ def _process_summary_purchase(user, data, summary):
                     payment_method='mobile_money',
                     status='pending',
                     transaction_id=reference,
+                    provider_order_number=(
+                        jsonRes.get('orderNumber') or None
+                    ),
                 )
                 print(f"💳 Achat créé en attente: ID {paiement.id}")
                 return Response({
@@ -692,7 +672,20 @@ def flexpay_callback(request):
 
                     purchase.status = 'completed'
                     purchase.completed_at = timezone.now()
-                    purchase.save(update_fields=['status', 'completed_at'])
+                    # Tâche 78 : le callback clôt aussi la réconciliation ;
+                    # une vérification planifiée ne doit plus interroger
+                    # FlexPay pour cette ligne.
+                    purchase.last_checked_at = purchase.completed_at
+                    purchase.next_check_at = None
+                    purchase.needs_review = False
+                    purchase.reconciliation_note = (
+                        'Confirmé par callback FlexPay.'
+                    )
+                    purchase.save(update_fields=[
+                        'status', 'completed_at', 'last_checked_at',
+                        'next_check_at', 'needs_review',
+                        'reconciliation_note',
+                    ])
 
                     print(f"💰 Achat {purchase.id} marqué comme complété")
 
@@ -727,7 +720,16 @@ def flexpay_callback(request):
                         .get(transaction_id=reference, status='pending')
                     )
                     purchase.status = 'failed'
-                    purchase.save(update_fields=['status'])
+                    purchase.last_checked_at = timezone.now()
+                    purchase.next_check_at = None
+                    purchase.needs_review = False
+                    purchase.reconciliation_note = (
+                        f'Échec signalé par callback FlexPay (code {code}).'
+                    )
+                    purchase.save(update_fields=[
+                        'status', 'last_checked_at', 'next_check_at',
+                        'needs_review', 'reconciliation_note',
+                    ])
                     print(f"💥 Achat {purchase.id} marqué comme échoué")
             except Purchase.DoesNotExist:
                 print(f"⚠️ Achat non trouvé (ou déjà traité) pour la référence: {reference}")

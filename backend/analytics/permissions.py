@@ -25,3 +25,29 @@ class IsAdminStatisticsUser(permissions.BasePermission):
             return True
         profile = getattr(user, 'profile', None)
         return profile is not None and profile.groupe == 'ADMIN'
+
+
+class IsCPFinancialUser(permissions.BasePermission):
+    """Réserve le suivi financier au seul profil métier Chef de Promotion."""
+
+    message = 'Accès réservé aux Chefs de Promotion.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        profile = getattr(user, 'profile', None)
+        return profile is not None and profile.groupe == 'CP'
+
+
+class IsPresidentUser(permissions.BasePermission):
+    """Autorise un utilisateur disposant d'au moins un mandat de président."""
+
+    message = 'Accès réservé aux présidents des CP.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        from .models import PresidentMandate
+        return PresidentMandate.objects.filter(president=user).exists()

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Muhtasari+ — Statistiques administrateur</title>
-<link rel="stylesheet" href="/static/admin_dashboard/style.css">
+<link rel="stylesheet" href="/static/admin_dashboard/style.css?v=20261203b">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
   // Thème sombre des graphiques (apparence uniquement).
@@ -57,6 +57,9 @@
       <button id="export-csv" class="btn btn-outline" title="Exporter en CSV (section courante)">
         📄 Exporter CSV
       </button>
+      <a class="btn btn-outline" href="/admin/analytics/commissionpayment/" title="Enregistrer et confirmer les paiements">Paiements</a>
+      <a class="btn btn-outline" href="/admin/analytics/expense/" title="Enregistrer les charges">Charges</a>
+      <a class="btn btn-outline" href="/admin/analytics/commissionrate/" title="Gérer les barèmes">Barèmes</a>
       <button id="logout-btn" class="btn btn-ghost">Déconnexion</button>
     </div>
   </header>
@@ -71,6 +74,7 @@
       <button class="nav-item" data-section="purchases">Achats</button>
       <button class="nav-item" data-section="subscriptions">Abonnements</button>
       <button class="nav-item" data-section="revenue">Revenus</button>
+      <button class="nav-item" data-section="commissions">Commissions</button>
     </nav>
 
     <main class="content">
@@ -161,12 +165,23 @@
         <div class="cards-grid" id="revenue-cards"></div>
         <div class="panel"><h3>Revenu quotidien — achats vs abonnements</h3>
           <div class="chart-box"><canvas id="chart-revenue-daily"></canvas></div></div>
+        <div class="panel"><h3>Charges enregistrées</h3>
+          <div id="revenue-expenses-table"></div></div>
+      </section>
+
+      <!-- Commissions CP / présidents -->
+      <section id="section-commissions" class="tab-section">
+        <div class="cards-grid" id="commissions-cards"></div>
+        <div class="panel"><h3>Commissions par CP</h3>
+          <div id="commissions-cp-table"></div></div>
+        <div class="panel"><h3>Commissions par président</h3>
+          <div id="commissions-president-table"></div></div>
       </section>
 
     </main>
   </div>
 </div>
 
-<script src="/static/admin_dashboard/app.js"></script>
+<script src="/static/admin_dashboard/app.js?v=20261203b"></script>
 </body>
 </html>

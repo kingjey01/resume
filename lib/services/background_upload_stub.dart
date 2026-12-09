@@ -25,3 +25,9 @@ Future<void> initialiserEnvoiArrierePlan() async {}
 
 /// Aucun transfert natif suivi hors mobile.
 Future<String?> statutTacheArrierePlan(String taskId) async => null;
+
+/// Aucun moteur d'arrière-plan sur cette plateforme.
+Future<bool> transfertArrierePlanDisponible() async => false;
+
+/// Aucune tâche native à annuler.
+Future<void> annulerTacheArrierePlan(String taskId) async {}

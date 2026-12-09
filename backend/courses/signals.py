@@ -175,6 +175,8 @@ def on_summary_created(sender, instance, created, **kwargs):
             'promotion_id': course.promotions.values_list('id', flat=True).first(),
             'summary_id': instance.id,
             'course_id': course.id,
+            # Le CP créateur reçoit aussi la diffusion de publication.
+            'sender_id': author.id if author else None,
         }, countdown=2)
         logger.info(
             f"🔔 [Signal] Diffusion étudiants planifiée pour le résumé manuel — summary_id={instance.id}"

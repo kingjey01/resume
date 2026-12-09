@@ -58,6 +58,9 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
   /// C'est le point de départ de la lecture : « Écouter » depuis la page 5 lit
   /// la page 5 puis continue jusqu'à la fin, sans repartir du début.
   int _audioStartPage = 0;
+  /// Page rendue par AiContentView. Suit la lecture audio sur le Web ;
+  /// reste synchronisée avec la navigation manuelle sur toutes les plateformes.
+  int _displayPage = 0;
   /// Pages du résumé, découpées avec EXACTEMENT le même algorithme que
   /// l'affichage (d'où l'appel à [AiContentView.splitIntoPages]) : c'est ce qui
   /// garantit que l'index de page reçu correspond au texte lu.
@@ -96,8 +99,21 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
     final content = _summaryContent;
     final pages = _pages;
     if (pages.isEmpty) return content;
-    final start = max(0, min(_audioStartPage, pages.length - 1));
-    return pages.sublist(start).join('\n\n');
+    return pages.sublist(_audioStartIndex).join('\n\n');
+  }
+
+  int get _audioStartIndex {
+    final pages = _pages;
+    if (pages.isEmpty) return 0;
+    return max(0, min(_audioStartPage, pages.length - 1));
+  }
+
+  /// Pages restant à lire, dans l'ordre. Utilisées sur le Web pour enchaîner
+  /// explicitement les pages et faire suivre l'affichage.
+  List<String> get _audioSegments {
+    final pages = _pages;
+    if (pages.isEmpty) return const [];
+    return pages.sublist(_audioStartIndex);
   }
 
   @override
@@ -1129,8 +1145,25 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                           ),
                           padding: const EdgeInsets.all(16),
                           child: AudioPlayerWidget(
+                            // La page affichée change manuellement → nouvelle
+                            // instance : l'ancienne lecture est arrêtée et la
+                            // suivante démarre sur le contenu réellement affiché.
+                            key: ValueKey('summary-audio-$_audioStartPage'),
                             // Lecture à partir de la page affichée (tache34).
                             text: _audioText,
+                            // Web : pages successives pour un enchaînement
+                            // explicite et un affichage qui suit la lecture.
+                            // Natif : text unique, comportement inchangé.
+                            segments: kIsWeb ? _audioSegments : null,
+                            onSegmentChanged: kIsWeb
+                                ? (index) {
+                                    final start = _audioStartIndex;
+                                    if (mounted) {
+                                      setState(() =>
+                                          _displayPage = start + index);
+                                    }
+                                  }
+                                : null,
                             title: 'Écouter le résumé',
                             rate: 0.5,
                             pitch: 1.0,
@@ -1182,11 +1215,18 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                                   else
                                     AiContentView(
                                       content: _summaryContent,
+                                      // Suivi Web de la page lue ; null sur
+                                      // natif pour ne pas changer son
+                                      // comportement de pagination.
+                                      page: kIsWeb ? _displayPage : null,
                                       // La page affichée devient le point de
                                       // départ de la prochaine lecture audio.
                                       onPageChanged: (page) {
                                         if (page != _audioStartPage) {
-                                          setState(() => _audioStartPage = page);
+                                          setState(() {
+                                            _audioStartPage = page;
+                                            _displayPage = page;
+                                          });
                                         }
                                       },
                                     ),

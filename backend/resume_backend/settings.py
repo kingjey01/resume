@@ -30,6 +30,9 @@ ALLOWED_HOSTS = [
     '127.0.0.1',
     '0.0.0.0',
     'resumecours.gestionhospitaliare.site',  # Domaine de production
+    'app.muhtasari.com',  # PWA officielle
+    'muhtasari.com',
+    'www.muhtasari.com',
     'www.resumecours.gestionhospitaliare.site',  # Avec www si applicable
     'ftp.gestionhospitaliare.site',  # Domaine FTP (évite les DisallowedHost en logs)
     'ftp.clavierplus.com',  # Domaine alternatif
@@ -234,6 +237,9 @@ CORS_ALLOW_ALL_ORIGINS = DEBUG
 # En production, on restreint aux origines autorisées mais on permet les tests
 if not DEBUG:
     CORS_ALLOWED_ORIGINS = [
+        "https://app.muhtasari.com",
+        "https://muhtasari.com",
+        "https://www.muhtasari.com",
         "https://resumecours.gestionhospitaliare.site",
         "https://www.resumecours.gestionhospitaliare.site",
         "http://localhost:8000",  # Pour les tests
@@ -391,8 +397,22 @@ CORS_EXPOSE_HEADERS = [
 # CONFIGURATION DES APIS EXTERNES
 # ========================================
 
-# Deepgram API - Transcription audio → texte (Étape 1)
+# Deepgram API - Transcription audio → texte (Étape 1, ancien fournisseur)
 DEEPGRAM_API_KEY = config('DEEPGRAM_API_KEY', default='')
+
+# Soniox API - Transcription audio asynchrone (Étape 1, fournisseur actuel)
+SONIOX_API_KEY = config('SONIOX_API_KEY', default='')
+SONIOX_API_BASE_URL = config(
+    'SONIOX_API_BASE_URL', default='https://api.soniox.com'
+)
+SONIOX_MODEL = config('SONIOX_MODEL', default='stt-async-v5')
+SONIOX_TIMEOUT_SECONDS = config(
+    'SONIOX_TIMEOUT_SECONDS', default=120, cast=int
+)
+# Délai total d'attente du traitement asynchrone Soniox (secondes).
+SONIOX_MAX_WAIT_SECONDS = config(
+    'SONIOX_MAX_WAIT_SECONDS', default=1800, cast=int
+)
 
 # DeepSeek API - Génération de résumés intelligents (Étape 2)
 DEEPSEEK_API_KEY = config('DEEPSEEK_API_KEY', default='')
@@ -400,6 +420,7 @@ DEEPSEEK_API_KEY = config('DEEPSEEK_API_KEY', default='')
 # Keccel SMS API - Envoi d'OTP par SMS
 KECCEL_SMS_TOKEN = config('KECCEL_SMS_TOKEN', default='')
 SMS_URL = config('SMS_URL', default='https://sms.keccel.com/api/v2/sms')
+SMS_SENDER = config('SMS_SENDER', default='Muhtasari')
 
 # ═══════════════════════════════════════════════════════════════════
 # MODE DE TEST GOOGLE PLAY (OTP fixe sans SMS)
@@ -601,3 +622,6 @@ CACHES = {
 # FIREBASE / FCM CONFIGURATION
 # =============================================
 FIREBASE_CREDENTIALS_PATH = config('FIREBASE_CREDENTIALS_PATH', default='')
+
+# Conservation des archives académiques (jours après clôture).
+ACADEMIC_RETENTION_DAYS = config('ACADEMIC_RETENTION_DAYS', default=90, cast=int)

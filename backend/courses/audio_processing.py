@@ -1,7 +1,7 @@
 """
 Module de traitement audio pour Resume+
 Gère la transcription et génération de résumés en 2 étapes:
-  - Étape 1: Transcription audio → texte via Deepgram (stocké dans Transcription)
+  - Étape 1: Transcription audio → texte via Soniox (stocké dans Transcription)
   - Étape 2: Génération de résumé intelligent à partir de la transcription (stocké dans Summary)
 """
 
@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from django.utils import timezone
 from .models import Session, Summary, Course, Transcription
-from .deepgram_service import deepgram_service
+from .soniox_service import soniox_service
 from .deepseek_service import deepseek_service
 import mimetypes
 
@@ -155,7 +155,7 @@ class AudioProcessor:
     def process_audio_session(self, session_id, summary_title=None, summary_price=0.0, author_user=None):
         """
         Traite une session audio en 2 étapes:
-        - Étape 1: Transcription audio → texte via Deepgram (stocké dans Transcription)
+        - Étape 1: Transcription audio → texte via Soniox (stocké dans Transcription)
         - Étape 2: Génération de résumé intelligent (stocké dans Summary)
         
         Args:
@@ -174,7 +174,7 @@ class AudioProcessor:
                 }
             
             # ========================================
-            # ÉTAPE 1: TRANSCRIPTION (Deepgram → Transcription)
+            # ÉTAPE 1: TRANSCRIPTION (Soniox → Transcription)
             # ========================================
             transcription = self._step1_transcribe_audio(session)
             
@@ -232,7 +232,7 @@ class AudioProcessor:
     
     def _step1_transcribe_audio(self, session):
         """
-        ÉTAPE 1: Transcription de l'audio via Deepgram
+        ÉTAPE 1: Transcription de l'audio via Soniox
         Stocke le résultat dans la table Transcription
         """
         # Logging pour diagnostic
@@ -269,18 +269,18 @@ class AudioProcessor:
             confidence = 0.0
             duration = 0.0
             
-            # Utiliser Deepgram pour la transcription
-            if deepgram_service.is_configured():
-                logger.info(f"🎤 Transcription Deepgram pour session {session.id}")
+            # Utiliser Soniox pour la transcription
+            if soniox_service.is_configured():
+                logger.info(f"🎤 Transcription Soniox pour session {session.id}")
                 
                 file_path = session.audio_file.path if hasattr(session.audio_file, 'path') else None
                 
                 if file_path and os.path.exists(file_path):
-                    # Pas de langue explicite : on utilise 'multi' (voir
-                    # DeepgramService.MODEL / DEFAULT_LANGUAGE). Forcer 'fr'
-                    # faisait abandonner la transcription à mi-fichier dès
-                    # que des voix parasites couvraient la scène (tâche 33).
-                    result = deepgram_service.transcribe_file(file_path)
+                    # Pas de langue explicite : Soniox détecte
+                    # automatiquement la langue (utile pour les cours
+                    # multilingues ou bruités). Forcer une langue peut faire
+                    # perdre des passages.
+                    result = soniox_service.transcribe_file(file_path)
 
                     if result['success']:
                         transcript_text = result['transcript']
@@ -288,8 +288,8 @@ class AudioProcessor:
                         duration = result.get('duration', 0.0)
                         coverage = result.get('coverage', 0.0)
                         covered_until = result.get('covered_until', 0.0)
-                        print(f"✅ Transcription Deepgram réussie (confiance: {confidence:.2%})")
-                        logger.info(f"✅ Transcription Deepgram réussie (confiance: {confidence:.2%})")
+                        print(f"✅ Transcription Soniox réussie (confiance: {confidence:.2%})")
+                        logger.info(f"✅ Transcription Soniox réussie (confiance: {confidence:.2%})")
                         logger.info(
                             f"📊 Couverture audio: {coverage:.1f}% "
                             f"(dernier mot à {covered_until:.1f}s sur {duration:.1f}s)"
@@ -298,7 +298,7 @@ class AudioProcessor:
                         # entiers du cours manquent : le résumé qui en découle
                         # sera incomplet. On le rend visible au lieu de laisser
                         # le résumé passer pour complet.
-                        if coverage and coverage < deepgram_service.SEUIL_COUVERTURE:
+                        if coverage and coverage < soniox_service.SEUIL_COUVERTURE:
                             logger.warning(
                                 f"⚠️ Transcription partielle pour la session "
                                 f"{session.id} : {coverage:.1f}% de l'audio "
@@ -306,19 +306,48 @@ class AudioProcessor:
                                 f"manquantes — le résumé généré sera incomplet."
                             )
                     else:
-                        logger.warning(f"⚠️ Échec Deepgram: {result['error']}")
+                        logger.warning(f"⚠️ Échec Soniox: {result['error']}")
                         transcription.error_message = result['error']
                 else:
                     logger.warning(f"⚠️ Fichier audio non accessible: {file_path}")
                     transcription.error_message = "Fichier audio non accessible"
             else:
-                logger.warning("⚠️ Deepgram non configuré")
-                transcription.error_message = "Service Deepgram non configuré"
+                logger.warning("⚠️ Soniox non configuré")
+                transcription.error_message = "Service Soniox non configuré"
             
-            # Fallback: simulation si Deepgram échoue
-            if not transcript_text:
-                transcript_text = self._simulate_transcription(session)
-                logger.info("📝 Utilisation de la transcription simulée (fallback)")
+            # Un succès avec un texte vide (audio sans parole) ne doit pas
+            # déclencher une fausse transcription.
+            if transcript_text is None:
+                if soniox_service.is_configured():
+                    # Le fournisseur est configuré mais a échoué : on échoue
+                    # franchement au lieu de générer un faux cours de démo.
+                    logger.error(
+                        "❌ Transcription Soniox échouée : le traitement est "
+                        "marqué en échec."
+                    )
+                    transcription.status = 'failed'
+                    transcription.error_message = (
+                        transcription.error_message or
+                        'La transcription Soniox a échoué.'
+                    )
+                    transcription.save()
+                    return None
+                if settings.DEBUG:
+                    # Mode développement sans fournisseur : contenu de démo.
+                    transcript_text = self._simulate_transcription(session)
+                    logger.info(
+                        "📝 Utilisation de la transcription simulée (DEBUG)"
+                    )
+                else:
+                    # En production, aucun fournisseur configuré : échec
+                    # explicite, jamais de faux cours.
+                    transcription.status = 'failed'
+                    transcription.error_message = (
+                        transcription.error_message or
+                        'Service de transcription non configuré.'
+                    )
+                    transcription.save()
+                    return None
             
             # Mettre à jour la transcription
             transcription.texte_transcription = transcript_text
