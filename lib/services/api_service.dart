@@ -1539,10 +1539,16 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> processAudioSession(int sessionId) async {
+  Future<Map<String, dynamic>> processAudioSession(int sessionId,
+      {String? ephemeralPublicKey}) async {
     try {
-      final response =
-          await _dio.post('/courses/sessions/$sessionId/process-audio/');
+      final response = await _dio.post(
+        '/courses/sessions/$sessionId/process-audio/',
+        data: {
+          if (ephemeralPublicKey != null)
+            'ephemeral_public_key': ephemeralPublicKey,
+        },
+      );
       if (response.statusCode == 200)
         return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de lancer le traitement audio.',
@@ -2377,6 +2383,39 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> pushEncryptedContents(
+      List<Map<String, dynamic>> operations) async {
+    final response = await _dio
+        .post('/auth/e2ee/content/push/', data: {'operations': operations});
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> pullEncryptedContents(
+      {String? since, String? kind}) async {
+    final response =
+        await _dio.get('/auth/e2ee/content/pull/', queryParameters: {
+      if (since != null) 'since': since,
+      if (kind != null) 'kind': kind,
+    });
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getEncryptedContent(String contentId) async {
+    final response = await _dio.get('/auth/e2ee/content/$contentId/');
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getKeyEnvelope() async {
+    final response = await _dio.get('/auth/e2ee/key/');
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> putKeyEnvelope(
+      Map<String, dynamic> enveloppe) async {
+    final response = await _dio.put('/auth/e2ee/key/', data: enveloppe);
+    return response.data as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> generateRecoveryCode() async {
     final response = await _dio.post('/auth/recovery-code/');
     return response.data as Map<String, dynamic>;
@@ -2445,6 +2484,41 @@ class ApiService {
 
   Future<void> updateProfile(Map<String, dynamic> donnees) async {
     await _dio.post('/auth/profile/update/', data: donnees);
+  }
+
+  Future<Map<String, dynamic>> e2eeMigrationReport() async {
+    final response = await _dio.get('/auth/e2ee/migration/');
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<List<dynamic>> e2eeMigrationExport(
+      List<Map<String, dynamic>> items) async {
+    final response =
+        await _dio.post('/auth/e2ee/migration/export/', data: {'items': items});
+    return (response.data['items'] as List?) ?? [];
+  }
+
+  Future<List<dynamic>> e2eeMigrationConfirm(
+      List<Map<String, dynamic>> items) async {
+    final response = await _dio
+        .post('/auth/e2ee/migration/confirm/', data: {'items': items});
+    return (response.data['results'] as List?) ?? [];
+  }
+
+  Future<void> e2eeMigrationCancel(List<Map<String, dynamic>> items) async {
+    await _dio.post('/auth/e2ee/migration/cancel/', data: {'items': items});
+  }
+
+  Future<Map<String, dynamic>> getEphemeralJob(String jobId) async {
+    final response = await _dio.get(
+      '/auth/e2ee/jobs/$jobId/',
+      options: Options(validateStatus: (_) => true),
+    );
+    final data = response.data is Map
+        ? Map<String, dynamic>.from(response.data as Map)
+        : <String, dynamic>{};
+    data['_http_status'] = response.statusCode;
+    return data;
   }
 
   Future<Map<String, dynamic>> syncPush(

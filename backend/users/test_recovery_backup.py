@@ -27,7 +27,8 @@ class RecoveryFlowTests(TestCase):
         response = self.client.post('/api/auth/recovery-code/', {}, format='json')
         self.assertEqual(response.status_code, 200)
         code = response.data['recovery_code']
-        self.assertRegex(code, r'^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$')
+        self.assertRegex(
+            code, r'^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$')
 
         self.profile.refresh_from_db()
         self.assertTrue(self.profile.recovery_code_hash)
@@ -36,11 +37,27 @@ class RecoveryFlowTests(TestCase):
         statut = self.client.get('/api/auth/recovery-code/status/')
         self.assertTrue(statut.data['exists'])
 
+
+    def test_rotation_code_refusee_si_e2ee_actif(self):
+        from users.models import UserKeyEnvelope
+        UserKeyEnvelope.objects.create(
+            user=self.user, owner_public_id=self.profile.public_id,
+            key_version=1, kdf={'name': 'argon2id', 'memory_kib': 65536,
+                                'iterations': 3, 'parallelism': 1,
+                                'salt': 'AAAAAAAAAAAAAAAAAAAAAA=='},
+            wrapped_umk='A' * 64, wrap_nonce='A' * 16,
+            verifier_hash='0' * 64,
+        )
+        response = self.client.post('/api/auth/recovery-code/', {},
+                                    format='json')
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data.get('code'), 'e2ee_key_active')
+
     def test_code_invalide_refuse(self):
         self.client.post('/api/auth/recovery-code/', {}, format='json')
         response = self.client.post('/api/auth/recovery/verify/', {
             'public_id': self.profile.public_id,
-            'recovery_code': 'AAAA-BBBB-CCCC',
+            'recovery_code': 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH',
         }, format='json')
         self.assertEqual(response.status_code, 400)
 

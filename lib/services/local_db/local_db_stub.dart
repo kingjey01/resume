@@ -62,3 +62,59 @@ Future<void> deleteCourseByServerId(int serverId) async {
     }
   }
 }
+
+final List<Map<String, dynamic>> _e2ee = [];
+
+Future<List<Map<String, dynamic>>> listE2eeContents() async =>
+    _e2ee.where((c) => c['deleted'] != 1).toList();
+
+Future<List<Map<String, dynamic>>> listDirtyE2eeContents() async =>
+    _e2ee.where((c) => c['dirty'] == 1).toList();
+
+Future<void> upsertE2eeContent(Map<String, dynamic> contenu) async {
+  final index =
+      _e2ee.indexWhere((c) => c['content_id'] == contenu['content_id']);
+  if (index >= 0) {
+    _e2ee[index] = contenu;
+  } else {
+    _e2ee.add(contenu);
+  }
+}
+
+Future<void> markE2eeDeleted(String contentId) async {
+  for (final c in _e2ee) {
+    if (c['content_id'] == contentId) {
+      c['deleted'] = 1;
+      c['dirty'] = 1;
+    }
+  }
+}
+
+Future<void> clearE2eeDirty(String contentId) async {
+  for (final c in _e2ee) {
+    if (c['content_id'] == contentId) c['dirty'] = 0;
+  }
+}
+
+Future<void> deleteE2eeLocal(String contentId) async {
+  _e2ee.removeWhere((c) => c['content_id'] == contentId);
+}
+
+final List<Map<String, dynamic>> _e2eeConflicts = [];
+
+Future<void> saveE2eeConflict(Map<String, dynamic> conflit) async {
+  final index = _e2eeConflicts
+      .indexWhere((c) => c['content_id'] == conflit['content_id']);
+  if (index >= 0) {
+    _e2eeConflicts[index] = conflit;
+  } else {
+    _e2eeConflicts.add(conflit);
+  }
+}
+
+Future<List<Map<String, dynamic>>> listE2eeConflicts() async =>
+    List<Map<String, dynamic>>.from(_e2eeConflicts);
+
+Future<void> deleteE2eeConflict(String contentId) async {
+  _e2eeConflicts.removeWhere((c) => c['content_id'] == contentId);
+}

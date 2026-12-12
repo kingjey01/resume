@@ -87,6 +87,13 @@ def transcribe_audio_task(self, session_id):
         logger.error(f"❌ [Celery T1] Session {session_id} introuvable")
         return {'success': False, 'error': 'Session introuvable'}
 
+    e2ee_job = None
+    if e2ee_job_id:
+        from users.models import EphemeralJob
+        e2ee_job = EphemeralJob.objects.filter(
+            job_id=e2ee_job_id, user_id=author_user_id,
+        ).first()
+
     # Valider la durée
     duration_seconds, duration_source, error_msg = _validate_and_fix_duration(session)
     if error_msg:
@@ -230,7 +237,7 @@ def generate_summary_task(self, session_id, author_user_id=None):
 
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=30)
-def process_audio_session_task(self, session_id, author_user_id=None):
+def process_audio_session_task(self, session_id, author_user_id=None, e2ee_job_id=None):
     """
     Tâche Celery orchestratrice : lance transcription puis résumé en séquence.
     
@@ -295,6 +302,9 @@ def process_audio_session_task(self, session_id, author_user_id=None):
         session.processing_status = 'failed'
         session.error_message = f'Erreur transcription: {str(exc)}'
         session.save()
+        if e2ee_job is not None:
+            from users.e2ee_jobs import echouer_job
+            echouer_job(e2ee_job, 'Erreur transcription')
         raise self.retry(exc=exc)
 
     # ========================================
@@ -320,7 +330,22 @@ def process_audio_session_task(self, session_id, author_user_id=None):
         session.processed_at = timezone.now()
         session.error_message = None
         session.save()
-        
+
+        if e2ee_job is not None:
+            # Étape 4 : chiffrer pour le client puis purger le texte clair.
+            from users.e2ee_jobs import finaliser_job
+            finaliser_job(e2ee_job, session, transcription, summary)
+            logger.info(
+                f"✅ [Celery] Session {session_id} terminée (E2EE) — "
+                f"Job {e2ee_job.job_id}"
+            )
+            return {
+                'success': True,
+                'session_id': session_id,
+                'e2ee_job_id': str(e2ee_job.job_id),
+                'transcription_id': transcription.id,
+            }
+
         logger.info(
             f"✅ [Celery] Session {session_id} terminée — "
             f"Transcription #{transcription.id}, Résumé #{summary.id}"
@@ -341,6 +366,9 @@ def process_audio_session_task(self, session_id, author_user_id=None):
         session.processing_status = 'transcribed'
         session.error_message = f'Transcription OK, erreur résumé: {str(exc)}. Vous pouvez réessayer.'
         session.save()
+        if e2ee_job is not None:
+            from users.e2ee_jobs import echouer_job
+            echouer_job(e2ee_job, 'Erreur génération du résumé')
         raise self.retry(exc=exc)
 
 

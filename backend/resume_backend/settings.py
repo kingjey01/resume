@@ -427,6 +427,9 @@ PERSONAL_AUDIO_PURGE_AFTER_PROCESSING = config(
     'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', default=True, cast=bool,
 )
 
+# Interrupteur global E2EE : désactivé par défaut jusqu'à activation validée.
+E2EE_ENABLED = config('E2EE_ENABLED', default=False, cast=bool)
+
 # ═══════════════════════════════════════════════════════════════════
 # MODE DE TEST GOOGLE PLAY (OTP fixe sans SMS)
 # ═══════════════════════════════════════════════════════════════════

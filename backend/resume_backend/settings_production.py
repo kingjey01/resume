@@ -443,6 +443,9 @@ PERSONAL_AUDIO_PURGE_AFTER_PROCESSING = config(
     'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', default=True, cast=bool,
 )
 
+# Interrupteur global E2EE : désactivé par défaut jusqu'à activation validée.
+E2EE_ENABLED = config('E2EE_ENABLED', default=False, cast=bool)
+
 FIREBASE_CREDENTIALS_PATH = config('FIREBASE_CREDENTIALS_PATH', default='')
 
 

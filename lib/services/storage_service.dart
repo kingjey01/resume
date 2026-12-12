@@ -6,12 +6,14 @@ import 'dart:convert';
 class StorageService {
   final FlutterSecureStorage _storage;
   final SharedPreferences? _injectedPrefs;
-  
+
   // Cache en mémoire pour Web
   static String? _memoryAccessToken;
   static String? _memoryRefreshToken;
 
-  StorageService({SharedPreferences? sharedPreferences, FlutterSecureStorage? secureStorage})
+  StorageService(
+      {SharedPreferences? sharedPreferences,
+      FlutterSecureStorage? secureStorage})
       : _injectedPrefs = sharedPreferences,
         _storage = secureStorage ??
             const FlutterSecureStorage(
@@ -29,11 +31,39 @@ class StorageService {
   static const _generalOnboardingCompleteKey = 'general_onboarding_complete';
 
   // Token management - utilise SharedPreferences sur Web, SecureStorage sur mobile
-  Future<void> writeTokens({required String accessToken, required String refreshToken}) async {
+  // Stockage générique sécurisé (clés E2EE, etc.).
+  Future<void> writeSecure(String key, String value) async {
+    if (kIsWeb) {
+      final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
+      await prefs.setString(key, value);
+    } else {
+      await _storage.write(key: key, value: value);
+    }
+  }
+
+  Future<String?> readSecure(String key) async {
+    if (kIsWeb) {
+      final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
+      return prefs.getString(key);
+    }
+    return _storage.read(key: key);
+  }
+
+  Future<void> deleteSecure(String key) async {
+    if (kIsWeb) {
+      final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
+      await prefs.remove(key);
+    } else {
+      await _storage.delete(key: key);
+    }
+  }
+
+  Future<void> writeTokens(
+      {required String accessToken, required String refreshToken}) async {
     // Toujours garder en mémoire
     _memoryAccessToken = accessToken;
     _memoryRefreshToken = refreshToken;
-    
+
     if (kIsWeb) {
       // Sur Web, utiliser SharedPreferences
       final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
@@ -62,7 +92,7 @@ class StorageService {
     if (_memoryAccessToken != null) {
       return _memoryAccessToken;
     }
-    
+
     if (kIsWeb) {
       final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
       final token = prefs.getString(_accessTokenKey);
@@ -79,13 +109,13 @@ class StorageService {
       }
     }
   }
-  
+
   Future<String?> get refreshToken async {
     // D'abord vérifier le cache mémoire
     if (_memoryRefreshToken != null) {
       return _memoryRefreshToken;
     }
-    
+
     if (kIsWeb) {
       final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
       final token = prefs.getString(_refreshTokenKey);
@@ -107,7 +137,7 @@ class StorageService {
     // Effacer le cache mémoire
     _memoryAccessToken = null;
     _memoryRefreshToken = null;
-    
+
     if (kIsWeb) {
       final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
       await prefs.remove(_accessTokenKey);
@@ -119,7 +149,7 @@ class StorageService {
       ]);
     }
   }
-  
+
   // Pour la rétrocompatibilité
   Future<void> writeToken(String token) async {
     _memoryAccessToken = token;
@@ -130,7 +160,7 @@ class StorageService {
       await _storage.write(key: _accessTokenKey, value: token);
     }
   }
-  
+
   Future<String?> readToken() => accessToken;
   Future<void> deleteToken() => deleteTokens();
 
@@ -177,10 +207,10 @@ class StorageService {
   // Recent searches
   Future<void> addRecentSearch(String query) async {
     if (query.trim().isEmpty) return;
-    
+
     final prefs = _injectedPrefs ?? await SharedPreferences.getInstance();
     List<String> searches = await getRecentSearches();
-    
+
     // Remove if already exists
     searches.remove(query);
     // Add to beginning
@@ -189,7 +219,7 @@ class StorageService {
     if (searches.length > 10) {
       searches = searches.take(10).toList();
     }
-    
+
     await prefs.setStringList(_recentSearchesKey, searches);
   }
 
@@ -256,10 +286,14 @@ class StorageService {
   Future<bool> isDeviceRegistered() async {
     final phone = await getRegisteredPhone();
     final deviceId = await getDeviceId();
-    return phone != null && phone.isNotEmpty && deviceId != null && deviceId.isNotEmpty;
+    return phone != null &&
+        phone.isNotEmpty &&
+        deviceId != null &&
+        deviceId.isNotEmpty;
   }
 
-  Future<void> saveDeviceRegistration({required String phone, required String deviceId}) async {
+  Future<void> saveDeviceRegistration(
+      {required String phone, required String deviceId}) async {
     await saveRegisteredPhone(phone);
     await saveDeviceId(deviceId);
   }

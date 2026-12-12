@@ -102,6 +102,23 @@ class PersonalSpaceTests(TestCase):
         self.assertIn(detail.status_code, (403, 404))
 
 
+    def test_recherche_serveur_ne_voit_pas_le_personnel(self):
+        course = Course.objects.create(
+            nom='Perso recherche', filiere='', university='',
+            owner=self.u1, scope='personal',
+        )
+        summary = Summary.objects.create(
+            titre='Secret personnel', texte_resume='mot-cle-unique',
+            course=course, author_type='ai', author_user=self.u1,
+            scope='personal', is_validated=True, prix=Decimal('0'),
+        )
+        sans_filtre = self.client.get('/api/courses/summaries/')
+        self.assertIn(summary.id, ids_reponse(sans_filtre))
+        avec_recherche = self.client.get(
+            '/api/courses/summaries/', {'search': 'mot-cle-unique'})
+        self.assertNotIn(summary.id, ids_reponse(avec_recherche))
+
+
 class SyncTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='s1', password='x')

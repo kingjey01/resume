@@ -19,3 +19,6 @@ APPLE_ALLOWED_ENVIRONMENTS = 'Sandbox'
 # Les tests financiers doivent toujours lire la base, jamais un cache Redis
 # partagé ou absent sur la machine de test.
 CP_FINANCIAL_CACHE_TTL = 0
+
+# Les tests E2EE activent explicitement le module.
+E2EE_ENABLED = True

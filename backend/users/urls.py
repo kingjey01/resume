@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import recovery_views
+from . import e2ee_views
 
 urlpatterns = [
     path('register/', views.register_view, name='register'),
@@ -36,6 +37,29 @@ urlpatterns = [
     path('recovery/request-otp/', recovery_views.recovery_request_otp,
          name='recovery-request-otp'),
     path('recovery/relink/', recovery_views.recovery_relink, name='recovery-relink'),
+
+    # Enveloppe de clé E2EE (UMK emballée)
+    path('e2ee/key/', e2ee_views.key_envelope, name='e2ee-key-envelope'),
+
+    # Blobs de contenus chiffrés E2EE
+    path('e2ee/content/push/', e2ee_views.content_push,
+         name='e2ee-content-push'),
+    path('e2ee/content/pull/', e2ee_views.content_pull,
+         name='e2ee-content-pull'),
+    path('e2ee/content/<str:content_id>/', e2ee_views.content_detail,
+         name='e2ee-content-detail'),
+    path('e2ee/jobs/<str:job_id>/', e2ee_views.job_detail,
+         name='e2ee-job-detail'),
+
+    # Migration assistée des contenus personnels existants
+    path('e2ee/migration/', e2ee_views.migration_report,
+         name='e2ee-migration-report'),
+    path('e2ee/migration/export/', e2ee_views.migration_export,
+         name='e2ee-migration-export'),
+    path('e2ee/migration/confirm/', e2ee_views.migration_confirm,
+         name='e2ee-migration-confirm'),
+    path('e2ee/migration/cancel/', e2ee_views.migration_cancel,
+         name='e2ee-migration-cancel'),
 
     # Sauvegarde chiffrée (blob opaque)
     path('backup/', recovery_views.encrypted_backup, name='encrypted-backup'),

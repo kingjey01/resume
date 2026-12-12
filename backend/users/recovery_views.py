@@ -38,14 +38,15 @@ def _hash_token(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
+def _normaliser_code(code):
+    return ''.join(c for c in (code or '').upper() if c.isalnum())
+
+
 def _generer_code_recovery():
-    """Code lisible, sans caractères ambigus : XXXX-XXXX-XXXX."""
-    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    groupes = [
-        ''.join(secrets.choice(alphabet) for _ in range(4))
-        for _ in range(3)
-    ]
-    return '-'.join(groupes)
+    """Secret de 160 bits : 8 groupes Base32 de 4 caractères."""
+    brut = secrets.token_bytes(20)
+    encode = base64.b32encode(brut).decode('ascii').rstrip('=')
+    return '-'.join(encode[i:i + 4] for i in range(0, 32, 4))
 
 
 def _envoyer_sms(phone, code, message):
@@ -85,8 +86,18 @@ def _envoyer_sms(phone, code, message):
 def generate_recovery_code(request):
     """Génère (ou renouvelle) le code de récupération, affiché une seule fois."""
     profile = request.user.profile
+    from .models import UserKeyEnvelope
+    if UserKeyEnvelope.objects.filter(user=request.user).exists():
+        return Response({
+            'error': (
+                'La rotation du code de récupération est impossible tant que '
+                'le chiffrement de bout en bout est actif : elle rendrait vos '
+                'contenus illisibles. Contactez le support.'
+            ),
+            'code': 'e2ee_key_active',
+        }, status=status.HTTP_409_CONFLICT)
     code = _generer_code_recovery()
-    profile.recovery_code_hash = make_password(code)
+    profile.recovery_code_hash = make_password(_normaliser_code(code))
     profile.recovery_code_created_at = timezone.now()
     profile.save(update_fields=[
         'recovery_code_hash', 'recovery_code_created_at',
@@ -125,8 +136,14 @@ def verify_recovery(request):
                         status=status.HTTP_400_BAD_REQUEST)
 
     profile = UserProfile.objects.filter(public_id=public_id).first()
-    if (profile is None or not profile.recovery_code_hash or
-            not check_password(code, profile.recovery_code_hash)):
+    # Compatibilité : les anciens codes (60 bits, stockés avec séparateurs)
+    # restent acceptés jusqu'à leur régénération.
+    candidats = {code, _normaliser_code(code)}
+    code_valide = bool(profile and profile.recovery_code_hash) and any(
+        check_password(candidat, profile.recovery_code_hash)
+        for candidat in candidats if candidat
+    )
+    if not code_valide:
         return Response({'error': 'Identifiant ou code de récupération invalide'},
                         status=status.HTTP_400_BAD_REQUEST)
 

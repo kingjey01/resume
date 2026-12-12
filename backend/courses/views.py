@@ -577,7 +577,11 @@ class SummaryListCreateView(SummaryPurchasedIdsMixin, generics.ListCreateAPIView
         #     ).distinct()
 
         # Résumés partagés validés de la cohorte + résumés personnels du user.
+        # Une recherche serveur ne doit jamais porter sur un contenu personnel
+        # (chiffré ou non) : la recherche personnelle est locale.
         personnel = Q(course__scope='personal', course__owner=self.request.user)
+        if self.request.query_params.get('search'):
+            personnel = Q(pk__in=[])
         if not profile.universite or not profile.promotion or not profile.filiere:
             return _summaries_optimises(
                 Summary.objects.filter(personnel)
@@ -1261,7 +1265,8 @@ def upload_audio_session(request):
             def trigger_celery_task():
                 try:
                     from .tasks import process_audio_session_task
-                    process_audio_session_task.delay(session_id_for_celery, user_id_for_celery)
+                    process_audio_session_task.delay(
+                    session_id_for_celery, user_id_for_celery, e2ee_job_id)
                     logger.info(f"🚀 Tâche Celery lancée pour session {session_id_for_celery} (après commit)")
                 except Exception as celery_err:
                     logger.warning(f"⚠️ Celery indisponible, traitement manuel requis: {celery_err}")
@@ -1446,6 +1451,28 @@ def process_audio_session(request, session_id):
                 'error': session.error_message
             }, status=status.HTTP_400_BAD_REQUEST)
         
+        # Étape 4 E2EE : un cours personnel exige une clé publique éphémère.
+        # Le résultat IA sera chiffré pour le client et jamais stocké en clair.
+        e2ee_job = None
+        e2ee_job_id = None
+        cle_ephemere = (request.data.get('ephemeral_public_key') or '').strip()
+        if cle_ephemere:
+            from django.conf import settings as django_settings
+            if not getattr(django_settings, 'E2EE_ENABLED', False):
+                return Response({
+                    'error': "Le chiffrement de bout en bout n'est pas activé."
+                }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            if session.course.scope != 'personal':
+                return Response({
+                    'error': 'La clé éphémère est réservée aux cours personnels'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            from users.e2ee_jobs import creer_job
+            e2ee_job, erreur_job = creer_job(request.user, session, cle_ephemere)
+            if erreur_job:
+                return Response({'error': erreur_job},
+                                status=status.HTTP_400_BAD_REQUEST)
+            e2ee_job_id = str(e2ee_job.job_id)
+
         # Mettre à jour le statut en "pending"
         session.processing_status = 'pending'
         session.submitted_at = timezone.now()
@@ -1469,6 +1496,9 @@ def process_audio_session(request, session_id):
                 logger.info(f"🚀 [Process] Tâche Celery lancée pour session {session_id_for_celery}")
             except Exception as celery_err:
                 logger.warning(f"⚠️ [Process] Celery indisponible: {celery_err}")
+                if e2ee_job is not None:
+                    from users.e2ee_jobs import echouer_job
+                    echouer_job(e2ee_job, 'Celery indisponible')
         
         transaction.on_commit(trigger_celery_process)
         
@@ -1476,7 +1506,8 @@ def process_audio_session(request, session_id):
             'success': True,
             'message': 'Traitement lancé en arrière-plan. La transcription et le résumé seront générés automatiquement.',
             'session_id': session.id,
-            'processing_status': 'pending'
+            'processing_status': 'pending',
+            **({'e2ee_job_id': e2ee_job_id} if e2ee_job_id else {}),
         })
             
     except Session.DoesNotExist:

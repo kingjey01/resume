@@ -318,3 +318,182 @@ class EncryptedBackup(models.Model):
     class Meta:
         verbose_name = "Sauvegarde chiffrée"
         verbose_name_plural = "Sauvegardes chiffrées"
+
+
+class UserKeyEnvelope(models.Model):
+    """Enveloppe E2EE de la clé maître utilisateur (UMK).
+
+    Le serveur ne stocke que l'enveloppe chiffrée : sel Argon2id, paramètres
+    de dérivation, UMK emballée par la KEK et nonce. Il ne peut jamais
+    déballer l'UMK sans le secret de récupération, qui ne quitte pas les
+    appareils de l'utilisateur.
+    """
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='key_envelope',
+    )
+    owner_public_id = models.CharField(max_length=8)
+    key_version = models.PositiveIntegerField(default=1)
+    format = models.CharField(max_length=40, default='muhtasari-e2ee-key-v1')
+    kdf = models.JSONField()
+    wrapped_umk = models.TextField()
+    wrap_nonce = models.CharField(max_length=32)
+    # SHA-256 de « muhtasari-e2ee-verifier-v1|UMK » : preuve de possession sans
+    # jamais stocker l'UMK elle-même (256 bits → non inversible).
+    verifier_hash = models.CharField(max_length=64)
+    activated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Enveloppe de clé E2EE"
+        verbose_name_plural = "Enveloppes de clé E2EE"
+
+    def __str__(self):
+        return f"{self.user.username} — clé v{self.key_version}"
+
+
+class EncryptedContent(models.Model):
+    """Blob E2EE d'un contenu personnel. Aucun champ en clair.
+
+    Le serveur stocke le chiffré, la CEK emballée et les métadonnées
+    strictement nécessaires à la synchronisation. Il ne détient ni l'UMK ni la
+    KEK et ne peut donc pas déchiffrer ce contenu.
+    """
+    KINDS = [
+        ('summary', 'Résumé'),
+        ('transcription', 'Transcription'),
+        ('exercise', 'QCM'),
+        ('attempt', 'Tentative'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='encrypted_contents',
+    )
+    content_id = models.UUIDField(db_index=True)
+    kind = models.CharField(max_length=20, choices=KINDS)
+    format = models.CharField(max_length=40, default='muhtasari-e2ee-content-v1')
+    key_version = models.PositiveIntegerField(default=1)
+    nonce = models.CharField(max_length=32)
+    ciphertext = models.TextField(blank=True, default='')
+    wrapped_cek = models.CharField(max_length=128, blank=True, default='')
+    wrap_nonce = models.CharField(max_length=32, blank=True, default='')
+    sha256 = models.CharField(max_length=64, blank=True, default='')
+    size = models.PositiveIntegerField(default=0)
+    client_updated_at = models.DateTimeField(null=True, blank=True)
+    deleted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Contenu chiffré E2EE"
+        verbose_name_plural = "Contenus chiffrés E2EE"
+        ordering = ['-updated_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'content_id'],
+                name='e2ee_content_owner_unique',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['user', 'updated_at'],
+                         name='e2ee_content_user_updated_idx'),
+            models.Index(fields=['user', 'kind'],
+                         name='e2ee_content_user_kind_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} — {self.kind} — {self.content_id}"
+
+
+class EphemeralJob(models.Model):
+    """Résultat IA chiffré pour une génération personnelle.
+
+    Le texte en clair n'est jamais stocké : la tâche l'encrypte pour la clé
+    publique éphémère fournie par le client, puis purge les temporaires.
+    """
+    STATUS_CHOICES = [
+        ('pending', 'En attente'),
+        ('completed', 'Terminé'),
+        ('consumed', 'Consommé'),
+        ('failed', 'Échoué'),
+        ('expired', 'Expiré'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='ephemeral_jobs',
+    )
+    job_id = models.UUIDField(unique=True, db_index=True)
+    session_id = models.IntegerField(db_index=True)
+    client_public_key = models.CharField(max_length=64)
+    server_public_key = models.CharField(max_length=64, blank=True, default='')
+    nonce = models.CharField(max_length=32, blank=True, default='')
+    ciphertext = models.TextField(blank=True, default='')
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default='pending',
+    )
+    error = models.CharField(max_length=255, blank=True, default='')
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Job E2EE éphémère"
+        verbose_name_plural = "Jobs E2EE éphémères"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'status'], name='e2ee_job_user_status_idx'),
+        ]
+
+
+class E2EEMigrationRecord(models.Model):
+    """Suivi de la migration assistée d'un contenu personnel existant.
+
+    L'original en clair reste intact tant que la migration n'est pas validée ;
+    aucune purge n'est effectuée par cette étape.
+    """
+    KINDS = [
+        ('summary', 'Résumé'),
+        ('transcription', 'Transcription'),
+        ('exercise', 'QCM'),
+        ('attempt', 'Tentative'),
+    ]
+    STATUS_CHOICES = [
+        ('pending', 'À migrer'),
+        ('exported', 'Exporté au client'),
+        ('verified', 'Chiffré et vérifié'),
+        ('skipped', 'Ignoré'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='e2ee_migration_records',
+    )
+    kind = models.CharField(max_length=20, choices=KINDS)
+    source_id = models.IntegerField()
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default='pending',
+    )
+    content_id = models.UUIDField(null=True, blank=True)
+    error = models.CharField(max_length=255, blank=True, default='')
+    exported_at = models.DateTimeField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    purged_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Date de suppression de l'original en clair (après validation).",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Migration E2EE"
+        verbose_name_plural = "Migrations E2EE"
+        ordering = ['kind', 'source_id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'kind', 'source_id'],
+                name='e2ee_migration_user_source_unique',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['user', 'status'],
+                         name='e2ee_migration_user_status_idx'),
+        ]

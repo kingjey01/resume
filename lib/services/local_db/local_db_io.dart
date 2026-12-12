@@ -9,7 +9,7 @@ Future<Database> _open() async {
   final chemin = '${await getDatabasesPath()}/muhtasari_local.db';
   _db = await openDatabase(
     chemin,
-    version: 1,
+    version: 3,
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE courses (
@@ -43,6 +43,52 @@ Future<Database> _open() async {
           valeur TEXT
         )
       ''');
+      await db.execute('''
+        CREATE TABLE e2ee_contents (
+          content_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          key_version INTEGER NOT NULL DEFAULT 1,
+          blob TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          dirty INTEGER NOT NULL DEFAULT 1,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE e2ee_conflicts (
+          content_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          local_blob TEXT NOT NULL,
+          server_blob TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      ''');
+    },
+    onUpgrade: (db, ancienne, nouvelle) async {
+      if (ancienne < 2) {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS e2ee_contents (
+            content_id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            key_version INTEGER NOT NULL DEFAULT 1,
+            blob TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            dirty INTEGER NOT NULL DEFAULT 1,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+      }
+      if (ancienne < 3) {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS e2ee_conflicts (
+            content_id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            local_blob TEXT NOT NULL,
+            server_blob TEXT NOT NULL,
+            created_at TEXT NOT NULL
+          )
+        ''');
+      }
     },
   );
   return _db!;
@@ -59,7 +105,8 @@ Future<List<Map<String, dynamic>>> listCourses() async {
 
 Future<void> upsertCourse(Map<String, dynamic> cours) async {
   final db = await _open();
-  await db.insert('courses', cours, conflictAlgorithm: ConflictAlgorithm.replace);
+  await db.insert('courses', cours,
+      conflictAlgorithm: ConflictAlgorithm.replace);
 }
 
 Future<void> deleteLocalCourse(String clientId) async {
@@ -107,4 +154,56 @@ Future<void> deleteCourseByServerId(int serverId) async {
   final db = await _open();
   await db.update('courses', {'deleted': 1, 'dirty': 0},
       where: 'server_id = ?', whereArgs: [serverId]);
+}
+
+Future<List<Map<String, dynamic>>> listE2eeContents() async {
+  final db = await _open();
+  return db.query('e2ee_contents',
+      where: 'deleted = 0', orderBy: 'updated_at DESC');
+}
+
+Future<List<Map<String, dynamic>>> listDirtyE2eeContents() async {
+  final db = await _open();
+  return db.query('e2ee_contents', where: 'dirty = 1');
+}
+
+Future<void> upsertE2eeContent(Map<String, dynamic> contenu) async {
+  final db = await _open();
+  await db.insert('e2ee_contents', contenu,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<void> markE2eeDeleted(String contentId) async {
+  final db = await _open();
+  await db.update('e2ee_contents', {'deleted': 1, 'dirty': 1},
+      where: 'content_id = ?', whereArgs: [contentId]);
+}
+
+Future<void> clearE2eeDirty(String contentId) async {
+  final db = await _open();
+  await db.update('e2ee_contents', {'dirty': 0},
+      where: 'content_id = ?', whereArgs: [contentId]);
+}
+
+Future<void> deleteE2eeLocal(String contentId) async {
+  final db = await _open();
+  await db
+      .delete('e2ee_contents', where: 'content_id = ?', whereArgs: [contentId]);
+}
+
+Future<void> saveE2eeConflict(Map<String, dynamic> conflit) async {
+  final db = await _open();
+  await db.insert('e2ee_conflicts', conflit,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<List<Map<String, dynamic>>> listE2eeConflicts() async {
+  final db = await _open();
+  return db.query('e2ee_conflicts', orderBy: 'created_at DESC');
+}
+
+Future<void> deleteE2eeConflict(String contentId) async {
+  final db = await _open();
+  await db.delete('e2ee_conflicts',
+      where: 'content_id = ?', whereArgs: [contentId]);
 }

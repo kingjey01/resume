@@ -1,10 +1,12 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:resume_plus_clean/exceptions/api_exception.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/e2ee/backup_crypto.dart';
+import 'package:resume_plus_clean/services/e2ee/e2ee_core.dart';
+import 'package:resume_plus_clean/services/e2ee/e2ee_key_service.dart';
 import 'package:resume_plus_clean/services/local_db/local_db_stub.dart'
     if (dart.library.io) 'package:resume_plus_clean/services/local_db/local_db_io.dart'
     if (dart.library.html) 'package:resume_plus_clean/services/local_db/local_db_web.dart'
@@ -12,28 +14,25 @@ import 'package:resume_plus_clean/services/local_db/local_db_stub.dart'
 
 /// Sauvegarde distante chiffrée côté application.
 ///
-/// La clé AES-256 est dérivée du code de récupération personnel par PBKDF2.
-/// Le serveur reçoit uniquement le sel, le chiffré et son empreinte : il ne
-/// peut jamais lire les cours, résumés ou transcriptions.
+/// La clé est dérivée de l'UMK (HKDF-SHA256), pas du code de récupération :
+/// une rotation du code ne rend donc pas les sauvegardes illisibles. Le
+/// serveur ne reçoit que le sel, le chiffré et son empreinte.
 class BackupService {
-  BackupService({ApiService? api}) : _api = api ?? ApiService();
+  BackupService({ApiService? api, E2eeKeyService? keys})
+      : _api = api ?? ApiService(),
+        _keys = keys ?? E2eeKeyService();
 
   final ApiService _api;
-  static const _iterations = 120000;
+  final E2eeKeyService _keys;
 
-  Future<SecretKey> _cle(String code, List<int> sel) async {
-    final pbkdf2 = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
-      iterations: _iterations,
-      bits: 256,
-    );
-    return pbkdf2.deriveKey(
-      secretKey: SecretKey(utf8.encode(code.trim().toUpperCase())),
-      nonce: sel,
-    );
-  }
-
-  Future<void> sauvegarder(String code) async {
+  Future<void> sauvegarder() async {
+    final umk = await _keys.umkLocale();
+    if (umk == null) {
+      throw ApiException(
+        'Déverrouillez le chiffrement de bout en bout avant de sauvegarder.',
+        type: ApiExceptionType.server,
+      );
+    }
     final cours = await local.listCourses();
     final clair = utf8.encode(jsonEncode({
       'version': 1,
@@ -41,18 +40,8 @@ class BackupService {
       'courses': cours,
     }));
 
-    final sel = List<int>.generate(16, (_) => Random.secure().nextInt(256));
-    final nonce = List<int>.generate(12, (_) => Random.secure().nextInt(256));
-    final boite = await AesGcm.with256bits().encrypt(
-      clair,
-      secretKey: await _cle(code, sel),
-      nonce: nonce,
-    );
-    final paquet = Uint8List.fromList([
-      ...nonce,
-      ...boite.mac.bytes,
-      ...boite.cipherText,
-    ]);
+    final sel = randomBytes(16);
+    final paquet = await chiffrerSauvegarde(clair, umk, sel);
     final empreinte = await Sha256().hash(paquet);
 
     await _api.uploadBackup(
@@ -65,7 +54,19 @@ class BackupService {
     );
   }
 
-  Future<int> restaurer(String code) async {
+  Future<int> restaurer({String? code}) async {
+    var umk = await _keys.umkLocale();
+    if (umk == null && code != null && code.trim().isNotEmpty) {
+      await _keys.deverrouiller(code.trim());
+      umk = await _keys.umkLocale();
+    }
+    if (umk == null) {
+      throw ApiException(
+        'Déverrouillez le chiffrement avant de restaurer.',
+        type: ApiExceptionType.server,
+      );
+    }
+
     final sauvegarde = await _api.getBackup();
     if (sauvegarde == null || sauvegarde['exists'] != true) {
       throw ApiException('Aucune sauvegarde trouvée pour ce compte',
@@ -73,16 +74,10 @@ class BackupService {
     }
     final paquet = base64Decode(sauvegarde['ciphertext'] as String);
     final sel = base64Decode(sauvegarde['salt'] as String);
-    if (paquet.length < 28) {
-      throw ApiException('Sauvegarde corrompue', type: ApiExceptionType.server);
-    }
-    final nonce = paquet.sublist(0, 12);
-    final mac = paquet.sublist(12, 28);
-    final cipher = paquet.sublist(28);
-
-    final clair = await AesGcm.with256bits().decrypt(
-      SecretBox(cipher, nonce: nonce, mac: Mac(mac)),
-      secretKey: await _cle(code, sel),
+    final clair = await dechiffrerSauvegarde(
+      Uint8List.fromList(paquet),
+      umk,
+      sel,
     );
     final contenu = jsonDecode(utf8.decode(clair)) as Map<String, dynamic>;
     final cours = (contenu['courses'] as List?) ?? [];

@@ -9,6 +9,7 @@ import 'package:resume_plus_clean/features/settings/widgets/web_push_activation_
 import 'package:resume_plus_clean/features/splash/screens/splash_screen.dart';
 import 'package:resume_plus_clean/features/subscriptions/screens/subscriptions_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/account_security_screen.dart';
+import 'package:resume_plus_clean/features/settings/screens/personal_vault_screen.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
@@ -200,6 +201,53 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                         builder: (_) => const AccountSecurityScreen()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // Section Coffre personnel
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: AppTheme.softShadow,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+                child: ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color:
+                          theme.colorScheme.primaryContainer.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.folder_special_outlined,
+                        color: theme.colorScheme.primary, size: 20),
+                  ),
+                  title: Text('Coffre personnel',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface)),
+                  subtitle: Text('Recherche locale et conflits chiffrés',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withOpacity(0.7))),
+                  trailing: Icon(Icons.arrow_forward_ios_rounded,
+                      size: 14,
+                      color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                        builder: (_) => const PersonalVaultScreen()),
                   ),
                 ),
               ),

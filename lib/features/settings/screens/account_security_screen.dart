@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/backup_service.dart';
+import 'package:resume_plus_clean/services/e2ee/e2ee_key_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 /// Sécurité du compte : e-mail facultatif, code de récupération personnel et
@@ -16,11 +17,14 @@ class AccountSecurityScreen extends StatefulWidget {
 class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
   final ApiService _api = ApiService();
   final BackupService _backup = BackupService();
+  final E2eeKeyService _e2ee = E2eeKeyService();
   final _emailCtrl = TextEditingController();
   final _codeCtrl = TextEditingController();
 
   bool _loading = true;
   bool _busy = false;
+  bool _e2eeActive = false;
+  bool _e2eeLocal = false;
   String? _publicId;
 
   @override
@@ -44,8 +48,67 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
         _emailCtrl.text = profil['email']?.toString() ?? '';
         _loading = false;
       });
+      try {
+        final actif = await _e2ee.estActiveSurServeur();
+        final local = await _e2ee.aUneCleLocale();
+        if (mounted) {
+          setState(() {
+            _e2eeActive = actif;
+            _e2eeLocal = local;
+          });
+        }
+      } catch (_) {}
     } catch (_) {
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _activerE2ee() async {
+    if (_e2eeActive) {
+      _message(
+        'La rotation de clé n’est pas disponible dans cette version.',
+        erreur: true,
+      );
+      return;
+    }
+    if (_codeCtrl.text.trim().length < 32) {
+      _message('Générez et saisissez d’abord votre code de récupération',
+          erreur: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _e2ee.activer(_codeCtrl.text.trim());
+      setState(() {
+        _e2eeActive = true;
+        _e2eeLocal = true;
+      });
+      _message('Chiffrement de bout en bout activé');
+    } catch (e) {
+      _message(ApiService.getErrorMessage(e), erreur: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _deverrouillerE2ee() async {
+    if (_codeCtrl.text.trim().isEmpty) {
+      _message('Saisissez votre code de récupération', erreur: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final ok = await _e2ee.deverrouiller(_codeCtrl.text.trim());
+      if (ok) {
+        setState(() => _e2eeLocal = true);
+        _message('Clé déverrouillée sur cet appareil');
+      } else {
+        _message('Aucune clé E2EE publiée pour ce compte', erreur: true);
+      }
+    } catch (e) {
+      _message('Code incorrect ou clé altérée', erreur: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -120,13 +183,20 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
   Future<void> _sauvegarder() async {
     final code = _codeCtrl.text.trim();
-    if (code.length < 12) {
-      _message('Saisissez votre code de récupération', erreur: true);
-      return;
+    if (!_e2eeLocal) {
+      if (code.length < 12) {
+        _message('Déverrouillez le chiffrement avec votre code de récupération',
+            erreur: true);
+        return;
+      }
     }
     setState(() => _busy = true);
     try {
-      await _backup.sauvegarder(code);
+      if (!_e2eeLocal) {
+        await _e2ee.deverrouiller(code);
+        setState(() => _e2eeLocal = true);
+      }
+      await _backup.sauvegarder();
       _message('Sauvegarde chiffrée envoyée');
     } catch (e) {
       _message(ApiService.getErrorMessage(e), erreur: true);
@@ -137,13 +207,13 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
   Future<void> _restaurer() async {
     final code = _codeCtrl.text.trim();
-    if (code.length < 12) {
+    if (!_e2eeLocal && code.length < 12) {
       _message('Saisissez votre code de récupération', erreur: true);
       return;
     }
     setState(() => _busy = true);
     try {
-      final nombre = await _backup.restaurer(code);
+      final nombre = await _backup.restaurer(code: code);
       _message('$nombre cours restaurés');
     } catch (e) {
       _message(
@@ -264,6 +334,70 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                                 child: const Text('Restaurer'),
                               ),
                             ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.enhanced_encryption_outlined,
+                                color: AppTheme.primaryBlue),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text('Chiffrement de bout en bout',
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                            Chip(
+                              label: Text(
+                                _e2eeActive ? 'Actif' : 'Inactif',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              backgroundColor: _e2eeActive
+                                  ? AppTheme.success.withOpacity(0.12)
+                                  : Colors.grey.withOpacity(0.15),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _e2eeLocal
+                              ? 'Votre clé est déverrouillée sur cet appareil.'
+                              : 'Le serveur ne peut pas lire vos contenus '
+                                  'personnels une fois le chiffrement activé.',
+                          style: const TextStyle(
+                              fontSize: 12, color: AppTheme.textLight),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed:
+                                    _e2eeActive || _busy ? null : _activerE2ee,
+                                child: Text(_e2eeActive
+                                    ? 'Clé active (rotation indisponible)'
+                                    : 'Activer'),
+                              ),
+                            ),
+                            if (_e2eeActive && !_e2eeLocal) ...[
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _busy ? null : _deverrouillerE2ee,
+                                  child: const Text('Déverrouiller'),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ],
