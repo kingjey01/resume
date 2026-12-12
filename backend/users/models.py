@@ -59,6 +59,12 @@ class UserProfile(models.Model):
         default=False,
         help_text='Le profil doit être actualisé après clôture d’année.',
     )
+    # Code de récupération personnel (affiché une seule fois, stocké haché).
+    recovery_code_hash = models.CharField(
+        max_length=128, blank=True, default='',
+        help_text="Hash du code de récupération ; jamais le code en clair.",
+    )
+    recovery_code_created_at = models.DateTimeField(null=True, blank=True)
     
     points = models.IntegerField(default=0)  # Gamification
     
@@ -266,3 +272,49 @@ class CPRequest(models.Model):
     @property
     def is_pending(self):
         return self.status == 'pending'
+
+
+class AccountRecovery(models.Model):
+    """Session temporaire de récupération de compte sur un nouveau téléphone.
+
+    Le client prouve d'abord l'identifiant public + le code de récupération,
+    reçoit un jeton temporaire, puis valide un OTP envoyé sur le NOUVEAU
+    numéro. Le téléphone n'est modifié qu'après ces deux preuves.
+    """
+    profile = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name='recoveries',
+    )
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    phone = models.CharField(max_length=20, blank=True, default='')
+    otp_hash = models.CharField(max_length=64, blank=True, default='')
+    otp_expires = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Récupération de compte"
+        verbose_name_plural = "Récupérations de compte"
+        ordering = ['-created_at']
+
+
+class EncryptedBackup(models.Model):
+    """Sauvegarde chiffrée côté application : le serveur stocke un blob opaque.
+
+    Le sel et le chiffré sont nécessaires à la restauration ; la clé dérive du
+    code de récupération personnel et n'est jamais transmise au serveur.
+    """
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='encrypted_backup',
+    )
+    salt = models.CharField(max_length=64)
+    ciphertext = models.FileField(upload_to='encrypted_backups/%Y/%m/')
+    sha256 = models.CharField(max_length=64)
+    size = models.PositiveBigIntegerField(default=0)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Sauvegarde chiffrée"
+        verbose_name_plural = "Sauvegardes chiffrées"

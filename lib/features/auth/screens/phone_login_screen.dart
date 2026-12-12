@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/services/otp_service.dart';
 import 'package:resume_plus_clean/features/auth/screens/otp_verification_screen.dart';
+import 'package:resume_plus_clean/features/auth/screens/account_recovery_screen.dart';
 import 'package:dio/dio.dart';
 
 class PhoneLoginScreen extends StatefulWidget {
@@ -38,7 +39,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   String _formatPhoneNumber(String phone) {
     // Nettoyer le numéro (supprimer espaces, tirets, etc.)
     String cleaned = phone.replaceAll(RegExp(r'[^\d+]'), '');
-    
+
     // Ajouter le préfixe +243 si nécessaire (RDC)
     if (!cleaned.startsWith('+')) {
       if (cleaned.startsWith('243')) {
@@ -49,23 +50,24 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         cleaned = '+243$cleaned';
       }
     }
-    
+
     return cleaned;
   }
 
   Future<void> _requestOtp() async {
     if (_formKey.currentState?.validate() ?? false) {
       FocusScope.of(context).unfocus();
-      
+
       setState(() {
         _isLoading = true;
       });
-      
+
       try {
-        String formattedPhone = _formatPhoneNumber(_phoneController.text.trim());
-        
+        String formattedPhone =
+            _formatPhoneNumber(_phoneController.text.trim());
+
         final result = await _otpService.requestOtp(formattedPhone);
-        
+
         if (result['success']) {
           if (mounted) {
             // Naviguer vers l'écran de vérification OTP
@@ -83,7 +85,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(result['error'] ?? 'Erreur lors de l\'envoi du code'),
+                content:
+                    Text(result['error'] ?? 'Erreur lors de l\'envoi du code'),
                 backgroundColor: AppTheme.error,
               ),
             );
@@ -126,7 +129,11 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                  colors: [
+                    AppTheme.primaryBlueDark,
+                    AppTheme.primaryBlue,
+                    AppTheme.primaryBlueLight
+                  ],
                 ),
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(32),
@@ -136,22 +143,26 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               child: Column(
                 children: [
                   Container(
-                    width: 70, height: 70,
+                    width: 70,
+                    height: 70,
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Icon(Icons.phone_android_rounded, color: Colors.white, size: 36),
+                    child: const Icon(Icons.phone_android_rounded,
+                        color: Colors.white, size: 36),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'Connexion par SMS',
-                    style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                        color: Colors.white, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Entrez votre numéro pour recevoir un code',
-                    style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14),
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.8), fontSize: 14),
                   ),
                 ],
               ),
@@ -176,19 +187,22 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     children: [
                       Text(
                         'Numéro de téléphone',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-\s]')),
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9+\-\s]')),
                         ],
                         decoration: InputDecoration(
                           hintText: '+243 XXX XXX XXX',
                           prefixIcon: const Icon(Icons.phone_outlined),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
                           helperText: 'Format: +243XXXXXXXXX ou 0XXXXXXXXX',
                           helperStyle: const TextStyle(fontSize: 12),
                         ),
@@ -197,17 +211,18 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                           if (value == null || value.trim().isEmpty) {
                             return 'Veuillez entrer votre numéro de téléphone';
                           }
-                          
-                          String cleaned = value.replaceAll(RegExp(r'[^\d+]'), '');
+
+                          String cleaned =
+                              value.replaceAll(RegExp(r'[^\d+]'), '');
                           if (cleaned.length < 10) {
                             return 'Numéro de téléphone invalide';
                           }
-                          
+
                           return null;
                         },
                       ),
                       const SizedBox(height: 24),
-                      
+
                       // Information sur le processus
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -220,7 +235,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                           children: [
                             Row(
                               children: [
-                                Icon(Icons.info_outline, color: AppTheme.primaryBlue, size: 20),
+                                Icon(Icons.info_outline,
+                                    color: AppTheme.primaryBlue, size: 20),
                                 const SizedBox(width: 8),
                                 Text(
                                   'Comment ça marche ?',
@@ -247,9 +263,9 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                           ],
                         ),
                       ),
-                      
+
                       const SizedBox(height: 24),
-                      
+
                       SizedBox(
                         height: 50,
                         child: ElevatedButton(
@@ -258,14 +274,32 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                             backgroundColor: AppTheme.primaryBlue,
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                           ),
                           child: _isLoading
                               ? const SizedBox(
-                                  width: 22, height: 22,
-                                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2.5, color: Colors.white),
                                 )
-                              : const Text('Recevoir le code SMS', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                              : const Text('Recevoir le code SMS',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const AccountRecoveryScreen(),
+                          ),
+                        ),
+                        child: const Text(
+                          'Récupérer mon compte sur un nouveau téléphone',
+                          textAlign: TextAlign.center,
                         ),
                       ),
                     ],

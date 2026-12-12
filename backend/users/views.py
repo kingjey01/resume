@@ -8,6 +8,8 @@ from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 from django.utils import timezone
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from .serializers import (
@@ -141,9 +143,21 @@ def update_profile_view(request):
     user = request.user
     profile = user.profile
     
-    # Update user fields
-    user_fields = ['first_name', 'last_name', 'email']
-    for field in user_fields:
+    # Update user fields (e-mail facultatif, validé et unique).
+    if 'email' in request.data:
+        email = (request.data.get('email') or '').strip()
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                return Response({'error': 'Adresse e-mail invalide'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if User.objects.filter(email__iexact=email).exclude(
+                    id=user.id).exists():
+                return Response({'error': 'Cette adresse e-mail est déjà utilisée'},
+                                status=status.HTTP_409_CONFLICT)
+        user.email = email
+    for field in ('first_name', 'last_name'):
         if field in request.data:
             setattr(user, field, request.data[field])
     user.save()

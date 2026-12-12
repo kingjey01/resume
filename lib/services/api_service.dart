@@ -2377,11 +2377,81 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> generateRecoveryCode() async {
+    final response = await _dio.post('/auth/recovery-code/');
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> recoveryCodeStatus() async {
+    final response = await _dio.get('/auth/recovery-code/status/');
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> verifyRecovery(
+      {required String publicId, required String recoveryCode}) async {
+    final response = await _dio.post('/auth/recovery/verify/', data: {
+      'public_id': publicId,
+      'recovery_code': recoveryCode,
+    });
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> recoveryRequestOtp(
+      {required String token, required String phone}) async {
+    final response = await _dio.post('/auth/recovery/request-otp/', data: {
+      'recovery_token': token,
+      'phone': phone,
+    });
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> recoveryRelink({
+    required String token,
+    required String phone,
+    required String otp,
+  }) async {
+    final response = await _dio.post('/auth/recovery/relink/', data: {
+      'recovery_token': token,
+      'phone': phone,
+      'otp': otp,
+    });
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<void> uploadBackup({
+    required String ciphertext,
+    required String salt,
+    required String sha256,
+    int version = 1,
+  }) async {
+    await _dio.put('/auth/backup/', data: {
+      'ciphertext': ciphertext,
+      'salt': salt,
+      'sha256': sha256,
+      'version': version,
+    });
+  }
+
+  Future<Map<String, dynamic>?> getBackup() async {
+    final response = await _dio.get('/auth/backup/');
+    final data = response.data as Map<String, dynamic>;
+    if (data['exists'] != true) return null;
+    return data;
+  }
+
+  Future<void> deleteBackup() async {
+    await _dio.delete('/auth/backup/');
+  }
+
+  Future<void> updateProfile(Map<String, dynamic> donnees) async {
+    await _dio.post('/auth/profile/update/', data: donnees);
+  }
+
   Future<Map<String, dynamic>> syncPush(
       List<Map<String, dynamic>> operations) async {
     try {
-      final response = await _dio.post('/courses/sync/push/',
-          data: {'operations': operations});
+      final response = await _dio
+          .post('/courses/sync/push/', data: {'operations': operations});
       return response.data as Map<String, dynamic>;
     } catch (e) {
       throw ApiException(getErrorMessage(e),
@@ -2402,8 +2472,8 @@ class ApiService {
 
   Future<Map<String, dynamic>?> checkCourseDuplicate(String nom) async {
     try {
-      final response = await _dio.get('/courses/check-duplicate/',
-          queryParameters: {'nom': nom});
+      final response = await _dio
+          .get('/courses/check-duplicate/', queryParameters: {'nom': nom});
       final data = response.data as Map<String, dynamic>;
       return data['duplicate'] as Map<String, dynamic>?;
     } catch (e) {
