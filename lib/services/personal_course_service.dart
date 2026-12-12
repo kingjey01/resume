@@ -24,8 +24,9 @@ class PersonalCourseService {
   Future<List<Map<String, dynamic>>> listCourses() async {
     await sync();
     final locaux = await listCoursesLocal();
-    locaux.sort((a, b) =>
-        (b['updated_at'] ?? '').toString().compareTo((a['updated_at'] ?? '').toString()));
+    locaux.sort((a, b) => (b['updated_at'] ?? '')
+        .toString()
+        .compareTo((a['updated_at'] ?? '').toString()));
     return locaux;
   }
 
@@ -209,12 +210,30 @@ class PersonalCourseService {
   static String _normaliser(String texte) {
     var valeur = texte.trim().toLowerCase();
     const accents = {
-      'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a',
-      'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
-      'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i',
-      'ó': 'o', 'ò': 'o', 'ô': 'o', 'ö': 'o', 'õ': 'o',
-      'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u',
-      'ç': 'c', 'ñ': 'n',
+      'à': 'a',
+      'â': 'a',
+      'ä': 'a',
+      'á': 'a',
+      'ã': 'a',
+      'é': 'e',
+      'è': 'e',
+      'ê': 'e',
+      'ë': 'e',
+      'í': 'i',
+      'ì': 'i',
+      'î': 'i',
+      'ï': 'i',
+      'ó': 'o',
+      'ò': 'o',
+      'ô': 'o',
+      'ö': 'o',
+      'õ': 'o',
+      'ú': 'u',
+      'ù': 'u',
+      'û': 'u',
+      'ü': 'u',
+      'ç': 'c',
+      'ñ': 'n',
     };
     accents.forEach((accent, sans) => valeur = valeur.replaceAll(accent, sans));
     valeur = valeur.replaceAll(RegExp(r'\s+'), ' ');
