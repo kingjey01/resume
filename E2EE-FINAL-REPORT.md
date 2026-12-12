@@ -55,8 +55,9 @@ CEK → AES-256-GCM → blob (nonce + ciphertext + tag)
 | 7 | Audit, restauration, purge conditionnelle | OK, 7 tests |
 | 8 | Feature flag, runbook de déploiement | OK, 3 tests |
 
-Tests backend `users` : **80/80 OK**. Vecteurs Python **10/10**, Dart
-**10/10**. Flutter : **167/167 OK** (dont 4 tests de sauvegarde HKDF). `manage.py check` et
+Tests backend `users` : **84/84 OK** (dont 4 tests de rotation). Vecteurs
+Python **11/11**, Dart **11/11**. Flutter : **168/168 OK** (dont 4 tests de
+sauvegarde HKDF). `manage.py check` et
 `makemigrations --check` : OK.
 
 ---
@@ -99,8 +100,9 @@ Tests backend `users` : **80/80 OK**. Vecteurs Python **10/10**, Dart
 5. **QCM et tentatives** : migrés mais non purgeables par l'outil actuel.
 6. **UI** : les écrans existants de résumés/QCM n'affichent pas encore le
    coffre E2EE ; le service et l'écran de coffre sont disponibles.
-7. **Rotation de clé** : publication d'une nouvelle enveloppe possible, mais le
-   ré-emballage automatisé des CEK reste à faire.
+7. **Rotation de clé** : implémentée (preuve HKDF, rewrap de toutes les CEK,
+   version d'enveloppe +1) ; la rotation du **code de récupération** reste
+   bloquée tant que l'E2EE est actif.
 8. **Sauvegardes historiques** : contiennent encore du texte clair, non
    réécrivable ; politique de rétention à documenter.
 9. **Performance** : recherche locale en mémoire, pas encore de test de volume.

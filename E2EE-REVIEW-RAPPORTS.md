@@ -7,16 +7,16 @@ Les points critiques et les points M1–M3 ont été corrigés après la revue :
 | Point | Correction appliquée | Tests |
 |---|---|---|
 | C1 | `POST /recovery-code/` refuse (409, `e2ee_key_active`) si une enveloppe UMK existe ; l'UI ne propose plus la rotation quand E2EE est actif | test ajouté |
-| C2 | Toute `key_version` différente de l'existante est refusée (409, `e2ee_rotation_unavailable`) ; l'enveloppe n'est plus écrasée | test rotation mis à jour |
+| C2 | Rotation complète implémentée : preuve HKDF de l'ancienne UMK, rewrap obligatoire de **toutes** les CEK, version d'enveloppe +1, `key_version` de contenu stable (AAD inchangé). Sans preuve ou rewrap incomplet → refus | 4 tests dédiés |
 | H1 | La sauvegarde dérive sa clé de l'UMK par HKDF-SHA256 (`backup_crypto.dart`) ; plus de PBKDF2 sur le code ; tests aller-retour/altération/mauvais sel | 4 tests Dart |
-| M1 | Bouton « Mettre à jour la clé » remplacé par « Clé active (rotation indisponible) », désactivé | — |
+| M1 | Bouton « Rotation de la clé » avec confirmation et code, puis synchronisation des blobs | — |
 | M2 | La purge remplace le titre par « Résumé migré (chiffré) » | test mis à jour |
 | M3 | `finaliser_job` vide le texte du résumé au lieu de supprimer la ligne (préserve les QCM liés) | test mis à jour |
 
-Résultat : les blockers C1, C2 et H1 sont levés. Tests après corrections :
-backend `users` **80/80**, Flutter **167/167**, dont 4 tests de sauvegarde
-HKDF. La rotation complète de clé reste volontairement indisponible jusqu'à
-l'implémentation du rewrap des CEK.
+Résultat : les blockers C1, C2 et H1 sont levés. La rotation complète (preuve,
+rewrap, version) est désormais disponible. Tests après corrections : backend
+`users` **84/84**, Flutter 168/168, dont 4 tests de sauvegarde HKDF et
+4 tests de rotation.
 
 Date : 2026-12-12
 Périmètre : `ARCHITECTURE-E2EE-MUHTASARI.md`, `E2EE-FORMAT-v1.md`,

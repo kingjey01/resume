@@ -38,12 +38,88 @@ class E2eeKeyService {
       ownerPublicId: await _publicId(),
     );
     final verifier = await _verifier(umk);
+    final rotationVerifier = await _rotationVerifier(umk);
     final publiee = await _api.putKeyEnvelope({
       ...enveloppe,
       'verifier_hash': verifier,
+      'rotation_verifier_hash': rotationVerifier,
     });
     await _storage.writeSecure(_umkKey, base64Encode(umk));
     return publiee;
+  }
+
+  /// Rotation complète : preuve de l'ancienne UMK, rewrap de toutes les CEK,
+  /// publication de la nouvelle enveloppe, stockage de la nouvelle UMK.
+  Future<Map<String, dynamic>> rotationComplete(String secret) async {
+    final ancienne = await umkLocale();
+    if (ancienne == null) {
+      throw ApiException(
+        'Déverrouillez la clé actuelle avant la rotation.',
+        type: ApiExceptionType.server,
+      );
+    }
+    final serveur = await _api.getKeyEnvelope();
+    if (serveur['exists'] != true) {
+      throw ApiException('Aucune enveloppe à faire tourner',
+          type: ApiExceptionType.server);
+    }
+    final version = (serveur['key_version'] as int?) ?? 1;
+    final nouvelle = randomBytes(32);
+    final nouvelleVersion = version + 1;
+
+    final pull = await _api.pullEncryptedContents();
+    final rewraps = <Map<String, dynamic>>[];
+    for (final item in (pull['contents'] as List?) ?? []) {
+      final contenu = Map<String, dynamic>.from(item as Map);
+      if (contenu['deleted'] == true) continue;
+      final contentId = contenu['content_id'] as String;
+      final kind = contenu['kind'] as String;
+      final contentVersion = contenu['key_version'] as int;
+      final cek = await aesGcmDecrypt(
+        base64Decode(contenu['wrapped_cek'] as String),
+        ancienne,
+        utf8.encode(aadWrap(contentId, kind, contentVersion)),
+        base64Decode(contenu['wrap_nonce'] as String),
+      );
+      final nonce = randomBytes(12);
+      final emballee = await aesGcmEncrypt(
+        cek,
+        nouvelle,
+        utf8.encode(aadWrap(contentId, kind, contentVersion)),
+        nonce,
+      );
+      rewraps.add({
+        'content_id': contentId,
+        'wrapped_cek': base64Encode(emballee),
+        'wrap_nonce': base64Encode(nonce),
+        'key_version': contentVersion,
+      });
+    }
+
+    final enveloppe = await createKeyEnvelope(
+      secret: secret,
+      umk: nouvelle,
+      ownerPublicId: await _publicId(),
+      keyVersion: nouvelleVersion,
+    );
+    final proof = await deriverRotationAuth(ancienne);
+    final resultat = await _api.rotateKeyEnvelope({
+      'rotation_proof': base64Encode(proof),
+      'new_envelope': {
+        ...enveloppe,
+        'verifier_hash': await _verifier(nouvelle),
+        'rotation_verifier_hash': await _rotationVerifier(nouvelle),
+      },
+      'rewrapped_contents': rewraps,
+    });
+    await _storage.writeSecure(_umkKey, base64Encode(nouvelle));
+    return resultat;
+  }
+
+  Future<String> _rotationVerifier(List<int> umk) async {
+    final auth = await deriverRotationAuth(umk);
+    final hash = await Sha256().hash(auth);
+    return hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   /// Déverrouille l'UMK sur cet appareil avec le secret de récupération.

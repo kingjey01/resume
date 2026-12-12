@@ -40,6 +40,7 @@ urlpatterns = [
 
     # Enveloppe de clé E2EE (UMK emballée)
     path('e2ee/key/', e2ee_views.key_envelope, name='e2ee-key-envelope'),
+    path('e2ee/key/rotate/', e2ee_views.rotate_key, name='e2ee-key-rotate'),
 
     # Blobs de contenus chiffrés E2EE
     path('e2ee/content/push/', e2ee_views.content_push,

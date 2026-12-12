@@ -53,6 +53,16 @@ void main() {
     expect(hexHash, vectors['verifier_hash']);
   });
 
+  test('preuve de rotation identique à Python', () async {
+    final umk = _fromHex(vectors['umk_hex'] as String);
+    final auth = await deriverRotationAuth(umk);
+    expect(base64Encode(auth), vectors['rotation_auth_b64']);
+    final hash = await Sha256().hash(auth);
+    final hexHash =
+        hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    expect(hexHash, vectors['rotation_verifier_hash']);
+  });
+
   test('déchiffrement d’un job IA éphémère (X25519)', () async {
     final job = vectors['job'] as Map<String, dynamic>;
     final seed = _fromHex(job['client_private_key_hex'] as String);

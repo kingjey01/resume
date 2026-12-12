@@ -82,6 +82,10 @@ def _aad_wrap(content_id, kind, key_version):
             .encode('utf-8'))
 
 
+def aad_emballage(content_id, kind, key_version):
+    return _aad_wrap(content_id, kind, key_version)
+
+
 def chiffrer(plaintext, cle, aad, nonce=None):
     nonce = nonce or secrets.token_bytes(12)
     return nonce, AESGCM(cle).encrypt(nonce, plaintext, aad)
@@ -231,3 +235,11 @@ def generer_paire_x25519():
         format=serialization.PublicFormat.Raw,
     )
     return privee, publique
+
+
+def deriver_rotation_auth(umk):
+    """Jeton de preuve pour la rotation d'UMK (jamais l'UMK elle-même)."""
+    return HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=None,
+        info=b'muhtasari-e2ee-rotation-auth',
+    ).derive(umk)

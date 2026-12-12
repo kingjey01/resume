@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/backup_service.dart';
 import 'package:resume_plus_clean/services/e2ee/e2ee_key_service.dart';
+import 'package:resume_plus_clean/services/e2ee/e2ee_content_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 /// Sécurité du compte : e-mail facultatif, code de récupération personnel et
@@ -84,6 +85,55 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
         _e2eeLocal = true;
       });
       _message('Chiffrement de bout en bout activé');
+    } catch (e) {
+      _message(ApiService.getErrorMessage(e), erreur: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _rotationCle() async {
+    final code = _codeCtrl.text.trim();
+    if (code.length < 12) {
+      _message('Saisissez votre code de récupération pour la rotation',
+          erreur: true);
+      return;
+    }
+    final confirme = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rotation de la clé'),
+        content: const Text(
+          'La clé maîtresse sera remplacée et tous vos contenus chiffrés '
+          'seront ré-emballés. Conservez votre code de récupération : il '
+          'reste nécessaire pour déverrouiller la nouvelle clé.\n\n'
+          'Cette opération est irréversible.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Faire tourner la clé'),
+          ),
+        ],
+      ),
+    );
+    if (confirme != true) return;
+
+    setState(() => _busy = true);
+    try {
+      final contenu = E2eeContentService();
+      await contenu.sync();
+      await _e2ee.rotationComplete(code);
+      await contenu.sync();
+      setState(() {
+        _e2eeActive = true;
+        _e2eeLocal = true;
+      });
+      _message('Clé tournée et contenus ré-emballés');
     } catch (e) {
       _message(ApiService.getErrorMessage(e), erreur: true);
     } finally {
@@ -380,15 +430,13 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed:
-                                    _e2eeActive || _busy ? null : _activerE2ee,
-                                child: Text(_e2eeActive
-                                    ? 'Clé active (rotation indisponible)'
-                                    : 'Activer'),
+                            if (!_e2eeActive)
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: _busy ? null : _activerE2ee,
+                                  child: const Text('Activer'),
+                                ),
                               ),
-                            ),
                             if (_e2eeActive && !_e2eeLocal) ...[
                               const SizedBox(width: 12),
                               Expanded(
@@ -398,6 +446,13 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                                 ),
                               ),
                             ],
+                            if (_e2eeActive && _e2eeLocal)
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _busy ? null : _rotationCle,
+                                  child: const Text('Rotation de la clé'),
+                                ),
+                              ),
                           ],
                         ),
                       ],

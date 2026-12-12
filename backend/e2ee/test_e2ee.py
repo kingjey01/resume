@@ -42,6 +42,15 @@ class E2eeVectorTests(unittest.TestCase):
         ).hexdigest()
         self.assertEqual(attendu, self.v['verifier_hash'])
 
+    def test_preuve_de_rotation(self):
+        import base64
+        import hashlib
+        auth = core.deriver_rotation_auth(bytes.fromhex(self.v['umk_hex']))
+        self.assertEqual(base64.b64encode(auth).decode(),
+                         self.v['rotation_auth_b64'])
+        self.assertEqual(hashlib.sha256(auth).hexdigest(),
+                         self.v['rotation_verifier_hash'])
+
     def test_job_ephemere(self):
         from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
         job = self.v['job']

@@ -107,6 +107,15 @@ String aadWrap(String contentId, String kind, int keyVersion) =>
     '$formatWrap|$contentId|$kind|$keyVersion';
 
 /// Chiffre et concatène ciphertext || tag (format AES-GCM de Python).
+Future<List<int>> deriverRotationAuth(List<int> umk) async {
+  final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
+  final cle = await hkdf.deriveKey(
+    secretKey: SecretKey(umk),
+    info: utf8.encode('muhtasari-e2ee-rotation-auth'),
+  );
+  return cle.extractBytes();
+}
+
 String aadJob(String jobId) => 'muhtasari-e2ee-job-v1|$jobId';
 
 Future<SimpleKeyPair> newX25519KeyPairFromSeed(List<int> seed) =>

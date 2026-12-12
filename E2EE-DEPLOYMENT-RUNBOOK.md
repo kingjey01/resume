@@ -67,7 +67,7 @@ backend/backend/settings.py          (fichier de production réel du serveur ; a
 Migrations :
 
 ```
-users.0015 → users.0022
+users.0015 → users.0023
 courses.0035 → courses.0037
 ```
 
@@ -102,6 +102,13 @@ Aucun contenu n'est migré ni purgé à ce stade.
    stockés, les endpoints se désactivent).
 
 ---
+
+## 5bis. Rotation de clé
+
+La rotation est disponible dans « Sécurité du compte → Rotation de la clé ».
+Elle exige le code de récupération et ré-emballe tous les blobs. En cas
+d'échec, rien n'est modifié. Sauvegarder la base avant toute rotation en
+production.
 
 ## 6. Procédure de purge réelle (après validation écrite uniquement)
 

@@ -160,3 +160,6 @@ android/key.properties
 
 # Transcriptions de production (hôte, chemins, commandes internes)
 backend/result_production.md
+
+# Vecteurs de test E2EE publics (non secrets)
+!test/fixtures/e2ee_vectors.json

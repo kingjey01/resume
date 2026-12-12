@@ -340,6 +340,9 @@ class UserKeyEnvelope(models.Model):
     # SHA-256 de « muhtasari-e2ee-verifier-v1|UMK » : preuve de possession sans
     # jamais stocker l'UMK elle-même (256 bits → non inversible).
     verifier_hash = models.CharField(max_length=64)
+    # SHA-256 de HKDF(UMK, « rotation-auth ») : autorise une rotation de clé
+    # sans que le serveur ne voie jamais l'UMK.
+    rotation_verifier_hash = models.CharField(max_length=64, blank=True, default='')
     activated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

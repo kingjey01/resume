@@ -2405,6 +2405,12 @@ class ApiService {
     return response.data as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> rotateKeyEnvelope(
+      Map<String, dynamic> payload) async {
+    final response = await _dio.post('/auth/e2ee/key/rotate/', data: payload);
+    return response.data as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> getKeyEnvelope() async {
     final response = await _dio.get('/auth/e2ee/key/');
     return response.data as Map<String, dynamic>;

@@ -80,6 +80,7 @@ def _enveloppe_json(enveloppe):
         'wrapped_umk': enveloppe.wrapped_umk,
         'wrap_nonce': enveloppe.wrap_nonce,
         'verifier_hash': enveloppe.verifier_hash,
+        'rotation_verifier_hash': enveloppe.rotation_verifier_hash,
         'activated_at': (
             enveloppe.activated_at.isoformat()
             if enveloppe.activated_at else None
@@ -140,6 +141,14 @@ def key_envelope(request):
             'error': 'verifier_hash doit être un SHA-256 hexadécimal'
         }, status=status.HTTP_400_BAD_REQUEST)
 
+    rotation_verifier = (data.get('rotation_verifier_hash') or '').strip().lower()
+    if rotation_verifier and (
+            len(rotation_verifier) != 64 or
+            any(c not in '0123456789abcdef' for c in rotation_verifier)):
+        return Response({
+            'error': 'rotation_verifier_hash doit être un SHA-256 hexadécimal'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
     if existante is not None:
         if version != existante.key_version:
             return Response({
@@ -173,6 +182,8 @@ def key_envelope(request):
     enveloppe.wrapped_umk = data['wrapped_umk']
     enveloppe.wrap_nonce = data['wrap_nonce']
     enveloppe.verifier_hash = verifier
+    if rotation_verifier:
+        enveloppe.rotation_verifier_hash = rotation_verifier
     if enveloppe.activated_at is None:
         enveloppe.activated_at = timezone.now()
     enveloppe.save()
@@ -510,3 +521,145 @@ def migration_cancel(request):
     from .e2ee_migration import annuler
     items = request.data.get('items') or []
     return Response({'cancelled': annuler(request.user, items)})
+
+
+# ── Rotation complète de l'UMK (étape post-revue) ──────────────────────────
+
+def _valider_enveloppe_rotation(data, profile, version_attendue):
+    if data.get('format') != FORMAT_ATTENDU:
+        return None, 'Format d’enveloppe inconnu'
+    owner = (data.get('owner_public_id') or '').strip().upper()
+    if not profile.public_id or owner != profile.public_id:
+        return None, "L'identifiant public ne correspond pas au compte"
+    try:
+        version = int(data.get('key_version'))
+    except (TypeError, ValueError):
+        return None, 'key_version invalide'
+    if version != version_attendue:
+        return None, 'Version de rotation invalide'
+    erreur_kdf = _valider_kdf(data.get('kdf'))
+    if erreur_kdf:
+        return None, erreur_kdf
+    if _b64(data.get('wrapped_umk'), LONGUEUR_UMK_EMBALLEE) is None:
+        return None, 'wrapped_umk invalide'
+    if _b64(data.get('wrap_nonce'), LONGUEUR_NONCE) is None:
+        return None, 'wrap_nonce invalide'
+    verifier = (data.get('verifier_hash') or '').strip().lower()
+    rotation_verifier = (data.get('rotation_verifier_hash') or '').strip().lower()
+    for nom, valeur in (('verifier_hash', verifier),
+                        ('rotation_verifier_hash', rotation_verifier)):
+        if len(valeur) != 64 or any(c not in '0123456789abcdef' for c in valeur):
+            return None, f'{nom} invalide'
+    return {
+        'format': FORMAT_ATTENDU,
+        'owner_public_id': owner,
+        'key_version': version,
+        'kdf': data['kdf'],
+        'wrapped_umk': data['wrapped_umk'],
+        'wrap_nonce': data['wrap_nonce'],
+        'verifier_hash': verifier,
+        'rotation_verifier_hash': rotation_verifier,
+    }, None
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+@e2ee_required
+def rotate_key(request):
+    """Rotation UMK : preuve de l'ancienne clé + rewrap de toutes les CEK."""
+    import hmac as hmac_lib
+
+    profile = request.user.profile
+    existante = UserKeyEnvelope.objects.filter(user=request.user).first()
+    if existante is None:
+        return Response({'error': 'Aucune clé E2EE à faire tourner'},
+                        status=status.HTTP_404_NOT_FOUND)
+    if not existante.rotation_verifier_hash:
+        return Response({
+            'error': 'Rotation indisponible : clé créée sans preuve de rotation',
+            'code': 'e2ee_rotation_not_provisioned',
+        }, status=status.HTTP_409_CONFLICT)
+
+    try:
+        preuve = base64.b64decode(request.data.get('rotation_proof') or '',
+                                  validate=True)
+    except (binascii.Error, ValueError):
+        return Response({'error': 'rotation_proof invalide'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if len(preuve) != 32:
+        return Response({'error': 'rotation_proof doit faire 32 octets'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    empreinte = hashlib.sha256(preuve).hexdigest()
+    if not hmac_lib.compare_digest(empreinte, existante.rotation_verifier_hash):
+        return Response({'error': 'Preuve de rotation invalide'},
+                        status=status.HTTP_403_FORBIDDEN)
+
+    nouvelle, erreur = _valider_enveloppe_rotation(
+        request.data.get('new_envelope') or {}, profile,
+        existante.key_version + 1)
+    if erreur:
+        return Response({'error': erreur},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    rewraps = request.data.get('rewrapped_contents') or []
+    if not isinstance(rewraps, list):
+        return Response({'error': 'rewrapped_contents invalide'},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    blobs = {str(b.content_id): b for b in EncryptedContent.objects.filter(
+        user=request.user, deleted=False)}
+    fournis = {}
+    for item in rewraps:
+        try:
+            cid = str(uuid.UUID(str(item.get('content_id'))))
+        except (TypeError, ValueError):
+            return Response({'error': 'content_id invalide'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if cid not in blobs:
+            return Response({'error': f'Contenu inconnu: {cid}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if _b64(item.get('wrapped_cek'), LONGUEUR_CEK_EMBALLEE) is None:
+            return Response({'error': f'wrapped_cek invalide: {cid}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if _b64(item.get('wrap_nonce'), LONGUEUR_NONCE) is None:
+            return Response({'error': f'wrap_nonce invalide: {cid}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            version = int(item.get('key_version'))
+        except (TypeError, ValueError):
+            return Response({'error': f'key_version invalide: {cid}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        # `key_version` du blob est la version de FORMAT du contenu : elle
+        # ne change pas lors d'une rotation d'UMK, sinon l'AAD du chiffré
+        # changerait et le contenu deviendrait indéchiffrable.
+        if version != blobs[cid].key_version:
+            return Response({'error': f'Version de contenu invalide: {cid}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        fournis[cid] = item
+
+    if set(fournis) != set(blobs):
+        manquants = sorted(set(blobs) - set(fournis))
+        return Response({
+            'error': 'Tous les contenus doivent être ré-emballés',
+            'missing': manquants,
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    with transaction.atomic():
+        for cid, item in fournis.items():
+            EncryptedContent.objects.filter(
+                user=request.user, content_id=cid, deleted=False,
+            ).update(
+                wrapped_cek=item['wrapped_cek'],
+                wrap_nonce=item['wrap_nonce'],
+                updated_at=timezone.now(),
+            )
+        existante.owner_public_id = nouvelle['owner_public_id']
+        existante.key_version = nouvelle['key_version']
+        existante.kdf = nouvelle['kdf']
+        existante.wrapped_umk = nouvelle['wrapped_umk']
+        existante.wrap_nonce = nouvelle['wrap_nonce']
+        existante.verifier_hash = nouvelle['verifier_hash']
+        existante.rotation_verifier_hash = nouvelle['rotation_verifier_hash']
+        existante.save()
+
+    return Response({'exists': True, **_enveloppe_json(existante)})

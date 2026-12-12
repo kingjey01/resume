@@ -1,0 +1,66 @@
+{
+  "format": "muhtasari-e2ee-vectors-v1",
+  "note": "Valeurs de test publiques — ne jamais utiliser en production.",
+  "recovery_secret": "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-67AB",
+  "recovery_secret_normalized": "ABCDEFGHJKLMNPQRSTUVWXYZ234567AB",
+  "recovery_secret_formatted": "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-67AB",
+  "kdf": {
+    "name": "argon2id",
+    "memory_kib": 65536,
+    "iterations": 3,
+    "parallelism": 1,
+    "salt_b64": "AAECAwQFBgcICQoLDA0ODw=="
+  },
+  "kek_hex": "2d67fd0b49c800ede873018b522eb81ef2652459e334defd4f472ff0822bc188",
+  "owner_public_id": "XS4F2K",
+  "key_version": 1,
+  "umk_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "verifier_hash": "7be7b66ef109cc804d0e9cd76974d222b5f2af068edf6b443b268cb2ca37f2da",
+  "rotation_auth_b64": "n7phMz0EIlJd/3UaRFcKU04R+r7klh99zwUrL6vf9r8=",
+  "rotation_verifier_hash": "ed0810c2d4a9e9d51c849db0a4547d93126cf9d0796882023874d3ac43321126",
+  "key_envelope": {
+    "format": "muhtasari-e2ee-key-v1",
+    "owner_public_id": "XS4F2K",
+    "key_version": 1,
+    "kdf": {
+      "name": "argon2id",
+      "memory_kib": 65536,
+      "iterations": 3,
+      "parallelism": 1,
+      "salt": "AAECAwQFBgcICQoLDA0ODw=="
+    },
+    "wrapped_umk": "FENrTR2tB6ZW82JOoobtNTSkoBubohcyvKEhod4nHVSJMwbGzhVCiKL6Pbkk5asE",
+    "wrap_nonce": "AAECAwQFBgcICQoL"
+  },
+  "key_envelope_aad": "muhtasari-e2ee-key-v1|XS4F2K|1",
+  "job": {
+    "job_id": "22222222-3333-4444-5555-666666666666",
+    "client_private_key_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+    "client_public_key_b64": "2J47rXlDfb7Z+ENBgwT0YP8Fx/6B/kqVd6gEy5Nn/2Y=",
+    "server_public_key_b64": "eaYx7t4b+cmPEgMs3q3Q56B5OY/HhriMyEbsia+FpRo=",
+    "nonce_b64": "wMHCw8TFxsfIycrL",
+    "plaintext_utf8": "Résultat IA confidentiel — job E2EE",
+    "ciphertext_b64": "5x9HJEQ1exWlfDkIJEKUxH/15HYmW8PzHM7MIwas6gyv2pAZqR+LVoUhtCDCcZCrFzUvzM2h"
+  },
+  "content": {
+    "content_id": "11111111-2222-3333-4444-555555555555",
+    "kind": "summary",
+    "plaintext_utf8": "Résumé personnel — test E2EE",
+    "cek_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "nonce_b64": "oKGio6Slpqeoqaqr",
+    "wrap_nonce_b64": "sLGys7S1tre4ubq7",
+    "aad": "muhtasari-e2ee-content-v1|11111111-2222-3333-4444-555555555555|summary|1",
+    "wrap_aad": "muhtasari-e2ee-wrap-v1|11111111-2222-3333-4444-555555555555|summary|1",
+    "blob": {
+      "format": "muhtasari-e2ee-content-v1",
+      "content_id": "11111111-2222-3333-4444-555555555555",
+      "kind": "summary",
+      "owner_public_id": "XS4F2K",
+      "key_version": 1,
+      "nonce": "oKGio6Slpqeoqaqr",
+      "ciphertext": "LP8NR7G6QwOBWMjIVTIYyPQT4eW8IAZWauG/2ZZU6r0A/fjT+VhSCwSqTTwMbaar",
+      "wrapped_cek": "uXR4iMjonXhv0b2J4XCm7bQNe+EhG7kCZve4ymC/zCljKzHuQC8xuttwSSk8Bv8i",
+      "wrap_nonce": "sLGys7S1tre4ubq7"
+    }
+  }
+}

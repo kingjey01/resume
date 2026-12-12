@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from e2ee.core import (
     FORMAT_CONTENT, FORMAT_KEY, FORMAT_WRAP,
     chiffrer_pour_client, creer_blob, creer_enveloppe_cle, deriver_kek,
+    deriver_rotation_auth,
     formater_secret, normaliser_secret, ouvrir_blob, ouvrir_enveloppe_cle,
 )
 
@@ -63,6 +64,10 @@ vectors = {
     'umk_hex': UMK.hex(),
     'verifier_hash': hashlib.sha256(
         b'muhtasari-e2ee-verifier-v1|' + UMK).hexdigest(),
+    'rotation_auth_b64': base64.b64encode(
+        deriver_rotation_auth(UMK)).decode(),
+    'rotation_verifier_hash': hashlib.sha256(
+        deriver_rotation_auth(UMK)).hexdigest(),
     'key_envelope': enveloppe,
     'key_envelope_aad': f'{FORMAT_KEY}|{OWNER}|1',
     'job': {
