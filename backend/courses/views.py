@@ -108,12 +108,16 @@ def _sessions_audio_visibles(user):
     if not profile.universite or not profile.promotion or not profile.filiere:
         return Session.objects.none()
 
-    return _sessions_optimisees(queryset.filter(
+    partage = Q(
         course__universites=profile.universite,
         course__promotions=profile.promotion,
         course__filieres=profile.filiere,
         course__is_archived=False,
-    ).distinct())
+    )
+    personnel = Q(course__scope='personal', course__owner=user)
+    return _sessions_optimisees(
+        queryset.filter(partage | personnel).distinct()
+    )
 
 
 class SummaryPurchasedIdsMixin:
@@ -245,13 +249,11 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
             return f'user:{request.user.id}'
         if profile.is_admin:
             return 'admin'
+        # La liste peut contenir les cours personnels de l'utilisateur : une
+        # clé par utilisateur est obligatoire pour ne jamais les partager.
         if not profile.universite or not profile.promotion or not profile.filiere:
             return f'user:{request.user.id}'
-        return (
-            f'{profile.universite_id}:'
-            f'{profile.promotion_id}:'
-            f'{profile.filiere_id}'
-        )
+        return f'user:{request.user.id}'
 
     serializer_class = CourseSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -276,16 +278,19 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
         if profile.is_admin:
             return _courses_optimises()
 
-        # Filtrage strict par université, promotion et filière
+        personnel = Q(scope='personal', owner=self.request.user)
         if not profile.universite or not profile.promotion or not profile.filiere:
-            return Course.objects.none()
+            return _courses_optimises().filter(personnel).distinct()
 
-        return _courses_optimises().filter(
+        partage = Q(
+            scope='shared',
             universites=profile.universite,
             promotions=profile.promotion,
             filieres=profile.filiere,
             is_archived=False,
-        ).distinct()
+        )
+        return _courses_optimises().filter(personnel | partage).distinct()
+
     def perform_create(self, serializer):
         """Assigner automatiquement l'université, promotion et filière lors de la création"""
         profile = self.request.user.profile
@@ -301,20 +306,33 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
         # faux, et bloquerait des cours légitimes. On refuse donc le doublon
         # réel, pas deux homonymes.
         nom = (serializer.validated_data.get('nom') or '').strip()
+
+        # Prompt 3 : un étudiant crée des cours dans son espace personnel ;
+        # un CP/ADMIN conserve la création partagée par cohorte.
+        est_personnel = profile.groupe not in ('CP', 'ADMIN')
         if nom:
-            doubles = Course.objects.filter(nom__iexact=nom)
-            if profile.universite:
-                doubles = doubles.filter(universites=profile.universite)
-            if profile.filiere:
-                doubles = doubles.filter(filieres=profile.filiere)
-            if profile.promotion:
-                doubles = doubles.filter(promotions=profile.promotion)
-            existant = doubles.first()
-            if existant:
-                raise exceptions.ValidationError({
-                    'nom': f'Le cours « {existant.nom} » existe déjà dans votre '
-                           'établissement, pour cette filière et cette promotion.'
-                })
+            if est_personnel:
+                from .personal import doublon_personnel
+                existant = doublon_personnel(self.request.user, nom)
+                if existant:
+                    raise exceptions.ValidationError({
+                        'nom': f'Le cours « {existant.nom} » existe déjà dans '
+                               'votre espace personnel.'
+                    })
+            else:
+                doubles = Course.objects.filter(nom__iexact=nom)
+                if profile.universite:
+                    doubles = doubles.filter(universites=profile.universite)
+                if profile.filiere:
+                    doubles = doubles.filter(filieres=profile.filiere)
+                if profile.promotion:
+                    doubles = doubles.filter(promotions=profile.promotion)
+                existant = doubles.first()
+                if existant:
+                    raise exceptions.ValidationError({
+                        'nom': f'Le cours « {existant.nom} » existe déjà dans votre '
+                               'établissement, pour cette filière et cette promotion.'
+                    })
 
         course = serializer.save(
             # L'AUTEUR, ENREGISTRÉ À LA CRÉATION (2026-10-14) : c'est ce champ
@@ -322,15 +340,18 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
             # modification/suppression par le créateur. Sans lui, seul un
             # administrateur pouvait supprimer un cours.
             created_by=self.request.user,
+            owner=self.request.user if est_personnel else None,
+            scope='personal' if est_personnel else 'shared',
             university=profile.universite.nom if profile.universite else '',
             filiere=profile.filiere.nom if profile.filiere else ''
         )
-        if profile.universite:
-            course.universites.add(profile.universite)
-        if profile.promotion:
-            course.promotions.add(profile.promotion)
-        if profile.filiere:
-            course.filieres.add(profile.filiere)
+        if not est_personnel:
+            if profile.universite:
+                course.universites.add(profile.universite)
+            if profile.promotion:
+                course.promotions.add(profile.promotion)
+            if profile.filiere:
+                course.filieres.add(profile.filiere)
 
         # === Mode ONBOARDING uniquement : auto-créer une Dispense si un professeur existe ===
         # Le flag is_onboarding est envoyé par le frontend pendant le parcours de première connexion.
@@ -394,16 +415,18 @@ class CourseDetailView(generics.RetrieveUpdateDestroyAPIView):
         if profile.is_admin:
             return _courses_optimises()
 
-        # Filtrage strict
+        personnel = Q(scope='personal', owner=self.request.user)
         if not profile.universite or not profile.promotion or not profile.filiere:
-            return Course.objects.none()
+            return _courses_optimises().filter(personnel).distinct()
 
-        return _courses_optimises().filter(
+        partage = Q(
+            scope='shared',
             universites=profile.universite,
             promotions=profile.promotion,
             filieres=profile.filiere,
             is_archived=False,
-        ).distinct()
+        )
+        return _courses_optimises().filter(personnel | partage).distinct()
 
 
 class SessionListCreateView(generics.ListCreateAPIView):
@@ -553,17 +576,24 @@ class SummaryListCreateView(SummaryPurchasedIdsMixin, generics.ListCreateAPIView
         #         is_validated=True
         #     ).distinct()
 
-        # Étudiant voit uniquement les résumés validés de son université/promotion/filière
+        # Résumés partagés validés de la cohorte + résumés personnels du user.
+        personnel = Q(course__scope='personal', course__owner=self.request.user)
         if not profile.universite or not profile.promotion or not profile.filiere:
-            return Summary.objects.none()
+            return _summaries_optimises(
+                Summary.objects.filter(personnel)
+            ).distinct()
 
-        return _summaries_optimises(Summary.objects.filter(
+        partage = Q(
+            course__scope='shared',
             course__universites=profile.universite,
             course__promotions=profile.promotion,
             course__filieres=profile.filiere,
             course__is_archived=False,
-            is_validated=True
-        )).distinct()
+            is_validated=True,
+        )
+        return _summaries_optimises(
+            Summary.objects.filter(personnel | partage)
+        ).distinct()
 
 
 class SummaryDetailView(SummaryPurchasedIdsMixin, generics.RetrieveUpdateDestroyAPIView):
@@ -586,12 +616,22 @@ class SummaryDetailView(SummaryPurchasedIdsMixin, generics.RetrieveUpdateDestroy
         if not profile.universite or not profile.promotion or not profile.filiere:
             return Summary.objects.none()
 
-        return _summaries_optimises(Summary.objects.filter(
+        personnel = Q(course__scope='personal', course__owner=self.request.user)
+        if not profile.universite or not profile.promotion or not profile.filiere:
+            return _summaries_optimises(
+                Summary.objects.filter(personnel)
+            ).distinct()
+
+        partage = Q(
+            course__scope='shared',
             course__universites=profile.universite,
             course__promotions=profile.promotion,
             course__filieres=profile.filiere,
-            course__is_archived=False
-        )).distinct()
+            course__is_archived=False,
+        )
+        return _summaries_optimises(
+            Summary.objects.filter(personnel | partage)
+        ).distinct()
 
     # ── Règle métier : un résumé DÉJÀ ACHETÉ est intouchable ────────────────
     #
@@ -662,6 +702,7 @@ class SummaryAchetesView(SummaryPurchasedIdsMixin, generics.ListAPIView):
         return _summaries_optimises(
             Summary.objects.filter(
                 id__in=purchased_summary_ids,
+                course__scope='shared',
                 course__is_archived=False,
             )
         )
@@ -678,7 +719,7 @@ class SummaryGratuitsView(SummaryPurchasedIdsMixin, generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _summaries_optimises(Summary.objects.filter(is_free=True, course__is_archived=False))
+        return _summaries_optimises(Summary.objects.filter(is_free=True, course__scope='shared', course__is_archived=False))
 
 
 @api_view(['POST'])
@@ -952,7 +993,7 @@ def create_upload_token(request):
 
 @api_view(['POST'])
 @authentication_classes([JWTAuthentication, UploadTokenAuthentication])
-@permission_classes([permissions.IsAuthenticated, CanCreateSummary])
+@permission_classes([permissions.IsAuthenticated])
 def upload_audio_session(request):
     """
     Upload d'un enregistrement audio - Stockage uniquement (pas de transcription)
@@ -1010,15 +1051,25 @@ def upload_audio_session(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Vérifier que le cours existe
+        # Vérifier que le cours existe et que l'utilisateur peut y déposer
+        # un audio : CP/ADMIN, ou propriétaire d'un cours personnel.
         try:
             course = Course.objects.get(id=course_id)
         except Course.DoesNotExist:
             return Response(
-                {'error': 'Cours introuvable'}, 
+                {'error': 'Cours introuvable'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        
+
+        profil = request.user.profile
+        est_proprietaire_personnel = (
+            course.scope == 'personal' and course.owner_id == request.user.id
+        )
+        if not profil.can_create_summary() and not est_proprietaire_personnel:
+            return Response({
+                'error': "Vous n'avez pas accès à ce cours."
+            }, status=status.HTTP_403_FORBIDDEN)
+
         # Créer la session avec l'enregistrement (statut = pending / EN_ATTENTE)
         from django.utils import timezone
         
@@ -1357,11 +1408,15 @@ def process_audio_session(request, session_id):
             session = Session.objects.get(id=session_id)
         else:
             session = Session.objects.filter(
-                id=session_id,
-                course__universites=profile.universite,
-                course__promotions=profile.promotion,
-                course__filieres=profile.filiere,
-                course__is_archived=False,
+                Q(id=session_id) & (
+                    Q(
+                        course__universites=profile.universite,
+                        course__promotions=profile.promotion,
+                        course__filieres=profile.filiere,
+                        course__is_archived=False,
+                    )
+                    | Q(course__scope='personal', course__owner=request.user)
+                )
             ).distinct().get()
         # Vérifier la durée de l'audio (max 3 heures = 10800 secondes)
         MAX_AUDIO_DURATION_SECONDS = 10800
@@ -1464,11 +1519,15 @@ def retry_failed_session(request, session_id):
             session = Session.objects.get(id=session_id)
         else:
             session = Session.objects.filter(
-                id=session_id,
-                course__universites=profile.universite,
-                course__promotions=profile.promotion,
-                course__filieres=profile.filiere,
-                course__is_archived=False,
+                Q(id=session_id) & (
+                    Q(
+                        course__universites=profile.universite,
+                        course__promotions=profile.promotion,
+                        course__filieres=profile.filiere,
+                        course__is_archived=False,
+                    )
+                    | Q(course__scope='personal', course__owner=request.user)
+                )
             ).distinct().get()
 
         # Vérifier que la session est en échec ou en statut intermédiaire (transcrit mais résumé échoué)
@@ -1786,11 +1845,15 @@ def get_audio_file(request, session_id):
             session = Session.objects.get(id=session_id)
         else:
             session = Session.objects.filter(
-                id=session_id,
-                course__universites=profile.universite,
-                course__promotions=profile.promotion,
-                course__filieres=profile.filiere,
-                course__is_archived=False,
+                Q(id=session_id) & (
+                    Q(
+                        course__universites=profile.universite,
+                        course__promotions=profile.promotion,
+                        course__filieres=profile.filiere,
+                        course__is_archived=False,
+                    )
+                    | Q(course__scope='personal', course__owner=request.user)
+                )
             ).distinct().get()
         if not session.audio_file:
             return Response(
@@ -2060,6 +2123,10 @@ def validate_summary_view(request, summary_id):
             }, status=status.HTTP_403_FORBIDDEN)
         
         summary = get_object_or_404(Summary, id=summary_id)
+        if getattr(summary, 'scope', 'shared') == 'personal':
+            return Response({
+                'error': 'Un résumé personnel ne passe pas par la validation CP.'
+            }, status=status.HTTP_400_BAD_REQUEST)
         is_validated = request.data.get('is_validated', False)
         was_validated = summary.is_validated
 

@@ -154,6 +154,26 @@ class Course(models.Model):
         help_text='Cours d’une année clôturée : inaccessible aux utilisateurs.',
     )
 
+    # ── Espace personnel (Prompt 3) ────────────────────────────────────────
+    # `scope='shared'` conserve le fonctionnement historique (cohorte CP).
+    # `scope='personal'` isole un cours dans l'espace privé de son propriétaire.
+    owner = models.ForeignKey(
+        User, on_delete=models.CASCADE, null=True, blank=True,
+        related_name='personal_courses',
+        help_text="Propriétaire d'un cours personnel (NULL pour un cours partagé).",
+    )
+    scope = models.CharField(
+        max_length=10,
+        choices=[('shared', 'Partagé'), ('personal', 'Personnel')],
+        default='shared',
+        db_index=True,
+    )
+    # Identifiant généré par le client pour l'idempotence de synchronisation.
+    client_id = models.UUIDField(
+        null=True, blank=True, unique=True, db_index=True,
+        help_text="Identifiant hors-ligne généré par l'application.",
+    )
+
     def __str__(self):
         uni = self.universites.first()
         fil = self.filieres.first()
@@ -365,6 +385,18 @@ class Summary(models.Model):
     prix = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     is_free = models.BooleanField(default=False)
     is_validated = models.BooleanField(default=False, help_text="Validation par le CP pour rendre le résumé public")
+    # `shared` : catalogue validé par un CP. `personal` : résumé privé de
+    # l'espace personnel, consultable dès la génération, jamais mis en vente.
+    scope = models.CharField(
+        max_length=10,
+        choices=[('shared', 'Partagé'), ('personal', 'Personnel')],
+        default='shared',
+        db_index=True,
+    )
+    client_id = models.UUIDField(
+        null=True, blank=True, unique=True, db_index=True,
+        help_text="Identifiant hors-ligne généré par l'application.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -940,3 +972,42 @@ class UserPersonalizedAttempt(models.Model):
 
         self.save()
         return self.build_results()
+
+
+class SyncOperation(models.Model):
+    """Journal idempotent des opérations hors-ligne (Prompt 3).
+
+    Une opération est identifiée par une clé générée côté client. Rejouer la
+    même clé renvoie le résultat déjà appliqué sans rien modifier.
+    """
+    STATUS_CHOICES = [
+        ('applied', 'Appliquée'),
+        ('conflict', 'Conflit'),
+        ('rejected', 'Rejetée'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='sync_operations',
+    )
+    idempotence_key = models.UUIDField(unique=True, db_index=True)
+    entity = models.CharField(max_length=30)
+    action = models.CharField(max_length=20)
+    client_id = models.UUIDField(null=True, blank=True, db_index=True)
+    payload = models.JSONField(default=dict, blank=True)
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default='applied',
+    )
+    server_id = models.IntegerField(null=True, blank=True)
+    error = models.TextField(blank=True, default='')
+    server_updated_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Opération de synchronisation"
+        verbose_name_plural = "Opérations de synchronisation"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', '-created_at'], name='sync_user_created_idx'),
+            models.Index(fields=['user', 'entity'], name='sync_user_entity_idx'),
+        ]

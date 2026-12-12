@@ -174,7 +174,11 @@ def simulate_payment(request):
         summary = Summary.objects.get(id=summary_id)
     except Summary.DoesNotExist:
         return Response({'error': 'Résumé non trouvé'}, status=status.HTTP_404_NOT_FOUND)
-    
+
+    if getattr(summary, 'scope', 'shared') == 'personal':
+        return Response({'error': 'Un résumé personnel ne peut pas être acheté.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+
     # Vérifier si l'utilisateur a déjà acheté ce résumé
     existing_purchase = Purchase.objects.filter(
         user=request.user,
@@ -333,6 +337,11 @@ def initiate_purchase(request):
             print(f"✅ Résumé trouvé: {summary.titre} — prix={summary.prix} — is_free={summary.is_free}")
         except Summary.DoesNotExist:
             return Response({'error': 'Résumé non trouvé'}, status=status.HTTP_404_NOT_FOUND)
+
+        if getattr(summary, 'scope', 'shared') == 'personal':
+            return Response({
+                'error': 'Un résumé personnel ne peut pas être acheté.'
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         # Un résumé gratuit ou sans prix ne nécessite pas de paiement
         if summary.is_free or summary.prix <= 0:

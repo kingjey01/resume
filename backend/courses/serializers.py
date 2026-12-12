@@ -78,10 +78,11 @@ class CourseSerializer(serializers.ModelSerializer):
             'filieres', 'filieres_noms',
             'promotions', 'promotions_noms',
             'universite_nom', 'filiere_nom', 'promotion_nom',
-            'has_generic_summary',
+            'has_generic_summary', 'scope', 'client_id',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['university', 'filiere', 'created_at', 'updated_at',
+        read_only_fields = ['university', 'filiere', 'scope', 'client_id',
+                            'created_at', 'updated_at',
                             'has_generic_summary']
 
 
@@ -270,7 +271,12 @@ class SummarySerializer(serializers.ModelSerializer):
             return data
         
         user = request.user
-        
+
+        # Résumé personnel : son propriétaire en voit tout le contenu.
+        if getattr(instance, 'scope', 'shared') == 'personal':
+            data['is_purchased'] = True
+            return data
+
         # Résumés gratuits : accès complet pour tous
         if instance.is_free:
             data['is_purchased'] = True  # Les résumés gratuits sont considérés comme "achetés"

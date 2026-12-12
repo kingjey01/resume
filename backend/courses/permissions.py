@@ -62,6 +62,10 @@ class CanAccessSummary(permissions.BasePermission):
             
         user_profile = request.user.profile
         
+        # Résumé de l'espace personnel : seul son propriétaire y accède.
+        if getattr(obj, 'scope', 'shared') == 'personal':
+            return getattr(obj.course, 'owner_id', None) == request.user.id
+
         # CP et ADMIN ont accès gratuit à tous les résumés
         if user_profile.has_free_access():
             return True
@@ -91,6 +95,9 @@ def user_can_access_summary(user, summary):
         return False
     if not hasattr(user, 'profile'):
         return False
+    # Résumé personnel : accessible uniquement à son propriétaire.
+    if getattr(summary, 'scope', 'shared') == 'personal':
+        return getattr(summary.course, 'owner_id', None) == user.id
     # CP et ADMIN ont accès gratuit à tous les résumés
     if user.profile.has_free_access():
         return True
@@ -157,12 +164,9 @@ class HasUniversityAccess(permissions.BasePermission):
         if not hasattr(request.user, 'profile'):
             return False
         
-        profile = request.user.profile
-        
-        # Vérifier que l'utilisateur a bien une université, promotion et filière
-        if not profile.universite or not profile.promotion or not profile.filiere:
-            return False
-            
+        # L'utilisateur doit avoir un profil, mais la cohorte n'est plus
+        # obligatoire : un étudiant peut travailler dans son espace personnel.
+        # Les querysets et la permission objet filtrent les données partagées.
         return True
     
     def has_object_permission(self, request, view, obj):
@@ -177,16 +181,30 @@ class HasUniversityAccess(permissions.BasePermission):
 
         # Pour les objets Course (M2M)
         if hasattr(obj, 'universites') and hasattr(obj, 'promotions') and hasattr(obj, 'filieres'):
+            if getattr(obj, 'scope', 'shared') == 'personal':
+                return getattr(obj, 'owner_id', None) == request.user.id
+            if profile.is_admin:
+                return True
             return (
+                bool(profile.universite_id) and
+                bool(profile.promotion_id) and
+                bool(profile.filiere_id) and
                 obj.universites.filter(id=profile.universite_id).exists() and
                 obj.promotions.filter(id=profile.promotion_id).exists() and
                 obj.filieres.filter(id=profile.filiere_id).exists()
             )
 
-        # Pour les objets Summary ou Session (via course M2M)
+        # Pour les objets Summary ou Session (via course)
         if hasattr(obj, 'course'):
             course = obj.course
+            if getattr(course, 'scope', 'shared') == 'personal':
+                return getattr(course, 'owner_id', None) == request.user.id
+            if profile.is_admin:
+                return True
             return (
+                bool(profile.universite_id) and
+                bool(profile.promotion_id) and
+                bool(profile.filiere_id) and
                 course.universites.filter(id=profile.universite_id).exists() and
                 course.promotions.filter(id=profile.promotion_id).exists() and
                 course.filieres.filter(id=profile.filiere_id).exists()

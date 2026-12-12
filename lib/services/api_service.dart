@@ -2377,6 +2377,41 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> syncPush(
+      List<Map<String, dynamic>> operations) async {
+    try {
+      final response = await _dio.post('/courses/sync/push/',
+          data: {'operations': operations});
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
+    }
+  }
+
+  Future<Map<String, dynamic>> syncPull({String? since}) async {
+    try {
+      final response = await _dio.get('/courses/sync/pull/',
+          queryParameters: since == null ? null : {'since': since});
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
+    }
+  }
+
+  Future<Map<String, dynamic>?> checkCourseDuplicate(String nom) async {
+    try {
+      final response = await _dio.get('/courses/check-duplicate/',
+          queryParameters: {'nom': nom});
+      final data = response.data as Map<String, dynamic>;
+      return data['duplicate'] as Map<String, dynamic>?;
+    } catch (e) {
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
+    }
+  }
+
   Future<void> updateCourse({
     required int courseId,
     required String nom,

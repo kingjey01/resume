@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_course_service.dart';
 import 'package:resume_plus_clean/features/app/screens/main_navigation_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
@@ -17,6 +18,7 @@ class CreateCoursScreen extends StatefulWidget {
 
 class _CreateCoursScreenState extends State<CreateCoursScreen> {
   final ApiService _apiService = ApiService();
+  final PersonalCourseService _personalService = PersonalCourseService();
   final _formKey = GlobalKey<FormState>();
   final _nomCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
@@ -41,6 +43,22 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
   Future<void> _loadCours() async {
     setState(() => _isLoadingList = true);
     try {
+      if (widget.firstRun) {
+        final locaux = await _personalService.listCourses();
+        setState(() {
+          _cours = locaux
+              .map((c) => <String, dynamic>{
+                    'id': c['client_id'],
+                    '_clientId': c['client_id'],
+                    'nom': c['nom'] ?? '',
+                    'description': c['description'] ?? '',
+                    'has_generic_summary': false,
+                  })
+              .toList();
+          _isLoadingList = false;
+        });
+        return;
+      }
       final data = await _apiService.getCourses();
       setState(() {
         _cours = data.cast<Map<String, dynamic>>();
@@ -55,10 +73,17 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isCreating = true);
     try {
-      await _apiService.createCourse(
-        nom: _nomCtrl.text.trim(),
-        description: _descCtrl.text.trim(),
-      );
+      if (widget.firstRun) {
+        await _personalService.createCourse(
+          nom: _nomCtrl.text.trim(),
+          description: _descCtrl.text.trim(),
+        );
+      } else {
+        await _apiService.createCourse(
+          nom: _nomCtrl.text.trim(),
+          description: _descCtrl.text.trim(),
+        );
+      }
       _nomCtrl.clear();
       _descCtrl.clear();
       if (mounted) {
@@ -93,7 +118,14 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
 
   Future<void> _delete(int id) async {
     try {
-      await _apiService.deleteCourse(id);
+      final cours = _cours.firstWhere((c) => c['id'] == id,
+          orElse: () => <String, dynamic>{});
+      final clientId = cours['_clientId']?.toString();
+      if (widget.firstRun && clientId != null) {
+        await _personalService.deleteCourse(clientId);
+      } else {
+        await _apiService.deleteCourse(id);
+      }
       await _loadCours();
     } catch (e) {
       if (mounted) {
@@ -144,11 +176,20 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
               if (nom.isEmpty) return;
               Navigator.pop(ctx);
               try {
-                await _apiService.updateCourse(
-                  courseId: cours['id'] as int,
-                  nom: nom,
-                  description: descCtrl.text.trim(),
-                );
+                final clientId = cours['_clientId']?.toString();
+                if (widget.firstRun && clientId != null) {
+                  await _personalService.updateCourse(
+                    clientId: clientId,
+                    nom: nom,
+                    description: descCtrl.text.trim(),
+                  );
+                } else {
+                  await _apiService.updateCourse(
+                    courseId: cours['id'] as int,
+                    nom: nom,
+                    description: descCtrl.text.trim(),
+                  );
+                }
                 await _loadCours();
               } catch (e) {
                 if (mounted) {

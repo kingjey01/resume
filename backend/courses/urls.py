@@ -1,6 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from . import views
+from . import sync_views
 
 # Initialisation du routeur
 router = DefaultRouter()
@@ -9,6 +10,12 @@ router.register(r'filieres', views.FiliereViewSet, basename='filiere')
 router.register(r'promotions', views.PromotionViewSet, basename='promotion')
 
 urlpatterns = [
+    # Synchronisation de l'espace personnel (Prompt 3)
+    path('sync/push/', sync_views.push_operations, name='sync-push'),
+    path('sync/pull/', sync_views.pull_changes, name='sync-pull'),
+    path('courses/check-duplicate/', sync_views.check_duplicate,
+         name='course-check-duplicate'),
+
     # Inclure les URLs du routeur
     path('', include(router.urls)),
     

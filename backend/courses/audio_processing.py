@@ -485,6 +485,10 @@ class AudioProcessor:
                 professeur=session.professeur_fk,
                 author_type='ai',
                 author_user=author_user,
+                scope=session.course.scope,
+                # Un résumé personnel est consultable immédiatement, sans
+                # validation CP : la validation ne concerne que le catalogue.
+                is_validated=(session.course.scope == 'personal'),
                 prix=final_price,
                 is_free=is_free
             )
