@@ -227,6 +227,10 @@ class Session(models.Model):
     processing_status = models.CharField(max_length=20, choices=PROCESSING_STATUS_CHOICES, default='pending')
     error_message = models.TextField(blank=True, null=True, help_text="Message d'erreur en cas d'échec")
     submitted_at = models.DateTimeField(blank=True, null=True, help_text="Date de soumission au traitement")
+    audio_purged_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Date de suppression de l'audio après traitement (cours personnel).",
+    )
     processed_at = models.DateTimeField(blank=True, null=True, help_text="Date de fin de traitement")
 
     # CLÉ D'IDEMPOTENCE (tâche 40, étape C).

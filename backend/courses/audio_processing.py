@@ -494,6 +494,12 @@ class AudioProcessor:
             )
             
             logger.info(f"🔍 Summary créé: ID={summary.id}, created_at={summary.created_at}")
+
+            # Politique de purge : l'audio personnel est temporaire.
+            from django.conf import settings as django_settings
+            if getattr(django_settings, 'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', False):
+                from .personal import purger_audio_personnel
+                purger_audio_personnel(session)
             return {
                 'summary': summary,
                 'generated_by_ai': generated_by_ai

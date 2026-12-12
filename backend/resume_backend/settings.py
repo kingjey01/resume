@@ -422,6 +422,11 @@ KECCEL_SMS_TOKEN = config('KECCEL_SMS_TOKEN', default='')
 SMS_URL = config('SMS_URL', default='https://sms.keccel.com/api/v2/sms')
 SMS_SENDER = config('SMS_SENDER', default='Muhtasari')
 
+# Prompt 3 — l'audio d'un cours personnel est temporaire.
+PERSONAL_AUDIO_PURGE_AFTER_PROCESSING = config(
+    'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', default=True, cast=bool,
+)
+
 # ═══════════════════════════════════════════════════════════════════
 # MODE DE TEST GOOGLE PLAY (OTP fixe sans SMS)
 # ═══════════════════════════════════════════════════════════════════

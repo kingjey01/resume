@@ -89,6 +89,16 @@ GET/PUT/DELETE /api/auth/backup/
 - génération/affichage unique du code de récupération (copie) ;
 - sauvegarde chiffrée et restauration avec le code.
 
+### 3bis. Purge des audios personnels
+
+- Nouveau réglage `PERSONAL_AUDIO_PURGE_AFTER_PROCESSING` (activé par défaut).
+- Après génération réussie d'un résumé personnel, le fichier audio de la
+  session est supprimé et `Session.audio_purged_at` est renseigné.
+- Les cours partagés conservent leur audio (lecture publique).
+- Les métadonnées de session et le résumé restent disponibles.
+
+Migration : `courses.0037_session_audio_purged_at`.
+
 ---
 
 ## 4. Fichiers modifiés / créés
@@ -152,8 +162,9 @@ flutter analyze (nouveaux fichiers) : 0 erreur.
 2. **Sauvegarde partielle** : seuls les cours locaux sont sauvegardés. Les
    résumés, transcriptions, QCM et tentatives doivent être ajoutés au format
    de sauvegarde.
-3. **Purge des audios** : la suppression des audios après traitement et la
-   politique de rétention restent à implémenter/documenter.
+3. **Purge des audios** : implémentée pour les cours personnels
+   (`PERSONAL_AUDIO_PURGE_AFTER_PROCESSING`) ; la politique de rétention des
+   cours partagés reste à définir.
 4. **E-mail secondaire** : stocké et validé, mais aucun OTP par e-mail.
 5. **SQLite Web** : toujours le repli SharedPreferences.
 6. **Interface de conflits** de synchronisation : non développée.

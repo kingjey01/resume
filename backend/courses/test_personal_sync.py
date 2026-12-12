@@ -180,3 +180,50 @@ class SyncTests(TestCase):
         ]}, format='json')
         self.assertEqual(update.json()['results'][0]['status'], 'conflict')
         self.assertIn('course', update.json()['results'][0])
+
+
+class PersonalAudioPurgeTests(TestCase):
+    def setUp(self):
+        import tempfile
+        from django.test import override_settings
+        self.media = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=self.media)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+
+        self.user = User.objects.create_user(username='purge1', password='x')
+        UserProfile.objects.create(
+            user=self.user, groupe='ETUDIANT', phone='+243900000040',
+        )
+        self.personal = Course.objects.create(
+            nom='Perso', filiere='', university='',
+            owner=self.user, scope='personal',
+        )
+        self.shared = Course.objects.create(
+            nom='Partagé', filiere='', university='', scope='shared',
+        )
+
+    def _session(self, course):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from courses.models import Session
+        return Session.objects.create(
+            course=course, date=timezone.now(),
+            audio_file=SimpleUploadedFile('cours.mp3', b'audio', content_type='audio/mpeg'),
+        )
+
+    def test_audio_personnel_supprime_apres_traitement(self):
+        from courses.personal import purger_audio_personnel
+        session = self._session(self.personal)
+        self.assertTrue(bool(session.audio_file))
+        self.assertTrue(purger_audio_personnel(session))
+        session.refresh_from_db()
+        self.assertFalse(bool(session.audio_file))
+        self.assertIsNotNone(session.audio_purged_at)
+
+    def test_audio_partage_conserve(self):
+        from courses.personal import purger_audio_personnel
+        session = self._session(self.shared)
+        self.assertFalse(purger_audio_personnel(session))
+        session.refresh_from_db()
+        self.assertTrue(bool(session.audio_file))

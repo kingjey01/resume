@@ -31,3 +31,30 @@ def doublon_personnel(owner, nom, exclude_id=None):
         if normaliser_nom(cours.nom) == cible:
             return cours
     return None
+
+
+def purger_audio_personnel(session):
+    """Supprime l'audio d'une session personnelle après traitement.
+
+    Les cours partagés conservent leur audio (lecture publique). Pour un cours
+    personnel, l'audio n'est qu'une matière première temporaire : le fichier
+    est effacé et la session garde uniquement ses métadonnées et le résumé.
+    Retourne True si un fichier a été supprimé.
+    """
+    from django.utils import timezone
+
+    course = getattr(session, 'course', None)
+    if course is None or getattr(course, 'scope', 'shared') != 'personal':
+        return False
+    if not session.audio_file:
+        session.audio_purged_at = timezone.now()
+        session.save(update_fields=['audio_purged_at'])
+        return False
+    try:
+        session.audio_file.delete(save=False)
+    except Exception:
+        return False
+    session.audio_file = None
+    session.audio_purged_at = timezone.now()
+    session.save(update_fields=['audio_file', 'audio_purged_at'])
+    return True
