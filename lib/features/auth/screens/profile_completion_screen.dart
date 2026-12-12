@@ -37,6 +37,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   int? _currentPromotionId;
   int? _pendingUniversiteId;
   int? _pendingFiliereId;
+  String _role = 'ETUDIANT';
+  String _preferredLanguage = 'fr';
 
   late Dio _dio;
 
@@ -87,6 +89,11 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
             _pendingUniversiteId = profile['universite'] as int?;
             _pendingFiliereId = profile['filiere'] as int?;
             _currentPromotionId = profile['promotion'] as int?;
+            _role = profile['groupe']?.toString() ?? 'ETUDIANT';
+            final langue = profile['preferred_language']?.toString();
+            if (langue == 'fr' || langue == 'en' || langue == 'sw') {
+              _preferredLanguage = langue!;
+            }
           }
         }
       } catch (_) {/* préremplissage non bloquant */}
@@ -140,6 +147,8 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
       return null;
     }
   }
+
+  bool get _cohorteObligatoire => _role == 'CP' || _role == 'ADMIN';
 
   bool _containsId(List<Map<String, dynamic>> items, int? id) {
     if (id == null) return false;
@@ -209,6 +218,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
             'universite_id': _selectedUniversiteId,
             'promotion_id': _selectedPromotionId,
             'filiere_id': _selectedFiliereId,
+            'preferred_language': _preferredLanguage,
           },
           options: Options(
             headers: {'Authorization': 'Bearer $accessToken'},
@@ -472,7 +482,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                                     ? Colors.white
                                     : Colors.black87),
                         decoration: InputDecoration(
-                          labelText: 'Université *',
+                          labelText: _cohorteObligatoire
+                              ? 'Université *'
+                              : 'Université (facultatif)',
                           labelStyle: TextStyle(
                               color: Theme.of(context).brightness ==
                                       Brightness.dark
@@ -503,7 +515,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           });
                         },
                         validator: (value) {
-                          if (value == null) {
+                          if (value == null && _cohorteObligatoire) {
                             return 'Veuillez sélectionner une université';
                           }
                           return null;
@@ -526,7 +538,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                                     ? Colors.white
                                     : Colors.black87),
                         decoration: InputDecoration(
-                          labelText: 'Promotion *',
+                          labelText: _cohorteObligatoire
+                              ? 'Promotion *'
+                              : 'Promotion (facultatif)',
                           labelStyle: TextStyle(
                               color: Theme.of(context).brightness ==
                                       Brightness.dark
@@ -557,7 +571,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           });
                         },
                         validator: (value) {
-                          if (value == null) {
+                          if (value == null && _cohorteObligatoire) {
                             return 'Veuillez sélectionner une promotion';
                           }
                           return null;
@@ -592,7 +606,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                                     ? Colors.white
                                     : Colors.black87),
                         decoration: InputDecoration(
-                          labelText: 'Filière *',
+                          labelText: _cohorteObligatoire
+                              ? 'Filière *'
+                              : 'Filière (facultatif)',
                           labelStyle: TextStyle(
                               color: Theme.of(context).brightness ==
                                       Brightness.dark
@@ -623,16 +639,44 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                           });
                         },
                         validator: (value) {
-                          if (value == null) {
+                          if (value == null && _cohorteObligatoire) {
                             return 'Veuillez sélectionner une filière';
                           }
                           return null;
                         },
                       ),
 
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
 
-                      // Information
+                      // Langue préférée (facultative)
+                      DropdownButtonFormField<String>(
+                        value: _preferredLanguage,
+                        isExpanded: true,
+                        dropdownColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF1A1D2E)
+                                : Colors.white,
+                        decoration: InputDecoration(
+                          labelText: 'Langue préférée',
+                          prefixIcon: const Icon(Icons.language_rounded),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                              value: 'fr', child: Text('Français')),
+                          DropdownMenuItem(value: 'en', child: Text('English')),
+                          DropdownMenuItem(
+                              value: 'sw', child: Text('Kiswahili')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _preferredLanguage = value);
+                          }
+                        },
+                      ),
+
+                      const SizedBox(height: 24),
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(

@@ -1,6 +1,8 @@
 from django.contrib.auth.models import User
 from django.db import models
 from django.conf import settings
+import secrets
+import string
 from courses.models import Universite, Promotion, Filiere
 from .utils import is_test_phone
 
@@ -24,6 +26,19 @@ class UserProfile(models.Model):
         help_text="Source de vérité : le CP a-t-il terminé son onboarding ?"
     )
     phone = models.CharField(max_length=20, blank=True, null=True)
+    # Identifiant public permanent, indépendant du téléphone (ex. XS45).
+    # Généré une seule fois côté serveur, jamais modifiable par le client.
+    public_id = models.CharField(
+        max_length=8, unique=True, null=True, blank=True, editable=False,
+        help_text="Identifiant public permanent affiché dans l'application.",
+    )
+    # Langue d'interface préférée (facultative, défaut français).
+    preferred_language = models.CharField(
+        max_length=5,
+        choices=[('fr', 'Français'), ('en', 'English'), ('sw', 'Kiswahili')],
+        default='fr',
+        help_text="Langue préférée de l'utilisateur.",
+    )
     # Tâche 71 — jeton stable transmis à StoreKit (`appAccountToken`) pour
     # rattacher une notification Apple au compte avant toute validation client.
     apple_app_account_token = models.UUIDField(
@@ -66,6 +81,31 @@ class UserProfile(models.Model):
     
     def __str__(self):
         return f"{self.user.username} - {self.get_groupe_display()}"
+
+    @classmethod
+    def generer_public_id(cls):
+        """Génère un identifiant public unique de la forme XS45.
+
+        Deux lettres fixes + quatre caractères alphanumériques : lisible,
+        court, sans lien avec le numéro de téléphone. La contrainte unique en
+        base reste l'arbitre final ; on réessaie en cas de collision.
+        """
+        alphabet = string.ascii_uppercase + string.digits
+        for _ in range(50):
+            code = 'XS' + ''.join(secrets.choice(alphabet) for _ in range(4))
+            if not cls.objects.filter(public_id=code).exists():
+                return code
+        raise RuntimeError("Impossible de générer un identifiant public unique")
+
+    def save(self, *args, **kwargs):
+        # L'identifiant public est attribué à la première sauvegarde et ne
+        # change plus jamais, même si le téléphone ou le nom change.
+        if not self.public_id:
+            self.public_id = self.generer_public_id()
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'public_id'}
+        super().save(*args, **kwargs)
     
     @property
     def is_cp(self):

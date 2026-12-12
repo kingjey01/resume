@@ -27,7 +27,8 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAliveClientMixin {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with AutomaticKeepAliveClientMixin {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ApiService _apiService = ApiService();
@@ -43,8 +44,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   // Demande CP
   bool _cpRequestPending = false;
   String? _cpRequestStatus; // pending / approved / rejected
-  bool _cpRequestBlocked = false; // une demande active/approuvée existe pour la promotion
+  bool _cpRequestBlocked =
+      false; // une demande active/approuvée existe pour la promotion
   String _userPhone = ''; // téléphone du profil (préempli dans la demande CP)
+  String? _publicId;
   // Le statut de la demande CP arrive dans un SECOND appel réseau, après le
   // profil. Tant qu'il n'est pas connu, on n'affiche RIEN : sinon un étudiant
   // déjà couvert voyait apparaître puis disparaître la bannière « Demander ».
@@ -70,20 +73,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
     try {
       final profile = await _apiService.getUserProfile();
       print('👤 Profil utilisateur: $profile');
-      
+
       final userProfile = profile['profile'];
       if (userProfile != null) {
         final universite = userProfile['universite'];
-        final promotion = userProfile['promotion']; 
+        final promotion = userProfile['promotion'];
         final filiere = userProfile['filiere'];
-        
+
         print('🎓 Université: $universite');
         print('📚 Promotion: $promotion');
         print('📖 Filière: $filiere');
-        
-        if (universite == null || promotion == null || filiere == null) {
-          print('⚠️ Profil incomplet - redirection vers complétion');
-          // Rediriger vers la complétion de profil
+
+        // Les informations de cohorte sont facultatives pour un étudiant
+        // (parcours public). Elles restent obligatoires pour un CP/ADMIN,
+        // dont l'espace dépend de la structure université → filière → promo.
+        final role = userProfile['groupe']?.toString() ?? 'ETUDIANT';
+        final cohorteIncomplete =
+            universite == null || promotion == null || filiere == null;
+        if (cohorteIncomplete && (role == 'CP' || role == 'ADMIN')) {
+          print('⚠️ Profil CP incomplet - redirection vers complétion');
           if (mounted) {
             Navigator.of(context).pushReplacement(
               MaterialPageRoute(
@@ -94,10 +102,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
           }
         }
       }
-      
+
       setState(() {
         _userRole = profile['profile']?['groupe'] ?? 'ETUDIANT';
         _userPhone = profile['profile']?['phone']?.toString() ?? '';
+        _publicId = profile['profile']?['public_id']?.toString();
         _isLoadingProfile = false;
       });
       // Charger les cours seulement après le profil
@@ -249,7 +258,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
       text: ref.read(currentUserProvider)?.email ?? '',
     );
     // Téléphone : prérempli avec celui du profil, mais modifiable.
-    final TextEditingController phoneCtrl = TextEditingController(text: _userPhone);
+    final TextEditingController phoneCtrl =
+        TextEditingController(text: _userPhone);
     bool isSubmitting = false;
 
     await showDialog(
@@ -257,10 +267,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
-              Icon(Icons.workspace_premium_rounded, color: AppTheme.primaryBlue),
+              Icon(Icons.workspace_premium_rounded,
+                  color: AppTheme.primaryBlue),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -288,7 +300,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                   labelText: 'Email (pour les notifications)',
                   hintText: 'Vous recevrez la réponse de l\'administrateur ici',
                   prefixIcon: const Icon(Icons.mail_outline_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)),
                   filled: true,
                 ),
               ),
@@ -301,7 +314,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                   labelText: 'Numéro de téléphone *',
                   hintText: 'Votre numéro pour le contact',
                   prefixIcon: const Icon(Icons.phone_outlined),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)),
                   filled: true,
                 ),
               ),
@@ -316,7 +330,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                     decoration: InputDecoration(
                       labelText: 'Motivation (optionnel)',
                       hintText: 'Pourquoi souhaitez-vous devenir CP ?',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
                       filled: true,
                     ),
                   ),
@@ -348,9 +363,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                                 final email = emailCtrl.text.trim();
                                 final phone = phoneCtrl.text.trim();
                                 if (email.isEmpty || phone.isEmpty) {
-                                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                  ScaffoldMessenger.of(dialogContext)
+                                      .showSnackBar(
                                     const SnackBar(
-                                      content: Text('Email et numéro de téléphone sont requis.'),
+                                      content: Text(
+                                          'Email et numéro de téléphone sont requis.'),
                                       backgroundColor: AppTheme.error,
                                     ),
                                   );
@@ -372,7 +389,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                                     });
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text('Demande envoyée. Elle sera traitée par un administrateur.'),
+                                        content: Text(
+                                            'Demande envoyée. Elle sera traitée par un administrateur.'),
                                         backgroundColor: AppTheme.success,
                                       ),
                                     );
@@ -380,9 +398,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                                 } catch (e) {
                                   if (!dialogContext.mounted) return;
                                   setDialogState(() => isSubmitting = false);
-                                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                                  ScaffoldMessenger.of(dialogContext)
+                                      .showSnackBar(
                                     SnackBar(
-                                      content: Text(ApiService.getErrorMessage(e)),
+                                      content:
+                                          Text(ApiService.getErrorMessage(e)),
                                       backgroundColor: AppTheme.error,
                                     ),
                                   );
@@ -391,12 +411,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.primaryBlue,
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                         child: isSubmitting
                             ? const SizedBox(
-                                width: 20, height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
                               )
                             : const Text('Envoyer la demande'),
                       ),
@@ -417,11 +440,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
       final coursesData = await _apiService.getCourses();
       print('✅ Cours chargés: ${coursesData.length} cours');
       setState(() {
-        _courses = coursesData.map((c) => {
-          'id': c['id'] ?? 0,
-          'title': c['nom'] ?? 'Cours sans nom',
-          'filiere': c['filiere_nom'] ?? c['filiere'] ?? 'Non définie',
-        }).toList();
+        _courses = coursesData
+            .map((c) => {
+                  'id': c['id'] ?? 0,
+                  'title': c['nom'] ?? 'Cours sans nom',
+                  'filiere': c['filiere_nom'] ?? c['filiere'] ?? 'Non définie',
+                })
+            .toList();
         _isLoadingCourses = false;
       });
     } catch (e) {
@@ -450,12 +475,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   /// 3. Si l'utilisateur vient d'être accepté comme CP (et n'a pas encore fait
   ///    son onboarding), déclenche l'onboarding CP immédiatement.
   Future<void> _recheckCPAfterRefresh() async {
-    final refreshed = await ref.read(authProvider.notifier).refreshCurrentUser();
+    final refreshed =
+        await ref.read(authProvider.notifier).refreshCurrentUser();
     // Recharger aussi les données locales du profil (rôle affiché par _userRole
     // se resynchronise déjà via currentUserRoleProvider dans build).
     await _loadUserProfile();
     final user = ref.read(authProvider).valueOrNull;
-    if (refreshed && user != null && user.isCP && !user.cpOnboardingCompleted && mounted) {
+    if (refreshed &&
+        user != null &&
+        user.isCP &&
+        !user.cpOnboardingCompleted &&
+        mounted) {
       MainNavigationScreen.navKey.currentState?.checkCPOnboarding();
     }
   }
@@ -496,7 +526,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
     // Recharger les données quand la session utilisateur change (login d'un autre compte)
     ref.listen<int>(userSessionVersionProvider, (prev, next) {
       if (prev != next) {
-        print('🔄 [Home] Changement de session détecté ($prev → $next) — rechargement des données');
+        print(
+            '🔄 [Home] Changement de session détecté ($prev → $next) — rechargement des données');
         _apiService.clearSession();
         // Ne jamais conserver la recherche d'un autre compte.
         _searchDebouncer.clear();
@@ -514,7 +545,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
     ref.listen<AsyncValue<User?>>(authProvider, (prev, next) {
       final nextUser = next.valueOrNull;
       if (prev?.valueOrNull?.id != nextUser?.id && nextUser != null) {
-        print('🔄 [Home] Nouvel utilisateur détecté (id=${nextUser.id}) — rechargement des données');
+        print(
+            '🔄 [Home] Nouvel utilisateur détecté (id=${nextUser.id}) — rechargement des données');
         _apiService.clearSession();
         _searchDebouncer.clear();
         _searchController.clear();
@@ -550,7 +582,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
               ? FloatingActionButton(
                   onPressed: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const UploadChoiceScreen()),
+                      MaterialPageRoute(
+                          builder: (_) => const UploadChoiceScreen()),
                     );
                   },
                   backgroundColor: AppTheme.primaryBlue,
@@ -603,81 +636,94 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                     _userRole != 'ADMIN')
                   _buildCPRequestBanner(context),
 
-              const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-              // Section résumés récents
-              if (searchDraft.isNotEmpty)
-                _buildSearchResults(
-                  context,
-                  searchResultsAsync,
-                  searchDraft,
-                  searchApplied,
-                  theme,
-                )
-              else if (summaries.isEmpty)
-                _buildEmptyState(context)
-              else ...[
-                _buildSectionHeader(context, 'Résumés récents', Icons.access_time_rounded, showViewAll: summaries.length > 4),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 230,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: summaries.length > 4 ? 4 : summaries.length,
-                    itemBuilder: (context, index) {
-                      return Container(
-                        width: 260,
-                        margin: const EdgeInsets.only(right: 14),
-                        child: SummaryCard(summary: summaries[index], showAuthorBadge: _userRole == 'CP' || _userRole == 'ADMIN'),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 24),
-                _buildSectionHeader(context, 'Parcourir les cours', Icons.school_rounded, showViewAll: _courses.length > 4, onViewAll: () => setState(() => _showAllCourses = !_showAllCourses)),
-                const SizedBox(height: 12),
-                if (_isLoadingCourses)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: CircularProgressIndicator(color: AppTheme.primaryBlue),
-                    ),
+                // Section résumés récents
+                if (searchDraft.isNotEmpty)
+                  _buildSearchResults(
+                    context,
+                    searchResultsAsync,
+                    searchDraft,
+                    searchApplied,
+                    theme,
                   )
-                else if (_courses.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                    child: Text(
-                      'Aucun cours disponible',
-                      style: theme.textTheme.bodyMedium,
+                else if (summaries.isEmpty)
+                  _buildEmptyState(context)
+                else ...[
+                  _buildSectionHeader(
+                      context, 'Résumés récents', Icons.access_time_rounded,
+                      showViewAll: summaries.length > 4),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 230,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: summaries.length > 4 ? 4 : summaries.length,
+                      itemBuilder: (context, index) {
+                        return Container(
+                          width: 260,
+                          margin: const EdgeInsets.only(right: 14),
+                          child: SummaryCard(
+                              summary: summaries[index],
+                              showAuthorBadge:
+                                  _userRole == 'CP' || _userRole == 'ADMIN'),
+                        );
+                      },
                     ),
-                  )
-                else
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: _showAllCourses ? _courses.length : (_courses.length > 4 ? 4 : _courses.length),
-                    itemBuilder: (context, index) {
-                      final course = _courses[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: CourseTile(
-                          courseId: course['id'] as int,
-                          title: course['title'] as String,
-                          filiere: course['filiere'] as String,
-                        ),
-                      );
-                    },
                   ),
+                  const SizedBox(height: 24),
+                  _buildSectionHeader(
+                      context, 'Parcourir les cours', Icons.school_rounded,
+                      showViewAll: _courses.length > 4,
+                      onViewAll: () =>
+                          setState(() => _showAllCourses = !_showAllCourses)),
+                  const SizedBox(height: 12),
+                  if (_isLoadingCourses)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(
+                            color: AppTheme.primaryBlue),
+                      ),
+                    )
+                  else if (_courses.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 16),
+                      child: Text(
+                        'Aucun cours disponible',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    )
+                  else
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: _showAllCourses
+                          ? _courses.length
+                          : (_courses.length > 4 ? 4 : _courses.length),
+                      itemBuilder: (context, index) {
+                        final course = _courses[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: CourseTile(
+                            courseId: course['id'] as int,
+                            title: course['title'] as String,
+                            filiere: course['filiere'] as String,
+                          ),
+                        );
+                      },
+                    ),
+                ],
+                const SizedBox(height: 100),
               ],
-              const SizedBox(height: 100),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   Widget _buildCurvedHeader(BuildContext context, double topPadding) {
@@ -717,19 +763,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                       children: [
                         Text(
                           'Muhtasari+',
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
                         if (_userRole == 'ETUDIANT') ...[
                           const SizedBox(height: 4),
                           Text(
                             'Trouvez vos résumés de cours',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Colors.white.withOpacity(0.8),
-                            ),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: Colors.white.withOpacity(0.8),
+                                ),
                           ),
+                          if (_publicId != null && _publicId!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'ID ${_publicId!}',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.9),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ],
                         ],
                       ],
                     ),
@@ -753,14 +817,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                         _buildHeaderIconButton(
                           Icons.mic_rounded,
                           () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const AudioSessionsScreen()),
+                            MaterialPageRoute(
+                                builder: (_) => const AudioSessionsScreen()),
                           ),
                         ),
                       if (_userRole != 'ETUDIANT') const SizedBox(width: 8),
                       _buildHeaderIconButton(
                         Icons.settings_rounded,
                         () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                          MaterialPageRoute(
+                              builder: (_) => const SettingsScreen()),
                         ),
                       ),
                     ],
@@ -794,14 +860,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                         decoration: InputDecoration(
                           hintText: 'Rechercher un résumé...',
                           hintStyle: const TextStyle(color: Colors.black54),
-                          prefixIcon: const Icon(Icons.search_rounded, color: Colors.black54),
+                          prefixIcon: const Icon(Icons.search_rounded,
+                              color: Colors.black54),
                           suffixIcon: _searchController.text.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.close_rounded, color: Colors.black54, size: 20),
+                                  icon: const Icon(Icons.close_rounded,
+                                      color: Colors.black54, size: 20),
                                   onPressed: () {
                                     _searchController.clear();
                                     _searchDebouncer.clear();
-                                    ref.read(searchQueryProvider.notifier).state = '';
+                                    ref
+                                        .read(searchQueryProvider.notifier)
+                                        .state = '';
                                     setState(() => _searchDraft = '');
                                     _searchFocusNode.requestFocus();
                                   },
@@ -810,7 +880,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 14),
                           filled: false,
                         ),
                       ),
@@ -830,7 +901,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
     );
   }
 
-  Widget _buildHeaderIconButton(IconData icon, VoidCallback onTap, {bool isLoading = false}) {
+  Widget _buildHeaderIconButton(IconData icon, VoidCallback onTap,
+      {bool isLoading = false}) {
     return GestureDetector(
       onTap: isLoading ? null : onTap,
       child: Container(
@@ -868,7 +940,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
         child: Stack(
           children: [
             const Center(
-              child: Icon(Icons.notifications_rounded, color: Colors.white, size: 24),
+              child: Icon(Icons.notifications_rounded,
+                  color: Colors.white, size: 24),
             ),
             if (unread > 0)
               Positioned(
@@ -963,11 +1036,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
             ),
             data: (resumes) {
               final requete = saisie.toLowerCase();
-              final cours = _courses.where((c) {
-                final titre = (c['title'] ?? '').toString().toLowerCase();
-                final filiere = (c['filiere'] ?? '').toString().toLowerCase();
-                return titre.contains(requete) || filiere.contains(requete);
-              }).take(5).toList();
+              final cours = _courses
+                  .where((c) {
+                    final titre = (c['title'] ?? '').toString().toLowerCase();
+                    final filiere =
+                        (c['filiere'] ?? '').toString().toLowerCase();
+                    return titre.contains(requete) || filiere.contains(requete);
+                  })
+                  .take(5)
+                  .toList();
 
               if (resumes.isEmpty && cours.isEmpty) {
                 return Padding(
@@ -997,8 +1074,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
                     ),
                   if (cours.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    _buildSectionHeader(
-                        context, 'Cours', Icons.school_rounded),
+                    _buildSectionHeader(context, 'Cours', Icons.school_rounded),
                     const SizedBox(height: 12),
                     for (final course in cours)
                       Padding(
@@ -1018,7 +1094,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
     );
   }
 
-  Widget _buildSectionHeader(BuildContext context, String title, IconData icon, {bool showViewAll = false, VoidCallback? onViewAll}) {
+  Widget _buildSectionHeader(BuildContext context, String title, IconData icon,
+      {bool showViewAll = false, VoidCallback? onViewAll}) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1061,13 +1138,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with AutomaticKeepAlive
   Widget _buildEmptyState(BuildContext context) {
     // Message personnalisé selon le niveau de l'utilisateur
     final isCP = _userRole == 'CP';
-    final title = isCP ? 'Aucun résumé pour le moment' : 'Aucun résumé disponible';
-    final message = isCP 
+    final title =
+        isCP ? 'Aucun résumé pour le moment' : 'Aucun résumé disponible';
+    final message = isCP
         ? 'Créez votre premier résumé en cliquant sur le bouton +'
         : 'Retrouvez les résumés réels de votre promotion à partir des scéances de cours';
-    
+
     final theme = Theme.of(context);
-    
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(40),

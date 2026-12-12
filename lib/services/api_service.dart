@@ -2377,6 +2377,22 @@ class ApiService {
     }
   }
 
+  Future<void> updateCourse({
+    required int courseId,
+    required String nom,
+    String? description,
+  }) async {
+    try {
+      await _dio.patch('/courses/$courseId/', data: {
+        'nom': nom,
+        if (description != null) 'description': description,
+      });
+    } catch (e) {
+      throw ApiException(getErrorMessage(e),
+          type: ApiExceptionType.unknown, originalError: e);
+    }
+  }
+
   Future<void> deleteCourse(int courseId) async {
     try {
       await _dio.delete('/courses/$courseId/');

@@ -24,16 +24,20 @@ void main() {
   testWidgets('onboarding : Suivant avance à chaque étape', (tester) async {
     await pumpPhoneSize(tester, const OnboardingScreen());
 
-    expect(find.text('Audio en Texte, par l\'IA'), findsOneWidget);
+    expect(find.text('Créez vos cours'), findsOneWidget);
     expect(find.text('Suivant'), findsOneWidget);
 
     await tester.tap(find.text('Suivant'));
     await tester.pumpAndSettle();
-    expect(find.text('Achetez le résumé du jour'), findsOneWidget);
+    expect(find.text('Enregistrez ou importez'), findsOneWidget);
 
     await tester.tap(find.text('Suivant'));
     await tester.pumpAndSettle();
-    expect(find.text('Quiz & Exercices'), findsOneWidget);
+    expect(find.text('Transcription et résumé intelligent'), findsOneWidget);
+
+    await tester.tap(find.text('Suivant'));
+    await tester.pumpAndSettle();
+    expect(find.text('Révisez et progressez'), findsOneWidget);
     expect(find.text('Commencer'), findsOneWidget);
   });
 
@@ -46,7 +50,7 @@ void main() {
       size: const Size(500, 1000),
     );
 
-    for (var i = 0; i < 2; i++) {
+    for (var i = 0; i < 3; i++) {
       await tester.tap(find.text('Suivant'));
       await tester.pumpAndSettle();
     }
@@ -74,13 +78,13 @@ void main() {
       (tester) async {
     await pumpPhoneSize(tester, const GeneralOnboardingScreen());
 
-    expect(find.text('Découvrez des résumés générés par IA'), findsOneWidget);
+    expect(find.text('Votre espace d\'apprentissage personnel'), findsOneWidget);
     expect(find.text('Suivant'), findsOneWidget);
 
     await tester.tap(find.text('Suivant'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Commencez dès maintenant !'), findsOneWidget);
+    expect(find.text('Créez votre premier cours'), findsOneWidget);
     expect(find.text('Continuer'), findsOneWidget);
   });
 }

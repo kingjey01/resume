@@ -178,6 +178,11 @@ def update_profile_view(request):
     
     if 'phone' in request.data:
         profile.phone = request.data['phone']
+
+    if 'preferred_language' in request.data:
+        langue = (request.data.get('preferred_language') or '').strip()
+        if langue in ('fr', 'en', 'sw'):
+            profile.preferred_language = langue
     
     # Handle profile picture upload
     if 'profile_picture' in request.FILES:
@@ -794,6 +799,7 @@ def verify_otp_view(request):
                 'access': str(refresh.access_token),
                 'profile_complete': profile_complete,
                 'role': profile.groupe,
+                'public_id': profile.public_id,
                 'cp_onboarding_completed': profile.cp_onboarding_completed,
             }, status=status.HTTP_200_OK)
         else:
@@ -852,48 +858,71 @@ def complete_profile_view(request):
         universite_id = request.data.get('universite_id')
         promotion_id = request.data.get('promotion_id')
         filiere_id = request.data.get('filiere_id')
-        
-        # Validation des champs obligatoires
-        if not all([first_name, last_name, universite_id, promotion_id, filiere_id]):
+        preferred_language = (request.data.get('preferred_language') or 'fr').strip()
+
+        # Validation : le nom reste obligatoire. Les informations de cohorte
+        # sont facultatives pour un étudiant (parcours public/personnel) mais
+        # restent obligatoires pour un CP/ADMIN, dont l'espace dépend de la
+        # structure université → filière → promotion.
+        if not first_name or not last_name:
             return Response({
-                'error': 'Tous les champs sont obligatoires',
-                'required_fields': ['first_name', 'last_name', 'universite_id', 'promotion_id', 'filiere_id']
+                'error': 'Le prénom et le nom sont obligatoires',
+                'required_fields': ['first_name', 'last_name'],
             }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Vérifier que les entités existent
+
+        cohorte_complete = all([universite_id, promotion_id, filiere_id])
+        if profile.groupe in ('CP', 'ADMIN') and not cohorte_complete:
+            return Response({
+                'error': 'Université, promotion et filière sont obligatoires pour un CP',
+                'required_fields': ['universite_id', 'promotion_id', 'filiere_id'],
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if preferred_language not in ('fr', 'en', 'sw'):
+            return Response({
+                'error': 'Langue préférée invalide',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Vérifier que les entités fournies existent
         from courses.models import Universite, Promotion, Filiere
-        
-        try:
-            universite = Universite.objects.get(id=universite_id)
-            promotion = Promotion.objects.get(id=promotion_id)
-            filiere = Filiere.objects.get(id=filiere_id)
-        except (Universite.DoesNotExist, Promotion.DoesNotExist, Filiere.DoesNotExist):
-            return Response({
-                'error': 'Université, promotion ou filière invalide'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
+
+        universite = promotion = filiere = None
+        if cohorte_complete:
+            try:
+                universite = Universite.objects.get(id=universite_id)
+                promotion = Promotion.objects.get(id=promotion_id)
+                filiere = Filiere.objects.get(id=filiere_id)
+            except (Universite.DoesNotExist, Promotion.DoesNotExist, Filiere.DoesNotExist):
+                return Response({
+                    'error': 'Université, promotion ou filière invalide'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
         # Mettre à jour les informations utilisateur
         user.first_name = first_name.strip()
         user.last_name = last_name.strip()
         user.save()
-        
+
         # Mettre à jour le profil
         from courses.models import AcademicYear
-        active_year = AcademicYear.objects.filter(
-            universite=universite, is_closed=False,
-        ).order_by('-start_date').first()
+        active_year = None
+        if universite is not None:
+            active_year = AcademicYear.objects.filter(
+                universite=universite, is_closed=False,
+            ).order_by('-start_date').first()
         profile.universite = universite
         profile.promotion = promotion
         profile.filiere = filiere
         profile.academic_year = active_year
+        profile.preferred_language = preferred_language
         profile.profile_update_required = False
         profile.save(update_fields=[
             'universite', 'promotion', 'filiere', 'academic_year',
-            'profile_update_required',
+            'preferred_language', 'profile_update_required',
         ])
-        
-        # Générer un nouveau username basé sur le nom complet
-        new_username = f"{first_name.lower()}.{last_name.lower()}.{universite.nom[:3].lower()}"
+
+        # Générer un nouveau username basé sur le nom complet. Sans université
+        # (profil public), on utilise un suffixe neutre.
+        suffixe = universite.nom[:3].lower() if universite else 'muhtasari'
+        new_username = f"{first_name.lower()}.{last_name.lower()}.{suffixe}"
         
         # S'assurer que le username est unique
         base_username = new_username

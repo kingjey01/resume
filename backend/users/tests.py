@@ -266,3 +266,57 @@ class SubscriptionExpirationTest(TestCase):
         self.profile.groupe = 'ADMIN'
         self.profile.save()
         self.assertTrue(self.profile.has_active_subscription())
+
+
+class PublicIdAndOnboardingTest(APITestCase):
+    """Prompt 2 : identifiant public permanent et profil allégé."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='pub1', password='x')
+        self.profil = UserProfile.objects.create(
+            user=self.user, groupe='ETUDIANT', phone='+243900000001',
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_public_id_genere_et_permanent(self):
+        self.assertRegex(self.profil.public_id, r'^XS[A-Z0-9]{4}$')
+        identifiant = self.profil.public_id
+
+        self.profil.phone = '+243900000002'
+        self.profil.save(update_fields=['phone'])
+        self.profil.refresh_from_db()
+        self.assertEqual(self.profil.public_id, identifiant)
+
+        response = self.client.get('/api/auth/user/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['profile']['public_id'], identifiant)
+
+    def test_profil_etudiant_sans_cohorte_accepte(self):
+        response = self.client.post('/api/auth/profile/complete/', {
+            'first_name': 'Aline',
+            'last_name': 'Kasa',
+            'preferred_language': 'sw',
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.profil.refresh_from_db()
+        self.assertIsNone(self.profil.universite)
+        self.assertEqual(self.profil.preferred_language, 'sw')
+        self.assertEqual(response.data['user']['profile']['public_id'],
+                         self.profil.public_id)
+
+    def test_profil_cp_sans_cohorte_refuse(self):
+        self.profil.groupe = 'CP'
+        self.profil.save(update_fields=['groupe'])
+        response = self.client.post('/api/auth/profile/complete/', {
+            'first_name': 'Chef',
+            'last_name': 'Promo',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_langue_invalide_refusee(self):
+        response = self.client.post('/api/auth/profile/complete/', {
+            'first_name': 'Aline',
+            'last_name': 'Kasa',
+            'preferred_language': 'xx',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)

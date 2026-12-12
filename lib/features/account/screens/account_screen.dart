@@ -81,11 +81,18 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (_userProfile == null) return 'Utilisateur';
     final username = _userProfile!['username']?.toString().trim();
     if (username != null && username.isNotEmpty) return username;
-    final fullName = '${_userProfile!['first_name'] ?? ''} ${_userProfile!['last_name'] ?? ''}'.trim();
+    final fullName =
+        '${_userProfile!['first_name'] ?? ''} ${_userProfile!['last_name'] ?? ''}'
+            .trim();
     return fullName.isNotEmpty ? fullName : 'Utilisateur';
   }
 
   String get _userEmail => _userProfile?['email'] ?? 'email@example.com';
+
+  String? get _publicId {
+    final id = _userProfile?['profile']?['public_id']?.toString().trim();
+    return (id == null || id.isEmpty) ? null : id;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +102,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryBlue))
           : SingleChildScrollView(
               child: Column(
                 children: [
@@ -111,11 +119,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Carte points
-                          _buildPointsCard(context, _userProfile?['profile']?['points'] ?? 0),
+                          _buildPointsCard(context,
+                              _userProfile?['profile']?['points'] ?? 0),
                           const SizedBox(height: 16),
 
                           // Historique achats
-                          _buildSectionHeader(theme, 'Historique des achats', Icons.shopping_bag_rounded),
+                          _buildSectionHeader(theme, 'Historique des achats',
+                              Icons.shopping_bag_rounded),
                           const SizedBox(height: 10),
                           if (_purchasedSummaries.isEmpty)
                             Container(
@@ -128,56 +138,82 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                               ),
                               child: Column(
                                 children: [
-                                  Icon(Icons.shopping_bag_outlined, size: 40, color: AppTheme.primaryBlue.withOpacity(0.3)),
+                                  Icon(Icons.shopping_bag_outlined,
+                                      size: 40,
+                                      color: AppTheme.primaryBlue
+                                          .withOpacity(0.3)),
                                   const SizedBox(height: 10),
                                   const Text(
                                     'Aucun achat pour le moment',
-                                    style: TextStyle(color: AppTheme.textLight, fontSize: 14),
+                                    style: TextStyle(
+                                        color: AppTheme.textLight,
+                                        fontSize: 14),
                                   ),
                                 ],
                               ),
                             )
                           else
                             ...(_purchasedSummaries.map((summary) => Container(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: AppTheme.softShadow,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primaryBlue.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(Icons.description_rounded, color: AppTheme.primaryBlue, size: 20),
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: AppTheme.softShadow,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(summary.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-                                        Text(summary.subject, style: const TextStyle(color: AppTheme.textLight, fontSize: 12)),
-                                      ],
-                                    ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primaryBlue
+                                              .withOpacity(0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: const Icon(
+                                            Icons.description_rounded,
+                                            color: AppTheme.primaryBlue,
+                                            size: 20),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(summary.title,
+                                                style: theme
+                                                    .textTheme.titleSmall
+                                                    ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600)),
+                                            Text(summary.subject,
+                                                style: const TextStyle(
+                                                    color: AppTheme.textLight,
+                                                    fontSize: 12)),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              AppTheme.success.withOpacity(0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: const Text('10 Pts',
+                                            style: TextStyle(
+                                                color: AppTheme.success,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600)),
+                                      ),
+                                    ],
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.success.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: const Text('10 Pts', style: TextStyle(color: AppTheme.success, fontSize: 11, fontWeight: FontWeight.w600)),
-                                  ),
-                                ],
-                              ),
-                            ))),
+                                ))),
 
                           const SizedBox(height: 16),
                           // Gamification
@@ -229,7 +265,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                      child: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 22),
                     ),
                   ),
                   const Spacer(),
@@ -242,7 +279,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.logout_rounded, color: Colors.white, size: 20),
+                      child: const Icon(Icons.logout_rounded,
+                          color: Colors.white, size: 20),
                     ),
                   ),
                 ],
@@ -255,17 +293,19 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.2),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withOpacity(0.4), width: 3),
+                  border: Border.all(
+                      color: Colors.white.withOpacity(0.4), width: 3),
                 ),
-                child: const Icon(Icons.person_rounded, size: 40, color: Colors.white),
+                child: const Icon(Icons.person_rounded,
+                    size: 40, color: Colors.white),
               ),
               const SizedBox(height: 14),
               Text(
                 _userName,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -275,6 +315,26 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   fontSize: 14,
                 ),
               ),
+              if (_publicId != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'ID ${_publicId!}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -300,7 +360,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               color: const Color(0xFFFFF3E0),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.star_rounded, color: Color(0xFFFF9800), size: 28),
+            child: const Icon(Icons.star_rounded,
+                color: Color(0xFFFF9800), size: 28),
           ),
           const SizedBox(width: 16),
           Column(
@@ -314,9 +375,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               Text(
                 '$points Points',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
-                ),
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
+                    ),
               ),
             ],
           ),
@@ -369,30 +430,35 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   color: AppTheme.primaryBlue.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.emoji_events_rounded, color: AppTheme.primaryBlue, size: 18),
+                child: const Icon(Icons.emoji_events_rounded,
+                    color: AppTheme.primaryBlue, size: 18),
               ),
               const SizedBox(width: 10),
               Text(
                 'Comment gagner des points ?',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
-                ),
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          _buildGamificationRule(context, Icons.upload_file_rounded, 'Uploadez un résumé', '+50 Pts'),
+          _buildGamificationRule(context, Icons.upload_file_rounded,
+              'Uploadez un résumé', '+50 Pts'),
           const SizedBox(height: 10),
-          _buildGamificationRule(context, Icons.star_border_rounded, 'Notez un résumé', '+5 Pts'),
+          _buildGamificationRule(
+              context, Icons.star_border_rounded, 'Notez un résumé', '+5 Pts'),
           const SizedBox(height: 10),
-          _buildGamificationRule(context, Icons.person_add_alt_1_rounded, 'Parrainez un ami', '+100 Pts'),
+          _buildGamificationRule(context, Icons.person_add_alt_1_rounded,
+              'Parrainez un ami', '+100 Pts'),
         ],
       ),
     );
   }
 
-  Widget _buildGamificationRule(BuildContext context, IconData icon, String text, String points) {
+  Widget _buildGamificationRule(
+      BuildContext context, IconData icon, String text, String points) {
     return Row(
       children: [
         Container(

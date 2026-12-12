@@ -16,19 +16,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final List<Map<String, dynamic>> _onboardingData = [
     {
-      'icon': Icons.graphic_eq_rounded,
-      'title': 'Audio en Texte, par l\'IA',
-      'description': 'Importez vos enregistrements de cours. Notre intelligence artificielle les transforme en résumés textuels clairs et concis.',
+      'icon': Icons.menu_book_rounded,
+      'title': 'Créez vos cours',
+      'description':
+          'Organisez votre espace personnel : créez un cours pour chaque matière et retrouvez-y tous vos enregistrements, transcriptions et résumés.',
     },
     {
-      'icon': Icons.shopping_cart_rounded,
-      'title': 'Achetez le résumé du jour',
-      'description': 'Accédez aux résumés des cours de votre promotion, enseignés par vos professeurs. Dès que votre CP publie le résumé du jour, vous pouvez l’acheter et le consulter en temps réel.',
+      'icon': Icons.mic_rounded,
+      'title': 'Enregistrez ou importez',
+      'description':
+          'Enregistrez directement un cours en classe ou importez un fichier audio. Muhtasari+ prend le relais, même en arrière-plan.',
+    },
+    {
+      'icon': Icons.auto_awesome_rounded,
+      'title': 'Transcription et résumé intelligent',
+      'description':
+          'Votre audio est transcrit automatiquement, puis transformé en un résumé clair et structuré, prêt à être consulté et relu.',
     },
     {
       'icon': Icons.quiz_rounded,
-      'title': 'Quiz & Exercices',
-      'description': 'Évaluez vos acquis en temps réel grâce à des quiz et exercices générés par l\'intelligence artificielle basé sur vos cours, conçus pour renforcer votre apprentissage de manière ciblée et efficace.',
+      'title': 'Révisez et progressez',
+      'description':
+          'Générez des QCM à partir de vos résumés, entraînez-vous autant que nécessaire et suivez votre progression dans votre espace personnel.',
     },
   ];
 
@@ -49,7 +58,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               alignment: Alignment.topRight,
               child: TextButton(
                 onPressed: _skipOnboarding,
-                child: Text('Passer', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5), fontWeight: FontWeight.w600, fontSize: 14)),
+                child: Text('Passer',
+                    style: TextStyle(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withOpacity(0.5),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14)),
               ),
             ),
           ),
@@ -97,11 +113,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       backgroundColor: AppTheme.primaryBlue,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
                     ),
                     child: Text(
-                      _currentPage == _onboardingData.length - 1 ? 'Commencer' : 'Suivant',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                      _currentPage == _onboardingData.length - 1
+                          ? 'Commencer'
+                          : 'Suivant',
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -121,7 +141,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       height: 8,
       width: isActive ? 28 : 8,
       decoration: BoxDecoration(
-        color: isActive ? AppTheme.primaryBlue : AppTheme.primaryBlue.withOpacity(0.2),
+        color: isActive
+            ? AppTheme.primaryBlue
+            : AppTheme.primaryBlue.withOpacity(0.2),
         borderRadius: BorderRadius.circular(4),
       ),
     );
@@ -172,7 +194,8 @@ class OnboardingPageContent extends StatelessWidget {
             const SizedBox(height: 40),
             // Icône dans un cercle bleu
             Container(
-              width: 120, height: 120,
+              width: 120,
+              height: 120,
               decoration: BoxDecoration(
                 color: AppTheme.primaryBlue.withOpacity(0.1),
                 shape: BoxShape.circle,
@@ -198,7 +221,8 @@ class OnboardingPageContent extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 15,
-                color: cs.onSurface.withOpacity(0.7), // ← s'adapte au mode clair/sombre
+                color: cs.onSurface
+                    .withOpacity(0.7), // ← s'adapte au mode clair/sombre
                 height: 1.5,
               ),
             ),

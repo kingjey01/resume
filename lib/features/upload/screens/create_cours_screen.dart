@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/features/app/screens/main_navigation_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 class CreateCoursScreen extends StatefulWidget {
-  const CreateCoursScreen({super.key});
+  /// `firstRun` : écran « Créez vos premiers cours » affiché une seule fois
+  /// après l'onboarding, avec un bouton « Passer » et « Continuer ».
+  const CreateCoursScreen({super.key, this.firstRun = false});
+
+  final bool firstRun;
 
   @override
   State<CreateCoursScreen> createState() => _CreateCoursScreenState();
@@ -77,6 +82,15 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
     }
   }
 
+  void _goHome() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => MainNavigationScreen(key: MainNavigationScreen.navKey),
+      ),
+      (route) => false,
+    );
+  }
+
   Future<void> _delete(int id) async {
     try {
       await _apiService.deleteCourse(id);
@@ -92,6 +106,66 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
         );
       }
     }
+  }
+
+  void _editCourse(Map<String, dynamic> cours) {
+    final nomCtrl = TextEditingController(text: cours['nom']?.toString() ?? '');
+    final descCtrl =
+        TextEditingController(text: cours['description']?.toString() ?? '');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Modifier le cours'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nomCtrl,
+              decoration: const InputDecoration(labelText: 'Nom du cours'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descCtrl,
+              maxLines: 3,
+              decoration:
+                  const InputDecoration(labelText: 'Description (facultatif)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final nom = nomCtrl.text.trim();
+              if (nom.isEmpty) return;
+              Navigator.pop(ctx);
+              try {
+                await _apiService.updateCourse(
+                  courseId: cours['id'] as int,
+                  nom: nom,
+                  description: descCtrl.text.trim(),
+                );
+                await _loadCours();
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(ApiService.getErrorMessage(e)),
+                      backgroundColor: AppTheme.error,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Tâche 58 — le backend refuse la suppression dès qu'un résumé générique
@@ -149,35 +223,51 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
                 children: [
                   Row(
                     children: [
-                      GestureDetector(
-                        onTap: () => Navigator.of(context).pop(),
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(12),
+                      if (!widget.firstRun)
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.arrow_back_rounded,
+                                color: Colors.white, size: 20),
                           ),
-                          child: const Icon(Icons.arrow_back_rounded,
-                              color: Colors.white, size: 20),
                         ),
-                      ),
                       const Spacer(),
-                      const Icon(Icons.menu_book_outlined,
-                          color: Colors.white, size: 24),
+                      if (widget.firstRun)
+                        TextButton(
+                          onPressed: _goHome,
+                          child: const Text(
+                            'Passer',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600),
+                          ),
+                        )
+                      else
+                        const Icon(Icons.menu_book_outlined,
+                            color: Colors.white, size: 24),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Création cours',
-                    style: TextStyle(
+                  Text(
+                    widget.firstRun
+                        ? 'Créez vos premiers cours'
+                        : 'Création cours',
+                    style: const TextStyle(
                         color: Colors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Ajoutez les informations de votre cours pour pouvoir l\'associer à un professeur.',
+                    widget.firstRun
+                        ? 'Organisez vos matières pour retrouver vos résumés, transcriptions et QCM au même endroit.'
+                        : 'Ajoutez les informations de votre cours pour pouvoir l\'associer à un professeur.',
                     style: TextStyle(
                         color: Colors.white.withOpacity(0.8), fontSize: 13),
                   ),
@@ -339,6 +429,29 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
                       ),
 
                     ...(_cours.map((c) => _buildCourseCard(c))),
+
+                    if (widget.firstRun) ...[
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        height: 50,
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: _goHome,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryBlue,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text(
+                            'Continuer vers l\'accueil',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -391,14 +504,20 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
                   const SizedBox(height: 2),
                   Text(
                     desc,
-                    style:
-                        const TextStyle(fontSize: 12, color: AppTheme.textLight),
+                    style: const TextStyle(
+                        fontSize: 12, color: AppTheme.textLight),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ],
             ),
+          ),
+          IconButton(
+            onPressed: () => _editCourse(c),
+            icon: const Icon(Icons.edit_outlined,
+                color: AppTheme.primaryBlue, size: 20),
+            tooltip: 'Modifier',
           ),
           IconButton(
             onPressed: () => hasGenericSummary
@@ -464,8 +583,7 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
       style: const TextStyle(fontSize: 15, color: AppTheme.textPrimary),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle:
-            const TextStyle(color: AppTheme.textLight, fontSize: 14.5),
+        hintStyle: const TextStyle(color: AppTheme.textLight, fontSize: 14.5),
         prefixIcon: Icon(icon, size: 20, color: AppTheme.textLight),
         filled: true,
         fillColor: Colors.white,
@@ -481,8 +599,7 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide:
-              const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
+          borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),

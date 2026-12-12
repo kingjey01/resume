@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:resume_plus_clean/features/app/screens/main_navigation_screen.dart';
+import 'package:resume_plus_clean/features/upload/screens/create_cours_screen.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
@@ -14,7 +14,8 @@ class GeneralOnboardingScreen extends StatefulWidget {
   const GeneralOnboardingScreen({super.key});
 
   @override
-  State<GeneralOnboardingScreen> createState() => _GeneralOnboardingScreenState();
+  State<GeneralOnboardingScreen> createState() =>
+      _GeneralOnboardingScreenState();
 }
 
 class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
@@ -32,9 +33,11 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
         .setGeneralOnboardingComplete()
         .timeout(const Duration(seconds: 3), onTimeout: () {});
     if (!mounted) return;
+    // Prompt 2 : après l'onboarding, proposer la création des premiers cours.
+    // L'écran offre « Passer » et « Continuer vers l'accueil ».
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
-        builder: (_) => MainNavigationScreen(key: MainNavigationScreen.navKey),
+        builder: (_) => const CreateCoursScreen(firstRun: true),
       ),
       (route) => false,
     );
@@ -67,81 +70,81 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
       backgroundColor: Colors.white,
       body: Column(
         children: [
-              // Bouton « Passer » (disponible dès la page 1)
-              Padding(
-                padding: EdgeInsets.only(top: topPadding + 8, right: 20),
-                child: Align(
-                  alignment: Alignment.topRight,
-                  child: TextButton(
-                    onPressed: _finish,
-                    child: const Text(
-                      'Passer',
-                      style: TextStyle(
-                        color: AppTheme.textLight,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
+          // Bouton « Passer » (disponible dès la page 1)
+          Padding(
+            padding: EdgeInsets.only(top: topPadding + 8, right: 20),
+            child: Align(
+              alignment: Alignment.topRight,
+              child: TextButton(
+                onPressed: _finish,
+                child: const Text(
+                  'Passer',
+                  style: TextStyle(
+                    color: AppTheme.textLight,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Pages
+          Expanded(
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: 2,
+              onPageChanged: (index) => setState(() => _currentPage = index),
+              itemBuilder: (context, index) {
+                // Tâche 78 — portrait/ PWA : le contenu doit pouvoir
+                // défiler au lieu de déborder et de recouvrir le bouton.
+                return SingleChildScrollView(
+                  child: index == 0 ? _buildPage1() : _buildPage2(),
+                );
+              },
+            ),
+          ),
+          // Indicateurs + bouton
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              4,
+              24,
+              24 + bottomInset,
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(2, (i) => _buildDot(i)),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _nextPage,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryBlue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: Text(
+                      _currentPage == 0 ? 'Suivant' : 'Continuer',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                 ),
-              ),
-              // Pages
-              Expanded(
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: 2,
-                  onPageChanged: (index) => setState(() => _currentPage = index),
-                  itemBuilder: (context, index) {
-                    // Tâche 78 — portrait/ PWA : le contenu doit pouvoir
-                    // défiler au lieu de déborder et de recouvrir le bouton.
-                    return SingleChildScrollView(
-                      child: index == 0 ? _buildPage1() : _buildPage2(),
-                    );
-                  },
-                ),
-              ),
-              // Indicateurs + bouton
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  4,
-                  24,
-                  24 + bottomInset,
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(2, (i) => _buildDot(i)),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _nextPage,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryBlue,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Text(
-                          _currentPage == 0 ? 'Suivant' : 'Continuer',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
+        ],
+      ),
     );
   }
 
@@ -153,7 +156,9 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
       height: 8,
       width: isActive ? 28 : 8,
       decoration: BoxDecoration(
-        color: isActive ? AppTheme.primaryBlue : AppTheme.primaryBlue.withOpacity(0.25),
+        color: isActive
+            ? AppTheme.primaryBlue
+            : AppTheme.primaryBlue.withOpacity(0.25),
         borderRadius: BorderRadius.circular(4),
       ),
     );
@@ -195,7 +200,7 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Découvrez des résumés générés par IA',
+            'Votre espace d\'apprentissage personnel',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 19,
@@ -206,7 +211,7 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Accédez à des résumés complets générés par intelligence artificielle, spécialement adaptés à votre domaine d\'étude.',
+            'Créez vos cours, enregistrez vos enseignements et retrouvez tous vos résumés au même endroit.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -218,22 +223,22 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
           // Cartes d'avantages
           _buildBenefitCard(
             icon: Icons.article_rounded,
-            title: 'Résumés clairs et complets',
-            subtitle: 'L\'essentiel du cours, structuré et lisible.',
+            title: 'Créez vos cours',
+            subtitle: 'Organisez chaque matière dans votre espace.',
             color: AppTheme.primaryBlue,
           ),
           const SizedBox(height: 8),
           _buildBenefitCard(
             icon: Icons.psychology_rounded,
-            title: 'Approfondissez vos connaissances',
-            subtitle: 'Comprenez mieux chaque notion de votre domaine.',
+            title: 'Enregistrez ou importez',
+            subtitle: 'Un cours en classe ou un fichier audio.',
             color: const Color(0xFF8B5CF6),
           ),
           const SizedBox(height: 8),
           _buildBenefitCard(
             icon: Icons.explore_rounded,
-            title: 'Mieux vous orienter dans vos études',
-            subtitle: 'Retrouvez les concepts clés de vos matières.',
+            title: 'Résumés et QCM générés',
+            subtitle: 'Transcription, résumé clair et exercices de révision.',
             color: const Color(0xFF10B981),
           ),
         ],
@@ -320,7 +325,7 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Commencez dès maintenant !',
+            'Créez votre premier cours',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 19,
@@ -331,7 +336,7 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Explorez les résumés gratuits disponibles et profitez pleinement de Muhtasari+ pour exceller dans vos études.',
+            'Donnez un nom à votre première matière. Vous pourrez en ajouter d\'autres à tout moment, puis y enregistrer vos cours.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
@@ -365,7 +370,7 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Des résumés gratuits correspondant à votre domaine d\'étude sont disponibles pour vous.',
+                    'Vos cours, transcriptions, résumés et QCM restent organisés dans votre espace personnel.',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 13,
@@ -379,7 +384,7 @@ class _GeneralOnboardingScreenState extends State<GeneralOnboardingScreen> {
           ),
           const SizedBox(height: 12),
           const Text(
-            'Bonne découverte ! 👋',
+            'Vous pouvez passer cette étape et revenir plus tard.',
             style: TextStyle(
               fontSize: 13.5,
               color: AppTheme.textLight,

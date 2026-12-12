@@ -6,6 +6,8 @@ class User {
   final String? lastName;
   final String? avatar;
   final String? phone;
+  final String? publicId;
+  final String preferredLanguage;
   final String groupe;
   final int? universiteId;
   final int? promotionId;
@@ -24,6 +26,8 @@ class User {
     this.lastName,
     this.avatar,
     this.phone,
+    this.publicId,
+    this.preferredLanguage = 'fr',
     required this.groupe,
     this.universiteId,
     this.promotionId,
@@ -46,6 +50,8 @@ class User {
       lastName: json['last_name'] as String?,
       avatar: json['avatar'] as String?,
       phone: profile?['phone'] as String?,
+      publicId: profile?['public_id'] as String?,
+      preferredLanguage: profile?['preferred_language'] as String? ?? 'fr',
       groupe: profile?['groupe'] as String? ?? 'ETUDIANT',
       universiteId: profile?['universite'] as int?,
       promotionId: profile?['promotion'] as int?,
@@ -72,6 +78,8 @@ class User {
       'last_name': lastName,
       'avatar': avatar,
       'phone': phone,
+      'public_id': publicId,
+      'preferred_language': preferredLanguage,
       'groupe': groupe,
       'universite_id': universiteId,
       'promotion_id': promotionId,
