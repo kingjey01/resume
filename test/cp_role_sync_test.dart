@@ -385,13 +385,13 @@ void main() {
       });
     });
 
-    testWidgets('utilisateur non CP : comportement conservé (bannière, pas de bouton « + »)',
+    testWidgets('utilisateur non CP : bannière et bouton « + » personnel',
         (tester) async {
       _installFakeHttp(_routes(groupe: 'ETUDIANT'));
       final notifier = _TestAuthNotifier(_loadingStorage());
       await _avecHome(tester, notifier, () async {
         expect(_banniereCP(), findsOneWidget);
-        expect(_fabPlus(), findsNothing);
+        expect(_fabPlus(), findsOneWidget);
       });
     });
 

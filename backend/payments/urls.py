@@ -16,6 +16,7 @@ urlpatterns = [
     path('apple/verify/', apple_views.apple_verify_view, name='apple-verify'),
     path('apple/notifications/', apple_views.apple_notifications_view, name='apple-notifications'),
 
+    path('summary-quota/', views.summary_quota_view, name='summary-quota'),
     path('purchases/', views.PurchaseListCreateView.as_view(), name='purchase-list-create'),
     path('purchases/<int:pk>/', views.PurchaseDetailView.as_view(), name='purchase-detail'),
     path('purchases/<int:purchase_id>/complete/', views.complete_purchase, name='complete-purchase'),

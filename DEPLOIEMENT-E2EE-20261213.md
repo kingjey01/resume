@@ -76,3 +76,32 @@ Empreintes MD5 des modules E2EE vérifiées entre local et serveur.
   `systemctl enable --now celery.service`.
 - Les notifications de résumés **personnels** ont été assainies : corps
   générique, sans titre personnel, avant envoi FCM (worker rechargé).
+
+---
+
+## Deuxième déploiement — refonte du parcours public (2026-12-13)
+
+### Sauvegardes préalables
+- `backend/backups/db_pre_e2ee_20261213_125018.dump` (+ `.sha256`)
+- `backend/backups/backend_pre_e2ee_20261213_125018.tar.gz`
+- `pwa_pre_refonte2_20261213_125022.tar.gz` (+ `.sha256`)
+
+### Backend
+- Modules : cours personnels (permissions ouvertes), quotas de résumés,
+  conversion FC/USD, notifications personnelles génériques.
+- Migrations appliquées : `payments.0012`, `payments.0013`, `courses.0038`.
+- `manage.py check` : OK ; WSGI rechargé ; `/api/health/` 200.
+- `/api/summary-quota/` (anonyme) : 401.
+- `SummaryQuotaConfig` initialisé : **3 générations gratuites**.
+- Services existants : `Abonnement QCM` (500 CDF) avec quota résumés 0.
+- Aucun taux de change configuré : les paiements USD seront refusés tant que
+  l'administrateur n'ajoute pas un `ExchangeRate` USD→CDF.
+
+### À configurer dans l'admin
+1. Formule d'abonnement : quota de résumés (ex. 5), prix, durée, devise.
+2. Taux de change USD→CDF si paiement en USD.
+3. Vérifier le quota gratuit (3 par défaut).
+
+### PWA
+- PWA **1.1.37+87** déployée ; `version.json` live = 1.1.37 / 87, index 200.
+- AAB 1.1.37 (87) en cours de construction.

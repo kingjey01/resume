@@ -792,12 +792,18 @@ def verify_otp_view(request):
             # Générer les tokens JWT
             refresh = RefreshToken.for_user(user)
 
-            # Vérifier si le profil est complet (uniquement ces 3 champs obligatoires)
+            # Profil complet : nom requis pour tous. La cohorte reste
+            # obligatoire pour un CP/ADMIN, facultative pour un étudiant.
             has_universite = profile.universite is not None
             has_promotion = profile.promotion is not None
             has_filiere = profile.filiere is not None
-
-            profile_complete = has_universite and has_promotion and has_filiere
+            a_un_nom = bool((user.first_name or '').strip() and
+                            (user.last_name or '').strip())
+            if profile.groupe in ('CP', 'ADMIN'):
+                profile_complete = (
+                    has_universite and has_promotion and has_filiere)
+            else:
+                profile_complete = a_un_nom
 
             # Log détaillé pour debug
             logger.info(f"🔍 [OTP] Vérification profil pour {phone}:")

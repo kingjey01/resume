@@ -243,7 +243,8 @@ def generate_summary_task(self, session_id, author_user_id=None):
 
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=30)
-def process_audio_session_task(self, session_id, author_user_id=None, e2ee_job_id=None):
+def process_audio_session_task(self, session_id, author_user_id=None,
+                               e2ee_job_id=None, summary_usage_id=None):
     """
     Tâche Celery orchestratrice : lance transcription puis résumé en séquence.
     
@@ -326,6 +327,9 @@ def process_audio_session_task(self, session_id, author_user_id=None, e2ee_job_i
         if e2ee_job is not None:
             from users.e2ee_jobs import echouer_job
             echouer_job(e2ee_job, 'Erreur transcription')
+        if summary_usage_id:
+            from .summary_quota import rembourser_generation
+            rembourser_generation(summary_usage_id, 'Erreur transcription')
         raise self.retry(exc=exc)
 
     # ========================================
@@ -351,6 +355,10 @@ def process_audio_session_task(self, session_id, author_user_id=None, e2ee_job_i
         session.processed_at = timezone.now()
         session.error_message = None
         session.save()
+
+        if summary_usage_id:
+            from .summary_quota import finaliser_generation
+            finaliser_generation(summary_usage_id, summary)
 
         if e2ee_job is not None:
             # Étape 4 : chiffrer pour le client puis purger le texte clair.
@@ -390,6 +398,9 @@ def process_audio_session_task(self, session_id, author_user_id=None, e2ee_job_i
         if e2ee_job is not None:
             from users.e2ee_jobs import echouer_job
             echouer_job(e2ee_job, 'Erreur génération du résumé')
+        if summary_usage_id:
+            from .summary_quota import rembourser_generation
+            rembourser_generation(summary_usage_id, 'Erreur génération')
         raise self.retry(exc=exc)
 
 

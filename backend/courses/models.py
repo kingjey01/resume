@@ -1015,3 +1015,59 @@ class SyncOperation(models.Model):
             models.Index(fields=['user', '-created_at'], name='sync_user_created_idx'),
             models.Index(fields=['user', 'entity'], name='sync_user_entity_idx'),
         ]
+
+
+class SummaryQuotaConfig(models.Model):
+    """Configuration administrable des générations de résumés gratuites."""
+    free_summary_quota = models.PositiveIntegerField(
+        default=3,
+        help_text="Générations gratuites accordées à un utilisateur (0 = aucune)",
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Configuration quota résumés"
+        verbose_name_plural = "Configurations quota résumés"
+        ordering = ['-created_at']
+
+
+class SummaryGenerationUsage(models.Model):
+    """Historique des générations de résumés et de leur consommation."""
+    SOURCES = [('free', 'Gratuit'), ('subscription', 'Abonnement'),
+               ('admin', 'Administrateur')]
+    STATUS = [('reserved', 'Réservé'), ('completed', 'Terminé'),
+              ('failed', 'Échoué'), ('refunded', 'Remboursé')]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='summary_generations',
+    )
+    session = models.ForeignKey(
+        Session, on_delete=models.CASCADE, related_name='summary_generations',
+    )
+    summary = models.ForeignKey(
+        Summary, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='generation_usages',
+    )
+    abonnement = models.ForeignKey(
+        'payments.Abonnement', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='summary_generations',
+    )
+    source = models.CharField(max_length=20, choices=SOURCES)
+    status = models.CharField(max_length=20, choices=STATUS, default='reserved')
+    period_start = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    failure_reason = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        verbose_name = "Consommation de génération de résumé"
+        verbose_name_plural = "Consommations de générations de résumés"
+        ordering = ['-consumed_at']
+        indexes = [
+            models.Index(fields=['user', 'status'],
+                         name='summary_usage_user_status_idx'),
+            models.Index(fields=['user', 'source'],
+                         name='summary_usage_user_source_idx'),
+        ]

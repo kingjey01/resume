@@ -8,9 +8,15 @@ import 'package:resume_plus_clean/theme/app_theme.dart';
 class CreateCoursScreen extends StatefulWidget {
   /// `firstRun` : écran « Créez vos premiers cours » affiché une seule fois
   /// après l'onboarding, avec un bouton « Passer » et « Continuer ».
-  const CreateCoursScreen({super.key, this.firstRun = false});
+  const CreateCoursScreen(
+      {super.key, this.firstRun = false, this.personal = false});
 
   final bool firstRun;
+
+  /// Utilise l'espace local et la synchronisation personnelle.
+  final bool personal;
+
+  bool get _modePersonnel => firstRun || personal;
 
   @override
   State<CreateCoursScreen> createState() => _CreateCoursScreenState();
@@ -43,7 +49,7 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
   Future<void> _loadCours() async {
     setState(() => _isLoadingList = true);
     try {
-      if (widget.firstRun) {
+      if (widget._modePersonnel) {
         final locaux = await _personalService.listCourses();
         setState(() {
           _cours = locaux
@@ -73,7 +79,7 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isCreating = true);
     try {
-      if (widget.firstRun) {
+      if (widget._modePersonnel) {
         await _personalService.createCourse(
           nom: _nomCtrl.text.trim(),
           description: _descCtrl.text.trim(),
@@ -121,7 +127,7 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
       final cours = _cours.firstWhere((c) => c['id'] == id,
           orElse: () => <String, dynamic>{});
       final clientId = cours['_clientId']?.toString();
-      if (widget.firstRun && clientId != null) {
+      if (widget._modePersonnel && clientId != null) {
         await _personalService.deleteCourse(clientId);
       } else {
         await _apiService.deleteCourse(id);
@@ -177,7 +183,7 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
               Navigator.pop(ctx);
               try {
                 final clientId = cours['_clientId']?.toString();
-                if (widget.firstRun && clientId != null) {
+                if (widget._modePersonnel && clientId != null) {
                   await _personalService.updateCourse(
                     clientId: clientId,
                     nom: nom,

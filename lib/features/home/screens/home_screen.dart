@@ -576,20 +576,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       // Le rôle est connu soit via l'état global réactif (authProvider), soit
       // via le profil chargé localement : le bouton « + » apparaît dès que
       // l'un des deux est disponible, sans attendre le second appel réseau.
+      // Le « + » est accessible à tous : un étudiant crée ses cours et
+      // enregistre ses audios dans son espace personnel.
       floatingActionButton: (_isLoadingProfile && liveRole == null)
           ? null
-          : (_userRole == 'CP' || _userRole == 'ADMIN'
-              ? FloatingActionButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const UploadChoiceScreen()),
-                    );
-                  },
-                  backgroundColor: AppTheme.primaryBlue,
-                  child: const Icon(Icons.add, color: Colors.white, size: 28),
-                )
-              : null),
+          : FloatingActionButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => UploadChoiceScreen(
+                      personalOnly: _userRole != 'CP' && _userRole != 'ADMIN',
+                    ),
+                  ),
+                );
+              },
+              backgroundColor: AppTheme.primaryBlue,
+              child: const Icon(Icons.add, color: Colors.white, size: 28),
+            ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: summariesAsync.when(
         loading: () => const Center(

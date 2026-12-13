@@ -43,6 +43,15 @@ class Service(models.Model):
     # reste une règle de contenu, distincte de ce quota d'abonnement.
     # `0` = illimité, ce qui laisse les plans existants fonctionner sans
     # changement tant que l'administrateur n'a pas fixé de valeur.
+    # Quota de générations de RÉSUMÉS (une unité = un résumé réussi).
+    quota_resumes_mensuel = models.PositiveIntegerField(
+        default=0,
+        help_text="Générations de résumés incluses par période de 30 jours (0 = illimité)",
+    )
+    plafond_resumes_journalier = models.PositiveIntegerField(
+        default=0,
+        help_text="Plafond journalier de générations de résumés (0 = dérivé du mensuel)",
+    )
     quota_qcm_mensuel = models.PositiveIntegerField(
         default=0,
         help_text="Générations complètes de QCM (3 niveaux) par période de 30 jours (0 = illimité)",
@@ -154,6 +163,30 @@ class Abonnement(models.Model):
         null=True, blank=True,
         help_text="Jour du compteur journalier courant",
     )
+    quota_resumes_mensuel = models.PositiveIntegerField(
+        default=0,
+        help_text="Générations de résumés incluses sur la période (0 = illimité)",
+    )
+    plafond_resumes_journalier = models.PositiveIntegerField(
+        default=0,
+        help_text="Plafond journalier de générations de résumés (0 = dérivé)",
+    )
+    quota_resumes_consomme = models.PositiveIntegerField(
+        default=0,
+        help_text="Générations de résumés consommées sur la période courante",
+    )
+    quota_resumes_periode_debut = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Début de la période de consommation des résumés",
+    )
+    quota_resumes_jour = models.DateField(
+        null=True, blank=True,
+        help_text="Jour du compteur journalier des résumés",
+    )
+    quota_resumes_jour_consomme = models.PositiveIntegerField(
+        default=0,
+        help_text="Générations de résumés consommées aujourd'hui",
+    )
     quota_qcm_jour_consomme = models.PositiveIntegerField(
         default=0,
         help_text="Packs de QCM consommés aujourd'hui",
@@ -164,10 +197,17 @@ class Abonnement(models.Model):
             # Figer le plan au moment de l'achat. Un `0` explicite reste
             # possible : il signifie « illimité », sauf si le service vendu
             # définit lui-même un quota.
+            if not self.quota_resumes_mensuel and self.service_id:
+                self.quota_resumes_mensuel = self.service.quota_resumes_mensuel or 0
+            if not self.plafond_resumes_journalier and self.service_id:
+                self.plafond_resumes_journalier = (
+                    self.service.plafond_resumes_journalier or 0)
             if not self.quota_qcm_mensuel and self.service_id:
                 self.quota_qcm_mensuel = self.service.quota_qcm_mensuel or 0
             if not self.plafond_qcm_journalier and self.service_id:
                 self.plafond_qcm_journalier = self.service.plafond_qcm_journalier or 0
+            if self.quota_resumes_periode_debut is None:
+                self.quota_resumes_periode_debut = self.date_debut or timezone.now()
             if self.quota_qcm_periode_debut is None:
                 self.quota_qcm_periode_debut = self.date_debut or timezone.now()
         if not self.date_fin:
@@ -238,6 +278,16 @@ class Purchase(models.Model):
     summary = models.ForeignKey(Summary, on_delete=models.CASCADE, related_name='purchases', null=True, blank=True)
     service = models.ForeignKey(Service, on_delete=models.SET_NULL, null=True, blank=True, related_name='purchases')
     amount = models.DecimalField(max_digits=10, decimal_places=2)
+    # Devise réellement payée et traçabilité d'une éventuelle conversion.
+    payment_currency = models.CharField(max_length=3, blank=True, default='')
+    service_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Montant dans la devise du service",
+    )
+    exchange_rate = models.DecimalField(
+        max_digits=12, decimal_places=4, null=True, blank=True,
+        help_text="Taux appliqué (1 USD = X CDF) si conversion",
+    )
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHODS)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     transaction_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
@@ -369,3 +419,30 @@ class AppleNotification(models.Model):
 
     def __str__(self):
         return f"{self.notification_type} - {self.notification_uuid}"
+
+
+class ExchangeRate(models.Model):
+    """Taux de change administrable et historisé."""
+    from_currency = models.CharField(max_length=3, default='USD')
+    to_currency = models.CharField(max_length=3, default='CDF')
+    rate = models.DecimalField(
+        max_digits=12, decimal_places=4,
+        help_text="1 unité de from_currency = rate unités de to_currency",
+    )
+    effective_from = models.DateField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Taux de change"
+        verbose_name_plural = "Taux de change"
+        ordering = ['-effective_from', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['from_currency', 'to_currency', 'effective_from'],
+                name='exchange_rate_pair_date_unique',
+            ),
+        ]
+
+    def __str__(self):
+        return f'1 {self.from_currency} = {self.rate} {self.to_currency}'

@@ -560,3 +560,11 @@ def check_purchase_status(request, transaction_ref):
     except Purchase.DoesNotExist:
         return Response({'error': 'Achat non trouvé pour cette référence'},
                        status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def summary_quota_view(request):
+    """Quota de générations de résumés : gratuit + abonnement."""
+    from courses.summary_quota import quota_snapshot
+    return Response(quota_snapshot(request.user))

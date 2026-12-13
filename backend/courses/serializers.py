@@ -342,6 +342,19 @@ class SummaryCreateSerializer(serializers.ModelSerializer):
                 "Ce cours appartient à une année académique clôturée : "
                 "aucun nouveau résumé ne peut y être ajouté."
             )
+        request = self.context.get('request')
+        if value is not None and request is not None:
+            if value.scope == 'personal':
+                if value.owner_id != request.user.id:
+                    raise serializers.ValidationError(
+                        "Vous ne pouvez pas ajouter un résumé à ce cours."
+                    )
+            else:
+                profile = getattr(request.user, 'profile', None)
+                if profile is None or not profile.can_create_summary():
+                    raise serializers.ValidationError(
+                        "Seuls les CP et Admin peuvent créer un résumé partagé."
+                    )
         return value
 
     def validate_professeur(self, value):
@@ -378,9 +391,16 @@ class SummaryCreateSerializer(serializers.ModelSerializer):
         return value
     
     def create(self, validated_data):
-        # Set author_user to current user if author_type is 'cp'
-        if validated_data.get('author_type') == 'cp':
-            validated_data['author_user'] = self.context['request'].user
+        request = self.context['request']
+        course = validated_data.get('course')
+        if course is not None and course.scope == 'personal':
+            validated_data['author_user'] = request.user
+            validated_data['scope'] = 'personal'
+            validated_data['is_validated'] = True
+            validated_data['prix'] = 0
+            validated_data['is_free'] = False
+        elif validated_data.get('author_type') == 'cp':
+            validated_data['author_user'] = request.user
         
         # Handle professeur_nom - create or find Professeur if name provided
         professeur_nom = validated_data.pop('professeur_nom', None)

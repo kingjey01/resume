@@ -3,6 +3,8 @@ class Service {
   final String nom;
   final String? description;
   final double prix;
+  final String currency;
+  final int quotaResumesMensuel;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -11,6 +13,8 @@ class Service {
     required this.nom,
     this.description,
     required this.prix,
+    this.currency = 'CDF',
+    this.quotaResumesMensuel = 0,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -21,9 +25,12 @@ class Service {
       nom: json['nom'],
       description: json['description'],
       prix: double.tryParse(json['price']?.toString() ?? '0') ?? 0.0,
+      currency: json['currency']?.toString() ?? 'CDF',
+      quotaResumesMensuel:
+          int.tryParse(json['quota_resumes_mensuel']?.toString() ?? '0') ?? 0,
       createdAt: DateTime.parse(json['created_at']),
-      updatedAt: json['updated_at'] != null 
-          ? DateTime.parse(json['updated_at']) 
+      updatedAt: json['updated_at'] != null
+          ? DateTime.parse(json['updated_at'])
           : DateTime.parse(json['created_at']),
     );
   }
@@ -34,6 +41,7 @@ class Service {
       'nom': nom,
       'description': description,
       'prix': prix,
+      'currency': currency,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
@@ -47,9 +55,7 @@ class Service {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is Service &&
-          runtimeType == other.runtimeType &&
-          id == other.id;
+      other is Service && runtimeType == other.runtimeType && id == other.id;
 
   @override
   int get hashCode => id.hashCode;

@@ -541,7 +541,7 @@ class SummaryListCreateView(SummaryPurchasedIdsMixin, generics.ListCreateAPIView
     ordering_fields = ['titre', 'prix', 'created_at']
     ordering = ['-created_at']
     pagination_class = CataloguePagination
-    permission_classes = [permissions.IsAuthenticated, CanCreateSummary]
+    permission_classes = [permissions.IsAuthenticated]
     
     def get_serializer_class(self):
         if self.request.method == 'POST':
@@ -965,7 +965,7 @@ class AbonnementDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 @api_view(['POST'])
 @authentication_classes([JWTAuthentication])
-@permission_classes([permissions.IsAuthenticated, CanCreateSummary])
+@permission_classes([permissions.IsAuthenticated])
 def create_upload_token(request):
     """Délivre un jeton court, lié au compte et à une clé d'idempotence.
 
@@ -1033,22 +1033,6 @@ def upload_audio_session(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Valider le prix via la config dynamique
-        try:
-            price = float(summary_price)
-            if price < 0:
-                raise ValueError("Le prix ne peut pas être négatif")
-            min_price = get_minimum_resume_price()
-            if price < min_price:
-                return Response({
-                    'error': f'Le prix minimum autorisé pour un résumé est de {int(min_price)} FC.'
-                }, status=status.HTTP_400_BAD_REQUEST)
-        except (ValueError, TypeError):
-            return Response(
-                {'error': 'summary_price doit être un nombre valide >= 0'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
         if not audio_file:
             return Response(
                 {'error': 'Fichier audio requis'}, 
@@ -1073,6 +1057,24 @@ def upload_audio_session(request):
             return Response({
                 'error': "Vous n'avez pas accès à ce cours."
             }, status=status.HTTP_403_FORBIDDEN)
+
+        # Valider le prix. Un cours personnel n'est pas vendu : le prix 0
+        # est autorisé. Le seuil minimal ne s'applique qu'au catalogue partagé.
+        try:
+            price = float(summary_price)
+            if price < 0:
+                raise ValueError("Le prix ne peut pas être négatif")
+            if course.scope != 'personal':
+                min_price = get_minimum_resume_price()
+                if price < min_price:
+                    return Response({
+                        'error': f'Le prix minimum autorisé pour un résumé est de {int(min_price)} FC.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'summary_price doit être un nombre valide >= 0'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         # Créer la session avec l'enregistrement (statut = pending / EN_ATTENTE)
         from django.utils import timezone
@@ -1255,6 +1257,26 @@ def upload_audio_session(request):
                 f"[source: {duration_source}]"
             )
             
+            # Quota : l'upload personnel déclenche automatiquement le
+            # traitement, donc la réservation doit se faire ici aussi.
+            summary_usage_id = None
+            quota_data = None
+            if course.scope == 'personal':
+                from .summary_quota import reserver_generation
+                quota_ok, quota_data, summary_usage_id = (
+                    reserver_generation(request.user, session))
+                if not quota_ok:
+                    try:
+                        session.audio_file.delete(save=False)
+                    except Exception:
+                        pass
+                    session.delete()
+                    return Response({
+                        'error': quota_data.get('message_blocage')
+                                 or 'Quota de résumés épuisé.',
+                        'quota': quota_data,
+                    }, status=status.HTTP_403_FORBIDDEN)
+
             # 🚀 Lancer la transcription via Celery APRÈS commit de la transaction
             # Ceci évite la race condition où Celery lit audio_duration=0 (valeur par défaut)
             # avant que la durée réelle ne soit sauvegardée en base
@@ -1266,10 +1288,15 @@ def upload_audio_session(request):
                 try:
                     from .tasks import process_audio_session_task
                     process_audio_session_task.delay(
-                        session_id_for_celery, user_id_for_celery)
+                        session_id_for_celery, user_id_for_celery, None,
+                        summary_usage_id)
                     logger.info(f"🚀 Tâche Celery lancée pour session {session_id_for_celery} (après commit)")
                 except Exception as celery_err:
                     logger.warning(f"⚠️ Celery indisponible, traitement manuel requis: {celery_err}")
+                    if summary_usage_id:
+                        from .summary_quota import rembourser_generation
+                        rembourser_generation(
+                            summary_usage_id, 'Celery indisponible')
             
             transaction.on_commit(trigger_celery_task)
             
@@ -1451,6 +1478,20 @@ def process_audio_session(request, session_id):
                 'error': session.error_message
             }, status=status.HTTP_400_BAD_REQUEST)
         
+        # Quota de génération pour un cours personnel (gratuit puis abonnement).
+        summary_usage_id = None
+        quota_snapshot_data = None
+        if session.course.scope == 'personal':
+            from .summary_quota import reserver_generation
+            quota_ok, quota_snapshot_data, summary_usage_id = (
+                reserver_generation(request.user, session))
+            if not quota_ok:
+                return Response({
+                    'error': quota_snapshot_data.get('message_blocage')
+                             or 'Quota de résumés épuisé.',
+                    'quota': quota_snapshot_data,
+                }, status=status.HTTP_403_FORBIDDEN)
+
         # Étape 4 E2EE : un cours personnel exige une clé publique éphémère.
         # Le résultat IA sera chiffré pour le client et jamais stocké en clair.
         e2ee_job = None
@@ -1500,13 +1541,17 @@ def process_audio_session(request, session_id):
             try:
                 from .tasks import process_audio_session_task
                 process_audio_session_task.delay(
-                    session_id_for_celery, user_id_for_celery, e2ee_job_id)
+                    session_id_for_celery, user_id_for_celery, e2ee_job_id,
+                    summary_usage_id)
                 logger.info(f"🚀 [Process] Tâche Celery lancée pour session {session_id_for_celery}")
             except Exception as celery_err:
                 logger.warning(f"⚠️ [Process] Celery indisponible: {celery_err}")
                 if e2ee_job is not None:
                     from users.e2ee_jobs import echouer_job
                     echouer_job(e2ee_job, 'Celery indisponible')
+                if summary_usage_id:
+                    from .summary_quota import rembourser_generation
+                    rembourser_generation(summary_usage_id, 'Celery indisponible')
         
         transaction.on_commit(trigger_celery_process)
         
@@ -1516,6 +1561,7 @@ def process_audio_session(request, session_id):
             'session_id': session.id,
             'processing_status': 'pending',
             **({'e2ee_job_id': e2ee_job_id} if e2ee_job_id else {}),
+            **({'quota': quota_snapshot_data} if quota_snapshot_data else {}),
         })
             
     except Session.DoesNotExist:

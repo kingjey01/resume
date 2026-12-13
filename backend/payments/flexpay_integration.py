@@ -184,6 +184,20 @@ def _process_subscription_payment(user, data):
         reference = f"{get_random_string(8)}{phone_number}"
         print(f"🔗 Référence générée: {reference}")
 
+        # Devise de paiement et conversion administrable (FC/USD).
+        from .exchange import TauxIndisponible, convertir
+        payment_currency = (
+            data.get('payment_currency') or service.currency
+        ).upper()
+        try:
+            montant_paye, taux = convertir(
+                service.price, service.currency, payment_currency)
+        except TauxIndisponible as exc:
+            return Response({'error': str(exc)},
+                            status=status.HTTP_400_BAD_REQUEST)
+        exchange_rate = (
+            taux if payment_currency != service.currency else None)
+
         # ===== MODE SIMULATION (DEBUG) =====
         if settings.DEBUG:
             print(f"🧪 Mode simulation activé pour {service.nom}")
@@ -194,7 +208,10 @@ def _process_subscription_payment(user, data):
                 beneficiary_phone=beneficiary_phone,
                 summary=None,
                 service=service,
-                amount=service.price,
+                amount=montant_paye,
+                service_amount=service.price,
+                payment_currency=payment_currency,
+                exchange_rate=exchange_rate,
                 payment_method='mobile_money',
                 status='completed',
                 transaction_id=reference,
@@ -232,8 +249,11 @@ def _process_subscription_payment(user, data):
                 'message': 'Paiement simulé avec succès (mode développement)',
                 'reference': reference,
                 'order_number': f'SIM-{reference[:8]}',
-                'amount': str(service.price),
-                'currency': service.currency,
+                'amount': str(montant_paye),
+                'currency': payment_currency,
+                'service_amount': str(service.price),
+                'service_currency': service.currency,
+                'exchange_rate': str(taux) if exchange_rate else None,
                 'service': service.nom,
                 'simulated': True,
                 'debug': {
@@ -297,7 +317,10 @@ def _process_subscription_payment(user, data):
                     beneficiary_phone=beneficiary_phone,
                     summary=None,
                     service=service,
-                    amount=service.price,
+                    amount=montant_paye,
+                    service_amount=service.price,
+                    payment_currency=payment_currency,
+                    exchange_rate=exchange_rate,
                     payment_method='mobile_money',
                     status='pending',
                     transaction_id=reference,
@@ -312,8 +335,11 @@ def _process_subscription_payment(user, data):
                     'message': jsonRes.get("message", "Paiement initié"),
                     'reference': reference,
                     'order_number': jsonRes.get('orderNumber'),
-                    'amount': str(service.price),
-                    'currency': service.currency,
+                    'amount': str(montant_paye),
+                    'currency': payment_currency,
+                    'service_amount': str(service.price),
+                    'service_currency': service.currency,
+                    'exchange_rate': str(taux) if exchange_rate else None,
                     'service': service.nom,
                     'debug': {
                         'mode': 'production',

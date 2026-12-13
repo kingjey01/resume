@@ -7,7 +7,10 @@ import 'package:resume_plus_clean/features/upload/screens/record_audio_screen.da
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 class UploadChoiceScreen extends StatelessWidget {
-  const UploadChoiceScreen({super.key});
+  const UploadChoiceScreen({super.key, this.personalOnly = false});
+
+  /// Un étudiant ne voit que les actions de son espace personnel.
+  final bool personalOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +66,9 @@ class UploadChoiceScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Que souhaitez-vous faire ?',
+                    personalOnly
+                        ? 'Créez un cours ou enregistrez votre premier audio'
+                        : 'Que souhaitez-vous faire ?',
                     style: TextStyle(
                         color: Colors.white.withOpacity(0.8), fontSize: 14),
                   ),
@@ -116,27 +121,28 @@ class UploadChoiceScreen extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            // Option 3: Créer un professeur
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _buildOptionCard(
-                context: context,
-                icon: Icons.person_add_rounded,
-                title: 'Créer un professeur',
-                description:
-                    'Enregistrez un professeur et gérez la liste existante',
-                color: const Color(0xFF10B981),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (context) => const CreateProfesseurScreen()),
-                  );
-                },
+            if (!personalOnly) ...[
+              // Option 3: Créer un professeur
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _buildOptionCard(
+                  context: context,
+                  icon: Icons.person_add_rounded,
+                  title: 'Créer un professeur',
+                  description:
+                      'Enregistrez un professeur et gérez la liste existante',
+                  color: const Color(0xFF10B981),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (context) => const CreateProfesseurScreen()),
+                    );
+                  },
+                ),
               ),
-            ),
 
-            const SizedBox(height: 16),
-
+              const SizedBox(height: 16),
+            ],
             // Option 4: Créer un cours
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -149,7 +155,8 @@ class UploadChoiceScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                        builder: (context) => const CreateCoursScreen()),
+                        builder: (context) =>
+                            CreateCoursScreen(personal: personalOnly)),
                   );
                 },
               ),
@@ -157,26 +164,29 @@ class UploadChoiceScreen extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            // Option 5: Associer professeur à cours
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _buildOptionCard(
-                context: context,
-                icon: Icons.link_rounded,
-                title: 'Associer prof. à cours',
-                description:
-                    'Liez un professeur à un cours pour le remplissage automatique',
-                color: const Color(0xFF8B5CF6),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (context) => const AssociateProfCoursScreen()),
-                  );
-                },
+            if (!personalOnly) ...[
+              // Option 5: Associer professeur à cours
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _buildOptionCard(
+                  context: context,
+                  icon: Icons.link_rounded,
+                  title: 'Associer prof. à cours',
+                  description:
+                      'Liez un professeur à un cours pour le remplissage automatique',
+                  color: const Color(0xFF8B5CF6),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (context) =>
+                              const AssociateProfCoursScreen()),
+                    );
+                  },
+                ),
               ),
-            ),
 
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
+            ],
 
             const SizedBox(height: 40),
           ],

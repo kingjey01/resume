@@ -275,3 +275,19 @@ class AcademicYearAdmin(admin.ModelAdmin):
 # Champs d'archivage visibles dans l'admin des cours.
 CourseAdmin.list_display += ['academic_year', 'is_archived']
 CourseAdmin.list_filter += ['academic_year', 'is_archived']
+
+
+@admin.register(SummaryQuotaConfig)
+class SummaryQuotaConfigAdmin(admin.ModelAdmin):
+    list_display = ['id', 'free_summary_quota', 'is_active', 'updated_at']
+    list_display_links = ['id']
+    list_editable = ['free_summary_quota', 'is_active']
+
+
+@admin.register(SummaryGenerationUsage)
+class SummaryGenerationUsageAdmin(admin.ModelAdmin):
+    list_display = ['user', 'session', 'source', 'status',
+                    'consumed_at', 'completed_at']
+    list_filter = ['source', 'status']
+    search_fields = ['user__username', 'session__id']
+    readonly_fields = ['consumed_at']
