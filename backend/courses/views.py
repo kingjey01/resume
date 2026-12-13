@@ -1266,7 +1266,7 @@ def upload_audio_session(request):
                 try:
                     from .tasks import process_audio_session_task
                     process_audio_session_task.delay(
-                    session_id_for_celery, user_id_for_celery, e2ee_job_id)
+                        session_id_for_celery, user_id_for_celery)
                     logger.info(f"🚀 Tâche Celery lancée pour session {session_id_for_celery} (après commit)")
                 except Exception as celery_err:
                     logger.warning(f"⚠️ Celery indisponible, traitement manuel requis: {celery_err}")
@@ -1456,6 +1456,13 @@ def process_audio_session(request, session_id):
         e2ee_job = None
         e2ee_job_id = None
         cle_ephemere = (request.data.get('ephemeral_public_key') or '').strip()
+        from django.conf import settings as django_settings
+        if (getattr(django_settings, 'E2EE_ENABLED', False)
+                and session.course.scope == 'personal'
+                and not cle_ephemere):
+            return Response({
+                'error': 'Une clé publique éphémère est obligatoire pour un cours personnel.'
+            }, status=status.HTTP_400_BAD_REQUEST)
         if cle_ephemere:
             from django.conf import settings as django_settings
             if not getattr(django_settings, 'E2EE_ENABLED', False):
@@ -1492,7 +1499,8 @@ def process_audio_session(request, session_id):
         def trigger_celery_process():
             try:
                 from .tasks import process_audio_session_task
-                process_audio_session_task.delay(session_id_for_celery, user_id_for_celery)
+                process_audio_session_task.delay(
+                    session_id_for_celery, user_id_for_celery, e2ee_job_id)
                 logger.info(f"🚀 [Process] Tâche Celery lancée pour session {session_id_for_celery}")
             except Exception as celery_err:
                 logger.warning(f"⚠️ [Process] Celery indisponible: {celery_err}")

@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -15,6 +15,14 @@ from users.e2ee_jobs import creer_job, finaliser_job
 from users.models import EphemeralJob, UserProfile
 
 
+TEST_CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'fallback': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'catalog': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+}
+
+
+@override_settings(E2EE_ENABLED=True, CACHES=TEST_CACHES)
 class EphemeralJobTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='job1', password='x')
@@ -27,7 +35,7 @@ class EphemeralJobTests(TestCase):
         )
         self.session = Session.objects.create(
             course=self.course, date=timezone.now(),
-            summary_title='Cours 1', summary_price=0,
+            summary_title='Cours 1', summary_price=0, audio_duration=1,
             audio_file=SimpleUploadedFile('a.mp3', b'audio'),
         )
         self.transcription = Transcription.objects.create(
@@ -137,6 +145,29 @@ class EphemeralJobTests(TestCase):
         response = client2.get(f'/api/auth/e2ee/jobs/{job.job_id}/')
         self.assertEqual(response.status_code, 404)
 
+    def test_worker_traite_le_job_et_purge_les_textes(self):
+        from unittest.mock import patch
+        from courses.audio_processing import audio_processor
+        from courses.tasks import process_audio_session_task
+
+        job = self._job()
+        with patch.object(
+                audio_processor, '_step1_transcribe_audio',
+                return_value=self.transcription), patch.object(
+                audio_processor, '_step2_generate_summary',
+                return_value={'summary': self.summary}):
+            resultat = process_audio_session_task.apply(
+                args=[self.session.id, self.user.id, str(job.job_id)]
+            ).get()
+
+        self.assertTrue(resultat['success'])
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'completed')
+        self.transcription.refresh_from_db()
+        self.summary.refresh_from_db()
+        self.assertEqual(self.transcription.texte_transcription, '')
+        self.assertEqual(self.summary.texte_resume, '')
+
     def test_mauvais_job_id_pour_dechiffrer(self):
         job = self._job()
         finaliser_job(job, self.session, self.transcription, self.summary)
@@ -149,6 +180,7 @@ class EphemeralJobTests(TestCase):
             dechiffrer_job(resultat, self.priv, 'autre-job')
 
 
+@override_settings(E2EE_ENABLED=True, CACHES=TEST_CACHES)
 class ProcessEphemeralKeyTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='jobproc', password='x')
@@ -186,6 +218,18 @@ class ProcessEphemeralKeyTests(TestCase):
         self.assertTrue(EphemeralJob.objects.filter(
             user=self.user, session_id=session.id).exists())
         delay.assert_called_once()
+        args = delay.call_args.args
+        self.assertEqual(args[0], session.id)
+        self.assertEqual(args[1], self.user.id)
+        self.assertEqual(str(args[2]), response.data['e2ee_job_id'])
+
+    def test_cle_ephemere_obligatoire_sur_cours_personnel(self):
+        session = self._session(self.personal)
+        response = self.client.post(
+            f'/api/courses/sessions/{session.id}/process-audio/',
+            {}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('éphémère', response.data['error'])
 
     def test_cle_ephemere_refusee_sur_cours_partage(self):
         session = self._session(self.shared)

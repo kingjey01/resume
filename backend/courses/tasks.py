@@ -69,7 +69,7 @@ def _validate_and_fix_duration(session):
 
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=60)
-def transcribe_audio_task(self, session_id):
+def transcribe_audio_task(self, session_id, e2ee_job_id=None):
     """
     Tâche Celery 1/2 : Transcription audio via Deepgram.
     
@@ -87,12 +87,18 @@ def transcribe_audio_task(self, session_id):
         logger.error(f"❌ [Celery T1] Session {session_id} introuvable")
         return {'success': False, 'error': 'Session introuvable'}
 
-    e2ee_job = None
-    if e2ee_job_id:
-        from users.models import EphemeralJob
-        e2ee_job = EphemeralJob.objects.filter(
-            job_id=e2ee_job_id, user_id=author_user_id,
-        ).first()
+    # Un cours personnel ne doit jamais être traité en clair lorsque E2EE
+    # est actif. Cette barrière est aussi dans la vue ; elle protège les
+    # lancements Celery directs ou les anciens clients.
+    from django.conf import settings as django_settings
+    if (getattr(django_settings, 'E2EE_ENABLED', False)
+            and getattr(session.course, 'scope', 'shared') == 'personal'
+            and not e2ee_job_id):
+        session.processing_status = 'failed'
+        session.error_message = 'Clé éphémère E2EE obligatoire pour un cours personnel.'
+        session.save(update_fields=['processing_status', 'error_message'])
+        logger.error('❌ [Celery] Cours personnel sans job E2EE: %s', session_id)
+        return {'success': False, 'error': session.error_message}
 
     # Valider la durée
     duration_seconds, duration_source, error_msg = _validate_and_fix_duration(session)
@@ -277,6 +283,21 @@ def process_audio_session_task(self, session_id, author_user_id=None, e2ee_job_i
             author_user = User.objects.get(id=author_user_id)
         except User.DoesNotExist:
             logger.warning(f"⚠️ [Celery] Utilisateur {author_user_id} introuvable, résumé sans auteur")
+
+    # Étape 4 E2EE : retrouver le job créé par la vue. Sans ce job, un
+    # traitement personnel ne doit pas continuer en clair.
+    e2ee_job = None
+    if e2ee_job_id:
+        from users.models import EphemeralJob
+        e2ee_job = EphemeralJob.objects.filter(
+            job_id=e2ee_job_id, user_id=author_user_id,
+        ).first()
+        if e2ee_job is None:
+            session.processing_status = 'failed'
+            session.error_message = 'Job E2EE introuvable.'
+            session.save(update_fields=['processing_status', 'error_message'])
+            logger.error('❌ [Celery] Job E2EE introuvable: %s', e2ee_job_id)
+            return {'success': False, 'error': 'Job E2EE introuvable'}
 
     # ========================================
     # ÉTAPE 1 : TRANSCRIPTION (Deepgram)
