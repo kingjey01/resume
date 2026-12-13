@@ -356,11 +356,23 @@ def notify_summary_created(self, summary_id: int, author_user_id: int):
         except Exception:
             pass
 
-        body = (
-            f'Votre résumé « {summary_title} » a été généré avec succès.'
-            if summary_title
-            else 'Votre résumé a été généré avec succès.'
-        )
+        est_personnel = False
+        try:
+            from courses.models import Summary as SummaryModel
+            est_personnel = SummaryModel.objects.filter(
+                id=summary_id, scope='personal').exists()
+        except Exception:
+            pass
+
+        if est_personnel:
+            # Aucun titre personnel dans une notification push.
+            body = 'Votre résumé personnel est prêt dans votre espace chiffré.'
+        else:
+            body = (
+                f'Votre résumé « {summary_title} » a été généré avec succès.'
+                if summary_title
+                else 'Votre résumé a été généré avec succès.'
+            )
 
         notif = AppNotification.objects.create(
             title='✅ Résumé créé',
@@ -508,12 +520,16 @@ def notify_summary_available(self, summary_id: int, author_user_id: int = None):
         # Destinataires : l'auteur du résumé si connu ; sinon les CP/ADMIN de la
         # promotion du cours (fallback pour garantir qu'une notification est
         # TOUJOURS déclenchée quand le résumé devient disponible).
+        est_personnel = getattr(summary, 'scope', 'shared') == 'personal'
         target_users = []
         if author_user_id:
             try:
                 target_users = [User.objects.get(id=author_user_id)]
             except User.DoesNotExist:
                 logger.warning(f'⚠️ [Task] notify_summary_available: auteur {author_user_id} introuvable')
+
+        if est_personnel and not target_users:
+            return {'sent': 0, 'reason': 'no_recipient'}
 
         if not target_users:
             from users.models import UserProfile
@@ -530,10 +546,16 @@ def notify_summary_available(self, summary_id: int, author_user_id: int = None):
             logger.warning(f'⚠️ [Task] notify_summary_available: aucun destinataire pour le résumé {summary_id}')
             return {'sent': 0, 'reason': 'no_recipient'}
 
-        logger.info(
-            f'🔔 [Task] Résumé « {summary.titre} » (cours: {summary.course.nom}) — '
-            f'{len(target_users)} destinataire(s)'
-        )
+        if est_personnel:
+            logger.info(
+                f'🔔 [Task] Résumé personnel {summary.id} — '
+                f'{len(target_users)} destinataire(s)'
+            )
+        else:
+            logger.info(
+                f'🔔 [Task] Résumé « {summary.titre} » (cours: {summary.course.nom}) — '
+                f'{len(target_users)} destinataire(s)'
+            )
 
         # 2. Anti-doublon : si une notification « résumé disponible » existe déjà
         #    pour ce résumé, la réutiliser (retry Celery, re-save du statut…)
@@ -566,9 +588,20 @@ def notify_summary_available(self, summary_id: int, author_user_id: int = None):
         # 3. Création de la notification « en attente de validation » :
         #    le résumé IA est généré mais PAS encore validé.
         #    Le message « résumé disponible » aux étudiants n'arrive qu'à la validation.
+        if est_personnel:
+            titre_notif = '✅ Résumé prêt'
+            corps_notif = (
+                'Votre résumé personnel est prêt dans votre espace chiffré.'
+            )
+        else:
+            titre_notif = '📝 Résumé en attente de validation'
+            corps_notif = (
+                f'Votre résumé « {summary.titre} » (cours: '
+                f'{summary.course.nom}) a été créé et attend votre validation.'
+            )
         notif = AppNotification.objects.create(
-            title='📝 Résumé en attente de validation',
-            body=f'Votre résumé « {summary.titre} » (cours: {summary.course.nom}) a été créé et attend votre validation.',
+            title=titre_notif,
+            body=corps_notif,
             notification_type='summary_created',
             summary_id=summary.id,
             course_id=summary.course.id,

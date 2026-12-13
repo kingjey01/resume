@@ -60,3 +60,19 @@ Empreintes MD5 des modules E2EE vérifiées entre local et serveur.
 - Aucune purge de contenu.
 - Aucune activation E2EE (`E2EE_ENABLED=False`).
 - Aucune migration de contenus existants.
+
+
+## Notifications push
+
+- Firebase production configuré (`FIREBASE_CREDENTIALS_PATH` présent), 15
+  appareils enregistrés dont 13 actifs.
+- Le service systemd `celery.service` était **inactif et désactivé** : aucun
+  worker ne traitait les tâches (notifications, audio, réconciliation).
+- Un worker a été démarré manuellement en tant que `deploy`
+  (`celery -A backend worker --concurrency=2`), journal
+  `backend/celery_worker.log`. Il traite la file.
+- ⚠️ Le service systemd restant désactivé, le worker ne survivra pas à un
+  redémarrage du serveur : exécuter en root
+  `systemctl enable --now celery.service`.
+- Les notifications de résumés **personnels** ont été assainies : corps
+  générique, sans titre personnel, avant envoi FCM (worker rechargé).

@@ -168,6 +168,27 @@ class EphemeralJobTests(TestCase):
         self.assertEqual(self.transcription.texte_transcription, '')
         self.assertEqual(self.summary.texte_resume, '')
 
+
+    def test_notification_personnelle_sans_titre(self):
+        from unittest.mock import patch
+        from notifications.models import AppNotification
+        from notifications.tasks import (
+            notify_summary_available, notify_summary_created,
+        )
+        with patch('notifications.tasks.send_fcm_notification.apply_async'):
+            resultat = notify_summary_created.apply(
+                args=[self.summary.id, self.user.id]).get()
+        notif = AppNotification.objects.get(id=resultat['notification_id'])
+        self.assertNotIn(self.summary.titre, notif.body)
+
+        AppNotification.objects.all().delete()
+        with patch('notifications.tasks.send_fcm_notification.apply_async'):
+            resultat = notify_summary_available.apply(
+                args=[self.summary.id, self.user.id]).get()
+        notif = AppNotification.objects.get(id=resultat['notification_id'])
+        self.assertNotIn(self.summary.titre, notif.body)
+        self.assertIn('personnel', notif.body.lower())
+
     def test_mauvais_job_id_pour_dechiffrer(self):
         job = self._job()
         finaliser_job(job, self.session, self.transcription, self.summary)
