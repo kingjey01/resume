@@ -1,6 +1,8 @@
 from django.contrib import admin, messages
 
-from .models import Purchase, Service, Abonnement, ExchangeRate
+from .models import (
+    Purchase, Service, Abonnement, ExchangeRate, TrialConfig, UserTrial,
+)
 from .tasks import verifier_purchase_flexpay_task
 
 
@@ -102,3 +104,21 @@ class ExchangeRateAdmin(admin.ModelAdmin):
                     'effective_from', 'is_active', 'created_at']
     list_filter = ['from_currency', 'to_currency', 'is_active']
     ordering = ['-effective_from']
+
+
+@admin.register(TrialConfig)
+class TrialConfigAdmin(admin.ModelAdmin):
+    list_display = ['id', 'enabled', 'duration_days', 'daily_limit',
+                    'total_limit', 'updated_at']
+    list_display_links = ['id']
+    list_editable = ['enabled', 'duration_days', 'daily_limit', 'total_limit']
+
+
+@admin.register(UserTrial)
+class UserTrialAdmin(admin.ModelAdmin):
+    list_display = ['user', 'status', 'start_at', 'end_at',
+                    'total_used', 'total_limit', 'day_used', 'day_date']
+    list_filter = ['status']
+    search_fields = ['user__username']
+    readonly_fields = ['start_at', 'end_at', 'total_used', 'day_used',
+                       'day_date', 'created_at']

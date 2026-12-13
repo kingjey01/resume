@@ -13,10 +13,18 @@ class UserProfileSerializer(serializers.ModelSerializer):
     promotion = serializers.PrimaryKeyRelatedField(queryset=Promotion.objects.all(), required=False, allow_null=True)
     filiere = serializers.PrimaryKeyRelatedField(queryset=Filiere.objects.all(), required=False, allow_null=True)
     has_active_subscription = serializers.BooleanField(read_only=True)
+    trial = serializers.SerializerMethodField()
+
+    def get_trial(self, obj):
+        try:
+            from payments.trials import essai_snapshot
+            return essai_snapshot(obj.user)
+        except Exception:
+            return None
     
     class Meta:
         model = UserProfile
-        fields = ['groupe', 'cp_onboarding_completed', 'phone', 'profile_picture', 'universite', 'promotion', 'filiere', 'academic_year', 'profile_update_required', 'public_id', 'preferred_language', 'points', 'has_active_subscription']
+        fields = ['groupe', 'cp_onboarding_completed', 'phone', 'profile_picture', 'universite', 'promotion', 'filiere', 'academic_year', 'profile_update_required', 'public_id', 'preferred_language', 'points', 'has_active_subscription', 'trial']
 
 
 class UserSerializer(serializers.ModelSerializer):

@@ -385,12 +385,12 @@ void main() {
       });
     });
 
-    testWidgets('utilisateur non CP : bannière et bouton « + » personnel',
+    testWidgets('utilisateur non CP : pas de bannière CP et bouton « + » personnel',
         (tester) async {
       _installFakeHttp(_routes(groupe: 'ETUDIANT'));
       final notifier = _TestAuthNotifier(_loadingStorage());
       await _avecHome(tester, notifier, () async {
-        expect(_banniereCP(), findsOneWidget);
+        expect(_banniereCP(), findsNothing);
         expect(_fabPlus(), findsOneWidget);
       });
     });
@@ -480,8 +480,8 @@ void main() {
       final notifier = _TestAuthNotifier(_loadingStorage());
 
       await _avecHome(tester, notifier, () async {
-        expect(_banniereCP(), findsOneWidget);
-        expect(find.text('Demander'), findsOneWidget);
+        expect(_banniereCP(), findsNothing);
+        expect(find.text('Demander'), findsNothing);
         expect(tester.takeException(), isNull);
       });
     });

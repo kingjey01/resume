@@ -148,7 +148,8 @@ def transcribe_audio_task(self, session_id, e2ee_job_id=None):
 
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=60)
-def generate_summary_task(self, session_id, author_user_id=None):
+def generate_summary_task(self, session_id, author_user_id=None,
+                          summary_usage_id=None):
     """
     Tâche Celery 2/2 : Génération du résumé via DeepSeek.
     
@@ -214,6 +215,10 @@ def generate_summary_task(self, session_id, author_user_id=None):
         session.processed_at = timezone.now()
         session.error_message = None
         session.save()
+
+        if summary_usage_id:
+            from .summary_quota import finaliser_generation
+            finaliser_generation(summary_usage_id, summary)
         
         logger.info(
             f"✅ [Celery T2] Résumé généré session {session_id} — "
@@ -239,6 +244,9 @@ def generate_summary_task(self, session_id, author_user_id=None):
             session.processing_status = 'failed'
             session.error_message = f'Erreur résumé: {str(exc)}'
         session.save()
+        if summary_usage_id:
+            from .summary_quota import rembourser_generation
+            rembourser_generation(summary_usage_id, 'Erreur résumé')
         raise self.retry(exc=exc)
 
 

@@ -1652,6 +1652,18 @@ def retry_failed_session(request, session_id):
             except Exception as e:
                 logger.warning(f"⚠️ [Retry] Impossible de re-lire la durée: {e}")
         
+        summary_usage_id = None
+        if session.course.scope == 'personal':
+            from .summary_quota import reserver_generation
+            quota_ok, quota_snap, summary_usage_id = reserver_generation(
+                request.user, session)
+            if not quota_ok:
+                return Response({
+                    'error': quota_snap.get('message_blocage')
+                             or 'Quota de résumés épuisé.',
+                    'quota': quota_snap,
+                }, status=status.HTTP_403_FORBIDDEN)
+
         # Réinitialiser le statut pour relancer
         session.processing_status = 'pending'
         session.error_message = None
@@ -1676,15 +1688,23 @@ def retry_failed_session(request, session_id):
                 if was_transcribed:
                     # Transcription déjà OK → relancer uniquement le résumé
                     from .tasks import generate_summary_task
-                    generate_summary_task.delay(session_id_for_celery, user_id_for_celery)
+                    generate_summary_task.delay(
+                        session_id_for_celery, user_id_for_celery,
+                        summary_usage_id)
                     logger.info(f"🚀 [Retry] Tâche résumé seul lancée pour session {session_id_for_celery}")
                 else:
                     # Échec complet → relancer tout le pipeline
                     from .tasks import process_audio_session_task
-                    process_audio_session_task.delay(session_id_for_celery, user_id_for_celery)
+                    process_audio_session_task.delay(
+                        session_id_for_celery, user_id_for_celery, None,
+                        summary_usage_id)
                     logger.info(f"🚀 [Retry] Tâche complète lancée pour session {session_id_for_celery}")
             except Exception as celery_err:
                 logger.warning(f"⚠️ [Retry] Celery indisponible: {celery_err}")
+                if summary_usage_id:
+                    from .summary_quota import rembourser_generation
+                    rembourser_generation(
+                        summary_usage_id, 'Celery indisponible')
         
         transaction.on_commit(trigger_celery_retry)
         

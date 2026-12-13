@@ -37,6 +37,8 @@ class PublicStudentFlowTests(TestCase):
         self.assertIn('upload_token', response.data)
 
     def test_upload_audio_personnel_prix_zero(self):
+        from payments.trials import attribuer_essai
+        attribuer_essai(self.user)
         response = self.client.post(
             '/api/courses/sessions/upload-audio/',
             {

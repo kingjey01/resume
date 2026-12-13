@@ -10,7 +10,10 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from courses.models import Course, Session, Summary, Transcription
-from e2ee.core import dechiffrer_job, generer_paire_x25519
+from e2ee.core import (
+    dechiffrer_job, generer_paire_x25519, service_public_key_b64,
+    verifier_signature_job,
+)
 from users.e2ee_jobs import creer_job, finaliser_job
 from users.models import EphemeralJob, UserProfile
 
@@ -89,6 +92,23 @@ class EphemeralJobTests(TestCase):
         self.session.refresh_from_db()
         self.assertFalse(bool(self.session.audio_file))
         self.assertIsNotNone(self.session.audio_purged_at)
+
+    def test_signature_du_service_verifiable(self):
+        job = self._job()
+        finaliser_job(job, self.session, self.transcription, self.summary)
+        job.refresh_from_db()
+        resultat = {
+            'server_public_key': job.server_public_key,
+            'nonce': job.nonce,
+            'ciphertext': job.ciphertext,
+            'signature': job.signature,
+        }
+        verifier_signature_job(
+            str(job.job_id), resultat, service_public_key_b64())
+        altere = dict(resultat, ciphertext=resultat['ciphertext'][:-4] + 'AAAA')
+        with self.assertRaises(Exception):
+            verifier_signature_job(
+                str(job.job_id), altere, service_public_key_b64())
 
     def test_aucun_texte_clair_dans_le_job(self):
         job = self._job()
@@ -215,6 +235,8 @@ class ProcessEphemeralKeyTests(TestCase):
         self.shared = Course.objects.create(
             nom='Partagé', filiere='', university='', scope='shared',
         )
+        from payments.trials import attribuer_essai
+        attribuer_essai(self.user)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
         _, self.pub = generer_paire_x25519()

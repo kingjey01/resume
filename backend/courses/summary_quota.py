@@ -1,12 +1,11 @@
-"""Quotas de génération de résumés (gratuit + abonnement)."""
-from datetime import timedelta
-
+"""Quotas de génération de résumés : période d'essai + abonnement."""
 from django.db import transaction
 from django.utils import timezone
 
-from payments.models import Abonnement
+from payments.models import Abonnement, UserTrial
+from payments.trials import configuration_essai, essai_snapshot
 
-from .models import SummaryGenerationUsage, SummaryQuotaConfig
+from .models import SummaryGenerationUsage
 from .qcm_quota import _debut_periode
 
 PERIODE_JOURS = 30
@@ -20,22 +19,7 @@ def get_active_summary_subscription(user, now=None):
     ).select_related('service').order_by('-date_fin').first()
 
 
-def free_quota():
-    config = SummaryQuotaConfig.objects.filter(is_active=True).first()
-    return config.free_summary_quota if config else 3
-
-
-def free_used(user):
-    return SummaryGenerationUsage.objects.filter(
-        user=user, source='free',
-        status__in=('reserved', 'completed'),
-    ).count()
-
-
 def _plafond_journalier(sub):
-    # Le plafond journalier des résumés est uniquement celui configuré : pas
-    # de dérivation automatique, sinon une petite formule (5/mois) serait
-    # limitée à 1 génération par jour.
     return sub.plafond_resumes_journalier or 0
 
 
@@ -67,28 +51,53 @@ def _normaliser(sub, now):
 
 def quota_snapshot(user, now=None):
     now = now or timezone.now()
+    essai = essai_snapshot(user, now)
     sub = get_active_summary_subscription(user, now)
-    gratuit_total = free_quota()
-    gratuit_utilise = free_used(user)
 
     if sub is None:
+        peut = essai['active'] and essai['remaining_today'] > 0
+        raison = None
+        message = None
+        if not peut:
+            if essai['active'] and essai['remaining_total'] <= 0:
+                raison = 'trial_total_limit'
+                message = (
+                    f"Vous avez atteint la limite totale de "
+                    f"{essai['total_limit']} résumés de votre période d'essai. "
+                    "Souscrivez un abonnement pour continuer."
+                )
+            elif essai['active'] and essai['remaining_today'] <= 0:
+                raison = 'trial_daily_limit'
+                message = (
+                    f"Vous avez atteint votre limite de "
+                    f"{essai['daily_limit']} résumés pour aujourd'hui. Vous "
+                    "pourrez générer de nouveaux résumés demain ou souscrire "
+                    "un abonnement."
+                )
+            else:
+                raison = 'subscription_required'
+                message = (
+                    "Votre période d'essai gratuite est terminée. Pour "
+                    "continuer à envoyer vos cours et générer vos résumés, "
+                    "souscrivez un abonnement."
+                )
         return {
-            'free_quota': gratuit_total,
-            'free_used': gratuit_utilise,
-            'free_remaining': max(0, gratuit_total - gratuit_utilise),
+            'trial': essai,
+            'trial_active': essai['active'],
+            'trial_remaining_today': essai['remaining_today'],
+            'trial_remaining_total': essai['remaining_total'],
+            'free_quota': 0,
+            'free_used': 0,
+            'free_remaining': 0,
             'subscription_quota': 0,
             'subscription_used': 0,
             'subscription_remaining': None,
             'plafond_journalier': 0,
             'jour_consomme': 0,
             'date_fin': None,
-            'peut_generer': gratuit_utilise < gratuit_total,
-            'raison_blocage': (
-                None if gratuit_utilise < gratuit_total
-                else 'subscription_required'),
-            'message_blocage': (
-                None if gratuit_utilise < gratuit_total
-                else 'Quota gratuit épuisé. Souscrivez un abonnement.'),
+            'peut_generer': peut,
+            'raison_blocage': raison,
+            'message_blocage': message,
         }
 
     _, _, conso, conso_jour = _normaliser(sub, now)
@@ -105,12 +114,17 @@ def quota_snapshot(user, now=None):
     elif plafond > 0 and conso_jour >= plafond:
         raison, message = 'daily_quota_exhausted', 'Plafond journalier atteint.'
 
-    peut = gratuit_utilise < gratuit_total or (
-        actif and raison is None and (quota == 0 or conso < quota))
+    peut_essai = essai['active'] and essai['remaining_today'] > 0
+    peut_abo = actif and raison is None and (quota == 0 or conso < quota)
+    peut = peut_essai or peut_abo
     return {
-        'free_quota': gratuit_total,
-        'free_used': gratuit_utilise,
-        'free_remaining': max(0, gratuit_total - gratuit_utilise),
+        'trial': essai,
+        'trial_active': essai['active'],
+        'trial_remaining_today': essai['remaining_today'],
+        'trial_remaining_total': essai['remaining_total'],
+        'free_quota': 0,
+        'free_used': 0,
+        'free_remaining': 0,
         'subscription_quota': quota,
         'subscription_used': conso,
         'subscription_remaining': restant,
@@ -119,13 +133,13 @@ def quota_snapshot(user, now=None):
         'date_debut': sub.date_debut.isoformat(),
         'date_fin': sub.date_fin.isoformat(),
         'peut_generer': peut,
-        'raison_blocage': raison if not peut else None,
-        'message_blocage': message if not peut else None,
+        'raison_blocage': None if peut else raison,
+        'message_blocage': None if peut else message,
     }
 
 
 def reserver_generation(user, session, now=None):
-    """Réserve une génération. Retourne (ok, snapshot, usage_id)."""
+    """Réserve une génération : essai d'abord, puis abonnement."""
     now = now or timezone.now()
     existante = SummaryGenerationUsage.objects.filter(
         user=user, session=session,
@@ -135,13 +149,28 @@ def reserver_generation(user, session, now=None):
         return True, quota_snapshot(user, now), existante.id
 
     with transaction.atomic():
-        gratuit = free_quota()
-        if free_used(user) < gratuit:
-            usage = SummaryGenerationUsage.objects.create(
-                user=user, session=session, source='free',
-                status='reserved', period_start=now,
-            )
-            return True, quota_snapshot(user, now), usage.id
+        essai = UserTrial.objects.select_for_update().filter(user=user).first()
+        config = configuration_essai()
+        if essai is not None and config.enabled:
+            if essai.status == 'active' and essai.end_at <= now:
+                essai.status = 'expired'
+                essai.save(update_fields=['status'])
+            if essai.status == 'active' and essai.end_at > now:
+                if essai.day_date != now.date():
+                    essai.day_date = now.date()
+                    essai.day_used = 0
+                if (essai.total_used < essai.total_limit and
+                        essai.day_used < essai.daily_limit):
+                    essai.total_used += 1
+                    essai.day_used += 1
+                    essai.save(update_fields=[
+                        'day_date', 'day_used', 'total_used'])
+                    usage = SummaryGenerationUsage.objects.create(
+                        user=user, session=session, trial=essai,
+                        source='trial', status='reserved', period_start=now,
+                    )
+                    return True, quota_snapshot(user, now), usage.id
+                essai.save(update_fields=['day_date', 'day_used'])
 
         sub = get_active_summary_subscription(user, now)
         if sub is None:
@@ -193,6 +222,20 @@ def rembourser_generation(usage_id, raison=''):
             id=usage_id, status='reserved').first()
         if usage is None:
             return
+        if usage.source == 'trial' and usage.trial_id:
+            essai = UserTrial.objects.select_for_update().filter(
+                pk=usage.trial_id).first()
+            if essai is not None:
+                champs = []
+                if essai.total_used > 0:
+                    essai.total_used -= 1
+                    champs.append('total_used')
+                if (essai.day_date == usage.consumed_at.date() and
+                        essai.day_used > 0):
+                    essai.day_used -= 1
+                    champs.append('day_used')
+                if champs:
+                    essai.save(update_fields=champs)
         if usage.source == 'subscription' and usage.abonnement_id:
             sub = Abonnement.objects.select_for_update().filter(
                 pk=usage.abonnement_id).first()

@@ -461,3 +461,45 @@ class ExchangeRate(models.Model):
 
     def __str__(self):
         return f'1 {self.from_currency} = {self.rate} {self.to_currency}'
+
+
+class TrialConfig(models.Model):
+    """Paramètres administrables de l'offre d'essai gratuite."""
+    enabled = models.BooleanField(default=True)
+    duration_days = models.PositiveIntegerField(default=3)
+    daily_limit = models.PositiveIntegerField(default=2)
+    total_limit = models.PositiveIntegerField(default=6)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Configuration période d'essai"
+        verbose_name_plural = "Configurations période d'essai"
+        ordering = ['-updated_at']
+
+
+class UserTrial(models.Model):
+    """Période d'essai unique attribuée à un utilisateur."""
+    STATUS = [('active', 'Actif'), ('expired', 'Expiré')]
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='trial',
+    )
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()
+    status = models.CharField(max_length=10, choices=STATUS, default='active')
+    duration_days = models.PositiveIntegerField(default=3)
+    daily_limit = models.PositiveIntegerField(default=2)
+    total_limit = models.PositiveIntegerField(default=6)
+    total_used = models.PositiveIntegerField(default=0)
+    day_date = models.DateField(null=True, blank=True)
+    day_used = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Période d'essai utilisateur"
+        verbose_name_plural = "Périodes d'essai utilisateurs"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user_id} — essai {self.status} ({self.total_used}/{self.total_limit})"

@@ -1035,8 +1035,8 @@ class SummaryQuotaConfig(models.Model):
 
 class SummaryGenerationUsage(models.Model):
     """Historique des générations de résumés et de leur consommation."""
-    SOURCES = [('free', 'Gratuit'), ('subscription', 'Abonnement'),
-               ('admin', 'Administrateur')]
+    SOURCES = [('free', 'Gratuit'), ('trial', 'Période d’essai'),
+               ('subscription', 'Abonnement'), ('admin', 'Administrateur')]
     STATUS = [('reserved', 'Réservé'), ('completed', 'Terminé'),
               ('failed', 'Échoué'), ('refunded', 'Remboursé')]
 
@@ -1053,6 +1053,10 @@ class SummaryGenerationUsage(models.Model):
     abonnement = models.ForeignKey(
         'payments.Abonnement', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='summary_generations',
+    )
+    trial = models.ForeignKey(
+        'payments.UserTrial', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='generations',
     )
     source = models.CharField(max_length=20, choices=SOURCES)
     status = models.CharField(max_length=20, choices=STATUS, default='reserved')

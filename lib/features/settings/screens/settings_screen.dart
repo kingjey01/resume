@@ -160,6 +160,8 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
+          const SizedBox(height: 14),
+
           // Section Sécurité du compte
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -206,6 +208,8 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
+
+          const SizedBox(height: 14),
 
           // Section Coffre personnel
           Padding(

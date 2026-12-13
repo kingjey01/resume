@@ -8,6 +8,7 @@ import 'package:resume_plus_clean/features/purchases/screens/purchases_screen.da
 import 'package:resume_plus_clean/features/exercises/screens/exercises_screen.dart';
 import 'package:resume_plus_clean/features/validation/screens/validation_screen.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
@@ -319,6 +320,13 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
           (route) => false,
         );
       }
+      final essai = profile['profile']?['trial'];
+      if (role == 'ETUDIANT' && essai is Map && essai['active'] == true) {
+        await _afficherEssaiUneFois(
+          profile['id'] as int?,
+          Map<String, dynamic>.from(essai),
+        );
+      }
     } catch (e) {
       setState(() {
         _userRole = 'ETUDIANT';
@@ -326,6 +334,46 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
         _purchasesTabIndex = 2;
       });
     }
+  }
+
+  Future<void> _afficherEssaiUneFois(
+      int? userId, Map<String, dynamic> essai) async {
+    if (userId == null || !mounted) return;
+    final cle = 'trial_modal_seen_$userId';
+    try {
+      final dejaVu = await StorageService().readSecure(cle);
+      if (dejaVu == '1' || !mounted) return;
+      await StorageService().writeSecure(cle, '1');
+    } catch (_) {
+      // En cas d'échec de stockage, on n'affiche pas en boucle : le flag est
+      // réessayé à la prochaine connexion.
+    }
+    if (!mounted) return;
+    final jours = essai['duration_days'] ?? 3;
+    final quotidien = essai['daily_limit'] ?? 2;
+    final total = essai['total_limit'] ?? 6;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Bienvenue sur Muhtasari+ !'),
+        content: Text(
+          "Vous bénéficiez d'une période d'essai gratuite de $jours jours. "
+          "Pendant cette période, vous pouvez générer jusqu'à $quotidien "
+          "résumés par jour, soit $total au total. À son expiration, vous "
+          "devrez souscrire à un abonnement pour continuer à générer vos "
+          "résumés.",
+          style: const TextStyle(height: 1.45),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Continuer'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Ouvre le flux d'onboarding CP — une seule instance à la fois.

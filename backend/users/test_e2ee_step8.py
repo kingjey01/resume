@@ -39,6 +39,8 @@ class E2EEFeatureFlagTests(TestCase):
         session = Session.objects.create(
             course=course, date=timezone.now(),
         )
+        from payments.trials import attribuer_essai
+        attribuer_essai(self.user)
         response = self.client.post(
             f'/api/courses/sessions/{session.id}/process-audio/',
             {'ephemeral_public_key': 'A' * 44}, format='json')

@@ -625,20 +625,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 // Header bleu courbé
                 _buildCurvedHeader(context, topPadding),
 
-                // Bannière "Demander à devenir CP" (uniquement étudiants).
-                //
-                // Elle disparaît COMPLÈTEMENT — au lieu d'être grisée — dès
-                // qu'une demande en attente existe ou que la promotion est déjà
-                // couverte (tache34, point 3). `_cpStatusLoaded` évite de
-                // l'afficher une fraction de seconde avant que le statut réel
-                // (chargé dans un second appel) ne soit connu.
-                if (!_isLoadingProfile &&
-                    _cpStatusLoaded &&
-                    !_cpRequestImpossible &&
-                    _userRole != 'CP' &&
-                    _userRole != 'ADMIN')
-                  _buildCPRequestBanner(context),
-
                 const SizedBox(height: 20),
 
                 // Section résumés récents

@@ -939,6 +939,13 @@ def complete_profile_view(request):
             'preferred_language', 'profile_update_required',
         ])
 
+        # Offre d'essai : attribuée une seule fois à la fin de l'inscription.
+        try:
+            from payments.trials import attribuer_essai
+            attribuer_essai(user)
+        except Exception:
+            pass
+
         # Générer un nouveau username basé sur le nom complet. Sans université
         # (profil public), on utilise un suffixe neutre.
         suffixe = universite.nom[:3].lower() if universite else 'muhtasari'

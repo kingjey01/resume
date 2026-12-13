@@ -7,12 +7,13 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from courses.models import (
-    Course, Session, SummaryQuotaConfig, SummaryGenerationUsage,
+    Course, Session, SummaryGenerationUsage,
 )
 from courses.summary_quota import (
     quota_snapshot, rembourser_generation, reserver_generation,
 )
-from payments.models import Abonnement, Service
+from payments.trials import attribuer_essai
+from payments.models import Abonnement, Service, TrialConfig, UserTrial
 from users.models import UserProfile
 
 
@@ -30,19 +31,21 @@ class SummaryQuotaTests(TestCase):
         self.session = Session.objects.create(
             course=self.course, date=timezone.now(), summary_title='S',
         )
-        SummaryQuotaConfig.objects.create(free_summary_quota=1, is_active=True)
+        TrialConfig.objects.create(
+            enabled=True, duration_days=3, daily_limit=1, total_limit=3)
+        attribuer_essai(self.user)
 
     def test_quota_gratuit_puis_blocage(self):
         ok, snap, usage = reserver_generation(self.user, self.session)
         self.assertTrue(ok)
         self.assertIsNotNone(usage)
-        self.assertEqual(snap['free_used'], 1)
+        self.assertEqual(snap['trial']['day_used'], 1)
         autre = Session.objects.create(
             course=self.course, date=timezone.now(), summary_title='S2')
         ok2, snap2, usage2 = reserver_generation(self.user, autre)
         self.assertFalse(ok2)
         self.assertIsNone(usage2)
-        self.assertEqual(snap2['raison_blocage'], 'subscription_required')
+        self.assertEqual(snap2['raison_blocage'], 'trial_daily_limit')
 
     def test_remboursement_gratuit(self):
         ok, _, usage = reserver_generation(self.user, self.session)
@@ -52,10 +55,13 @@ class SummaryQuotaTests(TestCase):
         self.assertEqual(usage_obj.status, 'refunded')
         ok2, snap, _ = reserver_generation(self.user, self.session)
         self.assertTrue(ok2)
-        self.assertEqual(snap['free_used'], 1)
+        self.assertEqual(snap['trial']['day_used'], 1)
 
     def test_quota_abonnement_et_remboursement(self):
-        SummaryQuotaConfig.objects.update(free_summary_quota=0)
+        trial = UserTrial.objects.get(user=self.user)
+        trial.total_used = trial.total_limit
+        trial.day_used = trial.daily_limit
+        trial.save(update_fields=['total_used', 'day_used'])
         service = Service.objects.create(
             nom='Formule résumés', description='', type='premium',
             price=Decimal('3000'), currency='CDF', duree_mois=1,
@@ -88,23 +94,22 @@ class SummaryQuotaTests(TestCase):
         self.assertEqual(snap4['subscription_used'], 2)
 
     def test_idempotence_meme_session(self):
-        SummaryQuotaConfig.objects.update(free_summary_quota=2)
         ok1, _, u1 = reserver_generation(self.user, self.session)
         ok2, snap2, u2 = reserver_generation(self.user, self.session)
         self.assertTrue(ok1 and ok2)
         self.assertEqual(u1, u2)
-        self.assertEqual(snap2['free_used'], 1)
+        self.assertEqual(snap2['trial']['day_used'], 1)
 
     def test_snapshot_endpoint(self):
         self.client = __import__('rest_framework.test', fromlist=['APIClient']).APIClient()
         self.client.force_authenticate(user=self.user)
         response = self.client.get('/api/summary-quota/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['free_quota'], 1)
+        self.assertTrue(response.data['trial']['active'])
+        self.assertEqual(response.data['trial']['daily_limit'], 1)
 
     def test_process_audio_consomme_le_quota(self):
         from unittest.mock import patch
-        SummaryQuotaConfig.objects.update(free_summary_quota=1)
         self.client = __import__('rest_framework.test', fromlist=['APIClient']).APIClient()
         self.client.force_authenticate(user=self.user)
         with patch('courses.tasks.process_audio_session_task.delay'):
@@ -113,7 +118,7 @@ class SummaryQuotaTests(TestCase):
                     f'/api/courses/sessions/{self.session.id}/process-audio/',
                     {}, format='json')
         self.assertEqual(premier.status_code, 200, premier.data)
-        self.assertEqual(premier.data['quota']['free_used'], 1)
+        self.assertEqual(premier.data['quota']['trial']['day_used'], 1)
 
         autre = Session.objects.create(
             course=self.course, date=timezone.now(), summary_title='S2')
@@ -123,5 +128,4 @@ class SummaryQuotaTests(TestCase):
                     f'/api/courses/sessions/{autre.id}/process-audio/',
                     {}, format='json')
         self.assertEqual(second.status_code, 403)
-        self.assertEqual(second.data['quota']['raison_blocage'],
-                         'subscription_required')
+        self.assertFalse(second.data['quota']['peut_generer'])
