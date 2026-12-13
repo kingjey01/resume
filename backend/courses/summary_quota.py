@@ -7,9 +7,17 @@ from django.utils import timezone
 from payments.models import Abonnement
 
 from .models import SummaryGenerationUsage, SummaryQuotaConfig
-from .qcm_quota import _debut_periode, get_active_subscription
+from .qcm_quota import _debut_periode
 
 PERIODE_JOURS = 30
+
+
+def get_active_summary_subscription(user, now=None):
+    now = now or timezone.now()
+    return Abonnement.objects.filter(
+        user=user, status='active', date_debut__lte=now,
+        date_fin__gte=now, allow_summary_generation=True,
+    ).select_related('service').order_by('-date_fin').first()
 
 
 def free_quota():
@@ -59,7 +67,7 @@ def _normaliser(sub, now):
 
 def quota_snapshot(user, now=None):
     now = now or timezone.now()
-    sub = get_active_subscription(user, now)
+    sub = get_active_summary_subscription(user, now)
     gratuit_total = free_quota()
     gratuit_utilise = free_used(user)
 
@@ -135,7 +143,7 @@ def reserver_generation(user, session, now=None):
             )
             return True, quota_snapshot(user, now), usage.id
 
-        sub = get_active_subscription(user, now)
+        sub = get_active_summary_subscription(user, now)
         if sub is None:
             return False, quota_snapshot(user, now), None
 

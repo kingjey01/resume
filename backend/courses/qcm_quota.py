@@ -55,6 +55,7 @@ def get_active_subscription(user, now=None):
         status='active',
         date_debut__lte=now,
         date_fin__gte=now,
+        allow_qcm_generation=True,
     ).select_related('service')
 
     service_ids = list(

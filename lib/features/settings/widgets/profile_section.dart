@@ -31,9 +31,9 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
         _isLoading = true;
         _error = null;
       });
-      
+
       final profile = await _apiService.getUserProfile();
-      
+
       if (mounted) {
         setState(() {
           _userProfile = profile;
@@ -87,10 +87,20 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
 
     final username = _userProfile!['username'] ?? 'Utilisateur';
     final email = _userProfile!['email'] ?? 'email@example.com';
-    final role = _userProfile!['profile']?['groupe'] ?? 'ETUDIANT';
+    final rawRole =
+        _userProfile!['profile']?['groupe']?.toString() ?? 'ETUDIANT';
+    final role = const {
+          'ETUDIANT': 'Étudiant',
+          'CP': 'Chef de Promotion',
+          'ADMIN': 'Administrateur',
+          'Prof': 'Professeur',
+        }[rawRole] ??
+        rawRole;
     final rawPicture = _userProfile!['profile']?['profile_picture'];
     final profilePicture = rawPicture != null && rawPicture.isNotEmpty
-        ? (rawPicture.startsWith('http') ? rawPicture : '${ApiService.baseUrl.replaceAll('/api', '')}$rawPicture')
+        ? (rawPicture.startsWith('http')
+            ? rawPicture
+            : '${ApiService.baseUrl.replaceAll('/api', '')}$rawPicture')
         : null;
     final firstName = _userProfile!['first_name'] ?? '';
     final lastName = _userProfile!['last_name'] ?? '';
@@ -106,10 +116,13 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
             CircleAvatar(
               radius: 30,
               backgroundColor: AppTheme.primaryBlue.withOpacity(0.1),
-              backgroundImage: profilePicture != null ? NetworkImage(profilePicture) : null,
+              backgroundImage:
+                  profilePicture != null ? NetworkImage(profilePicture) : null,
               child: profilePicture == null
                   ? Text(
-                      displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U',
+                      displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'U',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         color: AppTheme.primaryBlue,
                         fontWeight: FontWeight.bold,
@@ -124,6 +137,8 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
                 children: [
                   Text(
                     displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.onSurface,
@@ -131,13 +146,16 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
                   ),
                   Text(
                     email,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface.withOpacity(0.7),
                     ),
                   ),
                   Container(
                     margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.secondaryContainer,
                       borderRadius: BorderRadius.circular(12),
@@ -155,9 +173,9 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
             ),
           ],
         ),
-        
+
         const SizedBox(height: 16),
-        
+
         // Bouton modifier le profil
         SizedBox(
           width: double.infinity,
@@ -173,13 +191,13 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
 
   Future<void> _navigateToEditProfile(BuildContext context) async {
     if (_userProfile == null) return;
-    
+
     final result = await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => EditProfileScreen(userProfile: _userProfile!),
       ),
     );
-    
+
     // Recharger le profil si des modifications ont été faites
     if (result == true) {
       _loadUserProfile();

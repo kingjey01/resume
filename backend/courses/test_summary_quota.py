@@ -59,7 +59,7 @@ class SummaryQuotaTests(TestCase):
         service = Service.objects.create(
             nom='Formule résumés', description='', type='premium',
             price=Decimal('3000'), currency='CDF', duree_mois=1,
-            quota_resumes_mensuel=2,
+            allow_summary_generation=True, quota_resumes_mensuel=2,
         )
         abonnement = Abonnement.objects.create(
             user=self.user, service=service, status='active',

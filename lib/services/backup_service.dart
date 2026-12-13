@@ -34,10 +34,13 @@ class BackupService {
       );
     }
     final cours = await local.listCourses();
+    final contenus = await local.listE2eeContents();
     final clair = utf8.encode(jsonEncode({
       'version': 1,
       'saved_at': DateTime.now().toUtc().toIso8601String(),
       'courses': cours,
+      // Blobs déjà chiffrés (résumés, transcriptions, QCM, tentatives).
+      'e2ee_contents': contenus,
     }));
 
     final sel = randomBytes(16);
@@ -84,6 +87,10 @@ class BackupService {
     for (final item in cours) {
       await local.upsertCourse(Map<String, dynamic>.from(item as Map));
     }
-    return cours.length;
+    final blobs = (contenu['e2ee_contents'] as List?) ?? [];
+    for (final item in blobs) {
+      await local.upsertE2eeContent(Map<String, dynamic>.from(item as Map));
+    }
+    return cours.length + blobs.length;
   }
 }

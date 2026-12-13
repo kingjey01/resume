@@ -66,6 +66,7 @@ class PurchaseAdmin(admin.ModelAdmin):
 @admin.register(Service)
 class ServiceAdmin(admin.ModelAdmin):
     list_display = ['nom', 'type', 'price', 'currency', 'duree_mois',
+                    'allow_summary_generation', 'allow_qcm_generation',
                     'quota_resumes_mensuel', 'plafond_resumes_journalier',
                     'quota_qcm_mensuel', 'plafond_qcm_journalier',
                     'is_active', 'created_at']

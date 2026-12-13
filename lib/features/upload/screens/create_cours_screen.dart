@@ -52,15 +52,19 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
       if (widget._modePersonnel) {
         final locaux = await _personalService.listCourses();
         setState(() {
-          _cours = locaux
-              .map((c) => <String, dynamic>{
-                    'id': c['client_id'],
-                    '_clientId': c['client_id'],
-                    'nom': c['nom'] ?? '',
-                    'description': c['description'] ?? '',
-                    'has_generic_summary': false,
-                  })
-              .toList();
+          _cours = locaux.asMap().entries.map((entree) {
+            final c = entree.value;
+            final localId = (c['local_id'] as num?)?.toInt() ?? entree.key;
+            return <String, dynamic>{
+              // `_buildCourseCard` attend un entier ; l'identifiant de
+              // synchronisation reste `_clientId` (UUID).
+              'id': localId,
+              '_clientId': c['client_id'],
+              'nom': c['nom'] ?? '',
+              'description': c['description'] ?? '',
+              'has_generic_summary': false,
+            };
+          }).toList();
           _isLoadingList = false;
         });
         return;

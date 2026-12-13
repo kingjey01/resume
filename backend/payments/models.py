@@ -43,6 +43,15 @@ class Service(models.Model):
     # reste une règle de contenu, distincte de ce quota d'abonnement.
     # `0` = illimité, ce qui laisse les plans existants fonctionner sans
     # changement tant que l'administrateur n'a pas fixé de valeur.
+    # Types de générations autorisés par la formule.
+    allow_summary_generation = models.BooleanField(
+        default=False,
+        help_text="La formule autorise la génération de résumés personnels",
+    )
+    allow_qcm_generation = models.BooleanField(
+        default=True,
+        help_text="La formule autorise la génération de QCM",
+    )
     # Quota de générations de RÉSUMÉS (une unité = un résumé réussi).
     quota_resumes_mensuel = models.PositiveIntegerField(
         default=0,
@@ -163,6 +172,8 @@ class Abonnement(models.Model):
         null=True, blank=True,
         help_text="Jour du compteur journalier courant",
     )
+    allow_summary_generation = models.BooleanField(default=False)
+    allow_qcm_generation = models.BooleanField(default=True)
     quota_resumes_mensuel = models.PositiveIntegerField(
         default=0,
         help_text="Générations de résumés incluses sur la période (0 = illimité)",
@@ -197,6 +208,10 @@ class Abonnement(models.Model):
             # Figer le plan au moment de l'achat. Un `0` explicite reste
             # possible : il signifie « illimité », sauf si le service vendu
             # définit lui-même un quota.
+            if self.service_id:
+                self.allow_summary_generation = (
+                    self.service.allow_summary_generation)
+                self.allow_qcm_generation = self.service.allow_qcm_generation
             if not self.quota_resumes_mensuel and self.service_id:
                 self.quota_resumes_mensuel = self.service.quota_resumes_mensuel or 0
             if not self.plafond_resumes_journalier and self.service_id:

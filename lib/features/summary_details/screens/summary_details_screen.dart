@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:resume_plus_clean/exceptions/api_exception.dart';
 import 'package:resume_plus_clean/models/summary.dart' as models;
 import 'package:resume_plus_clean/features/summaries/providers/seen_summaries_provider.dart';
+import 'package:resume_plus_clean/features/subscriptions/screens/subscriptions_screen.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/audio_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
@@ -35,13 +36,15 @@ class SummaryDetailsScreen extends ConsumerStatefulWidget {
   const SummaryDetailsScreen({super.key, required this.summary});
 
   @override
-  ConsumerState<SummaryDetailsScreen> createState() => _SummaryDetailsScreenState();
+  ConsumerState<SummaryDetailsScreen> createState() =>
+      _SummaryDetailsScreenState();
 }
 
-class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> with ErrorHandlerMixin {
+class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
+    with ErrorHandlerMixin {
   final ApiService _apiService = ApiService();
   final StorageService _storageService = StorageService();
-  
+
   bool _isActuallyPurchased = false;
   String _userRole = 'ETUDIANT'; // Par défaut étudiant
   bool _isLoadingProfile = true;
@@ -58,9 +61,11 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
   /// C'est le point de départ de la lecture : « Écouter » depuis la page 5 lit
   /// la page 5 puis continue jusqu'à la fin, sans repartir du début.
   int _audioStartPage = 0;
+
   /// Page rendue par AiContentView. Suit la lecture audio sur le Web ;
   /// reste synchronisée avec la navigation manuelle sur toutes les plateformes.
   int _displayPage = 0;
+
   /// Pages du résumé, découpées avec EXACTEMENT le même algorithme que
   /// l'affichage (d'où l'appel à [AiContentView.splitIntoPages]) : c'est ce qui
   /// garantit que l'index de page reçu correspond au texte lu.
@@ -73,7 +78,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
     if (_userRole == 'CP' || _userRole == 'ADMIN') {
       return true;
     }
-    
+
     // Pour les étudiants : seulement si gratuit OU acheté
     return widget.summary.isFree || _isActuallyPurchased;
   }
@@ -177,12 +182,14 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
         _userRole = profile['profile']?['groupe'] ?? 'ETUDIANT';
         _isLoadingProfile = false;
       });
-      
+
       // Vérifier si l'étudiant a acheté ce résumé (sauf si déjà connu)
-      if (_userRole == 'ETUDIANT' && !widget.summary.isFree && !widget.summary.isPurchased) {
+      if (_userRole == 'ETUDIANT' &&
+          !widget.summary.isFree &&
+          !widget.summary.isPurchased) {
         await _checkPurchaseStatus();
       }
-      
+
       // Vérifier abonnement exercices
       _checkExerciseSubscription();
     } catch (e) {
@@ -195,7 +202,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
 
   Future<void> _checkPurchaseStatus() async {
     try {
-      final isPurchased = await _apiService.hasPurchasedSummary(widget.summary.id);
+      final isPurchased =
+          await _apiService.hasPurchasedSummary(widget.summary.id);
       if (!mounted) return;
 
       // Achat détecté tardivement (état local obsolète) : le cadenas va
@@ -238,7 +246,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
   void _showPurchaseRequiredMessage() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text("Vous devez d'abord acheter ce résumé pour accéder au QCM"),
+        content:
+            Text("Vous devez d'abord acheter ce résumé pour accéder au QCM"),
         backgroundColor: AppTheme.error,
       ),
     );
@@ -286,20 +295,25 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
 
       if (exists && existingStatus == 'completed') {
         // Exercice de ce niveau déjà prêt → réutiliser, ne rien régénérer
-        if (mounted) _navigateToPersonalizedQuiz(difficulty: difficulty, exerciseId: existingExerciseId);
+        if (mounted)
+          _navigateToPersonalizedQuiz(
+              difficulty: difficulty, exerciseId: existingExerciseId);
         return;
       }
 
-      if (exists && existingStatus == 'generating' && existingExerciseId != null) {
+      if (exists &&
+          existingStatus == 'generating' &&
+          existingExerciseId != null) {
         // Génération de ce niveau déjà en cours → suivre cette génération
         _pollPersonalizedExercise(existingExerciseId, difficulty: difficulty);
         return;
       }
 
-      if (mounted) setState(() {
-        _exerciseGenerationProgress = 0.3;
-        _exerciseGenerationStatus = 'Génération des questions...';
-      });
+      if (mounted)
+        setState(() {
+          _exerciseGenerationProgress = 0.3;
+          _exerciseGenerationStatus = 'Génération des questions...';
+        });
 
       final data = await _apiService.generatePersonalizedExercise(
         summaryId: widget.summary.id,
@@ -315,7 +329,9 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
       }
 
       if (status == 'completed') {
-        if (mounted) _navigateToPersonalizedQuiz(difficulty: difficulty, exerciseId: exerciseId);
+        if (mounted)
+          _navigateToPersonalizedQuiz(
+              difficulty: difficulty, exerciseId: exerciseId);
       } else {
         _pollPersonalizedExercise(exerciseId, difficulty: difficulty);
       }
@@ -374,7 +390,9 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
         final s = data['status'] as String? ?? '';
 
         if (s == 'completed') {
-          if (mounted) _navigateToPersonalizedQuiz(difficulty: difficulty, exerciseId: exerciseId);
+          if (mounted)
+            _navigateToPersonalizedQuiz(
+                difficulty: difficulty, exerciseId: exerciseId);
           return false;
         } else if (s == 'failed' || attempt >= maxAttempts) {
           if (mounted) {
@@ -398,14 +416,16 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
         }
 
         // Avancer la barre de progression
-        if (mounted) setState(() {
-          _exerciseGenerationProgress = (_exerciseGenerationProgress + 0.08).clamp(0.3, 0.92);
-          _exerciseGenerationStatus = attempt < 5
-              ? 'Analyse du contenu...'
-              : attempt < 15
-                  ? 'Génération des questions...'
-                  : 'Finalisation...';
-        });
+        if (mounted)
+          setState(() {
+            _exerciseGenerationProgress =
+                (_exerciseGenerationProgress + 0.08).clamp(0.3, 0.92);
+            _exerciseGenerationStatus = attempt < 5
+                ? 'Analyse du contenu...'
+                : attempt < 15
+                    ? 'Génération des questions...'
+                    : 'Finalisation...';
+          });
         return true;
       } catch (e) {
         if (mounted) {
@@ -456,15 +476,17 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
         ),
       ),
     ).then((_) {
-      if (mounted) setState(() {
-        _isGeneratingExercise = false;
-        _exerciseGenerationProgress = 0.0;
-      });
+      if (mounted)
+        setState(() {
+          _isGeneratingExercise = false;
+          _exerciseGenerationProgress = 0.0;
+        });
     });
   }
 
   Future<void> _pollExerciseStatus(int exerciseId, String difficulty) async {
-    const maxAttempts = 30; // 30 * 3s = 90s max (DeepSeek peut prendre jusqu'à 60s)
+    const maxAttempts =
+        30; // 30 * 3s = 90s max (DeepSeek peut prendre jusqu'à 60s)
     for (int i = 0; i < maxAttempts; i++) {
       await Future.delayed(const Duration(seconds: 3));
       if (!mounted) return;
@@ -662,7 +684,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
           overlays: [],
         );
         // Bloquer les captures d'écran
-        await SystemChannels.platform.invokeMethod('SystemChrome.setApplicationSwitcherDescription', {
+        await SystemChannels.platform
+            .invokeMethod('SystemChrome.setApplicationSwitcherDescription', {
           'label': 'Résumé sécurisé',
           'primaryColor': 0xFF000000,
         });
@@ -702,9 +725,9 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                   Text(
                     'Prix: ${widget.summary.price.toStringAsFixed(0)} FC',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green,
-                    ),
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
+                        ),
                   ),
                   const SizedBox(height: 16),
                   PaymentRecipientSelector(
@@ -731,8 +754,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                         } else if (value.startsWith('243')) {
                           phoneController.text = value.substring(3);
                         }
-                        phoneController.selection =
-                            TextSelection.fromPosition(
+                        phoneController.selection = TextSelection.fromPosition(
                           TextPosition(offset: phoneController.text.length),
                         );
                       },
@@ -748,75 +770,82 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
               ),
               actions: [
                 TextButton(
-                  onPressed: isLoading ? null : () => Navigator.of(dialogContext).pop(),
+                  onPressed: isLoading
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
                   child: const Text('Annuler'),
                 ),
                 ElevatedButton(
-                  onPressed: isLoading ? null : () async {
-                    final isGift = recipient.isGift;
-                    final phoneNumber = isGift
-                        ? recipient.payerPhone.trim()
-                        : phoneController.text.trim();
+                  onPressed: isLoading
+                      ? null
+                      : () async {
+                          final isGift = recipient.isGift;
+                          final phoneNumber = isGift
+                              ? recipient.payerPhone.trim()
+                              : phoneController.text.trim();
 
-                    if (phoneNumber.isEmpty || phoneNumber.length < 9) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(isGift
-                              ? 'Veuillez saisir le numéro du payeur'
-                              : 'Veuillez saisir un numéro de téléphone valide'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                      return;
-                    }
+                          if (phoneNumber.isEmpty || phoneNumber.length < 9) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(isGift
+                                    ? 'Veuillez saisir le numéro du payeur'
+                                    : 'Veuillez saisir un numéro de téléphone valide'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                            return;
+                          }
 
-                    if (isGift && !recipient.isReady) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                              'Vérifiez le numéro du bénéficiaire avant de payer'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                      return;
-                    }
+                          if (isGift && !recipient.isReady) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Vérifiez le numéro du bénéficiaire avant de payer'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                            return;
+                          }
 
-                    setState(() => isLoading = true);
+                          setState(() => isLoading = true);
 
-                    try {
-                      final result = await _apiService.initiateSummaryPurchase(
-                        summaryId: widget.summary.id,
-                        phoneNumber: phoneNumber,
-                        beneficiaryPhone:
-                            isGift ? recipient.beneficiaryPhone.trim() : null,
-                      );
+                          try {
+                            final result =
+                                await _apiService.initiateSummaryPurchase(
+                              summaryId: widget.summary.id,
+                              phoneNumber: phoneNumber,
+                              beneficiaryPhone: isGift
+                                  ? recipient.beneficiaryPhone.trim()
+                                  : null,
+                            );
 
-                      if (result['success'] == true) {
-                        Navigator.of(dialogContext).pop();
-                        await _navigateToPaymentStatus(
-                          result,
-                          isGift: isGift,
-                          beneficiaryName: recipient.verifiedName,
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(result['error'] ?? 'Erreur lors de l\'initiation du paiement'),
-                            backgroundColor: Colors.red,
-                          ),
-                        );
-                      }
-                    } catch (e) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Erreur: ${e.toString()}'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    } finally {
-                      setState(() => isLoading = false);
-                    }
-                  },
+                            if (result['success'] == true) {
+                              Navigator.of(dialogContext).pop();
+                              await _navigateToPaymentStatus(
+                                result,
+                                isGift: isGift,
+                                beneficiaryName: recipient.verifiedName,
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(result['error'] ??
+                                      'Erreur lors de l\'initiation du paiement'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Erreur: ${e.toString()}'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          } finally {
+                            setState(() => isLoading = false);
+                          }
+                        },
                   child: isLoading
                       ? const SizedBox(
                           width: 20,
@@ -877,7 +906,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceVariant.withValues(alpha: 0.35),
+                    color: theme.colorScheme.surfaceVariant
+                        .withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -939,8 +969,10 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
     String? beneficiaryName,
   }) async {
     final reference = paymentData['reference']?.toString() ?? '';
-    final summaryTitle = paymentData['summary_title']?.toString() ?? widget.summary.title;
-    final amount = paymentData['amount']?.toString() ?? widget.summary.price.toStringAsFixed(0);
+    final summaryTitle =
+        paymentData['summary_title']?.toString() ?? widget.summary.title;
+    final amount = paymentData['amount']?.toString() ??
+        widget.summary.price.toStringAsFixed(0);
     final currency = paymentData['currency']?.toString() ?? 'CDF';
     final isSimulated = paymentData['simulated'] == true;
 
@@ -1017,105 +1049,97 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
 
               // Contenu principal
               Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Carte info rapide
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: AppTheme.mediumShadow,
-                        ),
-                        // Auteur / date / prix : si le nom est trop long pour tenir
-                        // sur une ligne, la zone passe en colonne (nom sur plusieurs
-                        // lignes) et le prix reste dans sa propre zone.
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final author = _fetchedAuthor ?? widget.summary.authorName;
-                            final dateText = DateFormat('dd/MM/yyyy').format(widget.summary.createdAt);
-                            final priceText = widget.summary.isFree
-                                ? 'Gratuit'
-                                : '${widget.summary.price.toStringAsFixed(0)} FC';
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Carte info rapide
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: AppTheme.mediumShadow,
+                      ),
+                      // Auteur / date / prix : si le nom est trop long pour tenir
+                      // sur une ligne, la zone passe en colonne (nom sur plusieurs
+                      // lignes) et le prix reste dans sa propre zone.
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final author =
+                              _fetchedAuthor ?? widget.summary.authorName;
+                          final dateText = DateFormat('dd/MM/yyyy')
+                              .format(widget.summary.createdAt);
+                          final priceText = widget.summary.isFree
+                              ? 'Gratuit'
+                              : '${widget.summary.price.toStringAsFixed(0)} FC';
 
-                            final authorChip = _buildInfoChip(
-                              context,
-                              Icons.person_outline_rounded,
-                              author,
-                              wrap: true,
-                            );
-                            final dateChip = _buildInfoChip(
-                              context,
-                              Icons.calendar_today_rounded,
-                              dateText,
-                            );
-                            // Badge prix
-                            final priceBadge = Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
+                          final authorChip = _buildInfoChip(
+                            context,
+                            Icons.person_outline_rounded,
+                            author,
+                            wrap: true,
+                          );
+                          final dateChip = _buildInfoChip(
+                            context,
+                            Icons.calendar_today_rounded,
+                            dateText,
+                          );
+                          // Badge prix
+                          final priceBadge = Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: widget.summary.isFree
+                                  ? AppTheme.success.withOpacity(0.1)
+                                  : theme.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              priceText,
+                              maxLines: 1,
+                              style: TextStyle(
                                 color: widget.summary.isFree
-                                    ? AppTheme.success.withOpacity(0.1)
-                                    : theme.colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(20),
+                                    ? AppTheme.success
+                                    : theme.colorScheme.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
                               ),
-                              child: Text(
+                            ),
+                          );
+
+                          // Largeur nécessaire pour tout aligner sur une seule ligne.
+                          const chipDecoration =
+                              14.0 + 4.0; // icône + espacement
+                          final oneLineWidth = chipDecoration +
+                              _measureTextWidth(
+                                  context, author, _chipTextStyle(theme)) +
+                              12 +
+                              chipDecoration +
+                              _measureTextWidth(
+                                  context, dateText, _chipTextStyle(theme)) +
+                              12 +
+                              _measureTextWidth(
+                                context,
                                 priceText,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: widget.summary.isFree ? AppTheme.success : theme.colorScheme.primary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            );
+                                const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w700),
+                              ) +
+                              24; // padding horizontal du badge
 
-                            // Largeur nécessaire pour tout aligner sur une seule ligne.
-                            const chipDecoration = 14.0 + 4.0; // icône + espacement
-                            final oneLineWidth = chipDecoration +
-                                _measureTextWidth(context, author, _chipTextStyle(theme)) +
-                                12 +
-                                chipDecoration +
-                                _measureTextWidth(context, dateText, _chipTextStyle(theme)) +
-                                12 +
-                                _measureTextWidth(
-                                  context,
-                                  priceText,
-                                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                                ) +
-                                24; // padding horizontal du badge
-
-                            // Espace horizontal insuffisant → disposition en colonne.
-                            if (constraints.hasBoundedWidth && constraints.maxWidth < oneLineWidth) {
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        authorChip,
-                                        const SizedBox(height: 6),
-                                        dateChip,
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  priceBadge,
-                                ],
-                              );
-                            }
-
+                          // Espace horizontal insuffisant → disposition en colonne.
+                          if (constraints.hasBoundedWidth &&
+                              constraints.maxWidth < oneLineWidth) {
                             return Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                // Flexible : garde-fou, le nom ne peut jamais
-                                // imposer sa largeur au prix.
                                 Expanded(
-                                  child: Row(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Flexible(child: authorChip),
-                                      const SizedBox(width: 12),
+                                      authorChip,
+                                      const SizedBox(height: 6),
                                       dateChip,
                                     ],
                                   ),
@@ -1124,125 +1148,149 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                                 priceBadge,
                               ],
                             );
-                          },
+                          }
+
+                          return Row(
+                            children: [
+                              // Flexible : garde-fou, le nom ne peut jamais
+                              // imposer sa largeur au prix.
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Flexible(child: authorChip),
+                                    const SizedBox(width: 12),
+                                    dateChip,
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              priceBadge,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Badges auteur IA/CP (visible uniquement CP/Admin)
+                    if (_userRole == 'CP' || _userRole == 'ADMIN') ...[
+                      _buildAuthorBadge(),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Widget de lecture audio
+                    if (_hasAccess) ...[
+                      Container(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: AppTheme.softShadow,
+                        ),
+                        padding: const EdgeInsets.all(16),
+                        child: AudioPlayerWidget(
+                          // La page affichée change manuellement → nouvelle
+                          // instance : l'ancienne lecture est arrêtée et la
+                          // suivante démarre sur le contenu réellement affiché.
+                          key: ValueKey('summary-audio-$_audioStartPage'),
+                          // Lecture à partir de la page affichée (tache34).
+                          text: _audioText,
+                          // Web : pages successives pour un enchaînement
+                          // explicite et un affichage qui suit la lecture.
+                          // Natif : text unique, comportement inchangé.
+                          segments: kIsWeb ? _audioSegments : null,
+                          onSegmentChanged: kIsWeb
+                              ? (index) {
+                                  final start = _audioStartIndex;
+                                  if (mounted) {
+                                    setState(
+                                        () => _displayPage = start + index);
+                                  }
+                                }
+                              : null,
+                          title: 'Écouter le résumé',
+                          rate: 0.5,
+                          pitch: 1.0,
+                          volume: 1.0,
+                          language: 'fr-FR',
                         ),
                       ),
                       const SizedBox(height: 16),
-
-                      // Badges auteur IA/CP (visible uniquement CP/Admin)
-                      if (_userRole == 'CP' || _userRole == 'ADMIN') ...[
-                        _buildAuthorBadge(),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Widget de lecture audio
-                      if (_hasAccess) ...[
-                        Container(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: AppTheme.softShadow,
-                          ),
-                          padding: const EdgeInsets.all(16),
-                          child: AudioPlayerWidget(
-                            // La page affichée change manuellement → nouvelle
-                            // instance : l'ancienne lecture est arrêtée et la
-                            // suivante démarre sur le contenu réellement affiché.
-                            key: ValueKey('summary-audio-$_audioStartPage'),
-                            // Lecture à partir de la page affichée (tache34).
-                            text: _audioText,
-                            // Web : pages successives pour un enchaînement
-                            // explicite et un affichage qui suit la lecture.
-                            // Natif : text unique, comportement inchangé.
-                            segments: kIsWeb ? _audioSegments : null,
-                            onSegmentChanged: kIsWeb
-                                ? (index) {
-                                    final start = _audioStartIndex;
-                                    if (mounted) {
-                                      setState(() =>
-                                          _displayPage = start + index);
-                                    }
-                                  }
-                                : null,
-                            title: 'Écouter le résumé',
-                            rate: 0.5,
-                            pitch: 1.0,
-                            volume: 1.0,
-                            language: 'fr-FR',
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Contenu du résumé
-                      _hasAccess
-                          ? Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surface,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: AppTheme.softShadow,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 32,
-                                        height: 32,
-                                        decoration: BoxDecoration(
-                                          color: theme.colorScheme.primaryContainer,
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: Icon(Icons.article_rounded, color: theme.colorScheme.primary, size: 18),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        'Contenu du résumé',
-                                        style: theme.textTheme.titleMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  if (_isFetchingFullSummary)
-                                    const Center(child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 20),
-                                      child: CircularProgressIndicator(),
-                                    ))
-                                  else
-                                    AiContentView(
-                                      content: _summaryContent,
-                                      // Suivi Web de la page lue ; null sur
-                                      // natif pour ne pas changer son
-                                      // comportement de pagination.
-                                      page: kIsWeb ? _displayPage : null,
-                                      // La page affichée devient le point de
-                                      // départ de la prochaine lecture audio.
-                                      onPageChanged: (page) {
-                                        if (page != _audioStartPage) {
-                                          setState(() {
-                                            _audioStartPage = page;
-                                            _displayPage = page;
-                                          });
-                                        }
-                                      },
-                                    ),
-                                ],
-                              ),
-                            )
-                          : _buildLockedContent(theme),
-                      // Bouton exercice QCM
-                      if (_hasAccess && widget.summary.isValidated) ...[                        
-                        const SizedBox(height: 16),
-                        _buildExerciseButton(),
-                      ],
-                      const SizedBox(height: 40),
                     ],
-                  ),
+
+                    // Contenu du résumé
+                    _hasAccess
+                        ? Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: AppTheme.softShadow,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            theme.colorScheme.primaryContainer,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Icon(Icons.article_rounded,
+                                          color: theme.colorScheme.primary,
+                                          size: 18),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Contenu du résumé',
+                                      style:
+                                          theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                                if (_isFetchingFullSummary)
+                                  const Center(
+                                      child: Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 20),
+                                    child: CircularProgressIndicator(),
+                                  ))
+                                else
+                                  AiContentView(
+                                    content: _summaryContent,
+                                    // Suivi Web de la page lue ; null sur
+                                    // natif pour ne pas changer son
+                                    // comportement de pagination.
+                                    page: kIsWeb ? _displayPage : null,
+                                    // La page affichée devient le point de
+                                    // départ de la prochaine lecture audio.
+                                    onPageChanged: (page) {
+                                      if (page != _audioStartPage) {
+                                        setState(() {
+                                          _audioStartPage = page;
+                                          _displayPage = page;
+                                        });
+                                      }
+                                    },
+                                  ),
+                              ],
+                            ),
+                          )
+                        : _buildLockedContent(theme),
+                    // Bouton exercice QCM
+                    if (_hasAccess && widget.summary.isValidated) ...[
+                      const SizedBox(height: 16),
+                      _buildExerciseButton(),
+                    ],
+                    const SizedBox(height: 40),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
@@ -1253,12 +1301,17 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
   Widget _buildDetailHeader(BuildContext context, double topPadding) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 18),
+      padding:
+          EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 18),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+          colors: [
+            AppTheme.primaryBlueDark,
+            AppTheme.primaryBlue,
+            AppTheme.primaryBlueLight
+          ],
         ),
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(24),
@@ -1280,7 +1333,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                     color: Colors.white.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                  child: const Icon(Icons.arrow_back_rounded,
+                      color: Colors.white, size: 22),
                 ),
               ),
               const SizedBox(width: 14),
@@ -1317,7 +1371,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                   color: Colors.white.withOpacity(0.15),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.menu_book_rounded, color: Colors.white, size: 22),
+                child: const Icon(Icons.menu_book_rounded,
+                    color: Colors.white, size: 22),
               ),
             ],
           ),
@@ -1350,7 +1405,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
   /// résumé (auteur / date / prix) tiennent sur une seule ligne.
   double _measureTextWidth(BuildContext context, String text, TextStyle style) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      text: TextSpan(
+          text: text, style: DefaultTextStyle.of(context).style.merge(style)),
       maxLines: 1,
       textDirection: Directionality.of(context),
     )..layout();
@@ -1359,12 +1415,14 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
 
   /// [wrap] = true : le texte peut passer sur plusieurs lignes (utilisé quand la
   /// zone bascule en colonne). Sinon il reste sur une ligne, tronqué si besoin.
-  Widget _buildInfoChip(BuildContext context, IconData icon, String text, {bool wrap = false}) {
+  Widget _buildInfoChip(BuildContext context, IconData icon, String text,
+      {bool wrap = false}) {
     final theme = Theme.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+        Icon(icon,
+            size: 14, color: theme.colorScheme.onSurface.withOpacity(0.5)),
         const SizedBox(width: 4),
         Flexible(
           child: Text(
@@ -1396,7 +1454,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
               Stack(
                 children: [
                   Text(
-                    widget.summary.content.substring(0, min(widget.summary.content.length, 150)),
+                    widget.summary.content
+                        .substring(0, min(widget.summary.content.length, 150)),
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurface.withOpacity(0.7),
                       height: 1.7,
@@ -1412,7 +1471,10 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, theme.colorScheme.surface],
+                          colors: [
+                            Colors.transparent,
+                            theme.colorScheme.surface
+                          ],
                         ),
                       ),
                     ),
@@ -1456,7 +1518,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                   color: theme.colorScheme.surface,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.lock_rounded, color: theme.colorScheme.onSurface, size: 28),
+                child: Icon(Icons.lock_rounded,
+                    color: theme.colorScheme.onSurface, size: 28),
               ),
               const SizedBox(height: 16),
               Text(
@@ -1479,16 +1542,17 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
               const SizedBox(height: 20),
               if (!widget.summary.isFree) ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(30),
                   ),
                   child: Text(
-                    '${widget.summary.price.toStringAsFixed(0)} FC',
+                    'Accès via abonnement',
                     style: TextStyle(
                       color: theme.colorScheme.onSurface,
-                      fontSize: 22,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1499,11 +1563,15 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   icon: Icon(
-                    widget.summary.isFree ? Icons.download_rounded : Icons.shopping_cart_rounded,
+                    widget.summary.isFree
+                        ? Icons.download_rounded
+                        : Icons.shopping_cart_rounded,
                     color: theme.colorScheme.onPrimary,
                   ),
                   label: Text(
-                    widget.summary.isFree ? 'Télécharger gratuitement' : 'Acheter maintenant',
+                    widget.summary.isFree
+                        ? 'Télécharger gratuitement'
+                        : 'Voir les abonnements',
                     style: TextStyle(
                       color: theme.colorScheme.onPrimary,
                       fontWeight: FontWeight.w600,
@@ -1513,19 +1581,25 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
                   ),
                   onPressed: () async {
                     if (widget.summary.isFree) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Téléchargement gratuit bientôt disponible'),
+                          content:
+                              Text('Téléchargement gratuit bientôt disponible'),
                           backgroundColor: AppTheme.success,
                         ),
                       );
                     } else {
-                      await _initiatePurchase();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SubscriptionsScreen(),
+                        ),
+                      );
                     }
                   },
                 ),
@@ -1566,14 +1640,19 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                 Icon(
                   isAi ? Icons.smart_toy_rounded : Icons.person_rounded,
                   size: 16,
-                  color: isAi ? theme.colorScheme.primary : theme.colorScheme.primary,
+                  color: isAi
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   isAi ? 'Généré par IA' : 'Rédigé par CP',
                   style: TextStyle(
-                    color: isAi ? theme.colorScheme.primary : theme.colorScheme.primary,
-                    fontSize: 12, fontWeight: FontWeight.w700,
+                    color: isAi
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -1593,16 +1672,22 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  isValidated ? Icons.check_circle_rounded : Icons.pending_rounded,
+                  isValidated
+                      ? Icons.check_circle_rounded
+                      : Icons.pending_rounded,
                   size: 16,
-                  color: isValidated ? AppTheme.success : theme.colorScheme.error,
+                  color:
+                      isValidated ? AppTheme.success : theme.colorScheme.error,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   isValidated ? 'Validé' : 'Non validé',
                   style: TextStyle(
-                    color: isValidated ? AppTheme.success : theme.colorScheme.error,
-                    fontSize: 12, fontWeight: FontWeight.w600,
+                    color: isValidated
+                        ? AppTheme.success
+                        : theme.colorScheme.error,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -1636,7 +1721,12 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
         color: hasAccess ? null : theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: hasAccess
-            ? [BoxShadow(color: AppTheme.primaryBlue.withOpacity(0.35), blurRadius: 16, offset: const Offset(0, 6))]
+            ? [
+                BoxShadow(
+                    color: AppTheme.primaryBlue.withOpacity(0.35),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6))
+              ]
             : AppTheme.softShadow,
       ),
       child: Column(
@@ -1644,7 +1734,9 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
           Icon(
             hasAccess ? Icons.quiz_rounded : Icons.lock_rounded,
             size: 32,
-            color: hasAccess ? Colors.white : theme.colorScheme.onSurface.withOpacity(0.5),
+            color: hasAccess
+                ? Colors.white
+                : theme.colorScheme.onSurface.withOpacity(0.5),
           ),
           const SizedBox(height: 10),
           Text(
@@ -1668,7 +1760,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
               fontSize: 12,
             ),
           ),
-          if (_isGeneratingExercise) ...[  
+          if (_isGeneratingExercise) ...[
             const SizedBox(height: 12),
             ExerciseGenerationProgress(
               progress: _exerciseGenerationProgress,
@@ -1682,64 +1774,75 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen> wit
                 });
               },
             ),
-          ] else ...[  
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: hasAccess
-                  ? (_isGeneratingExercise ? null : _showDifficultySelector)
-                  : null,
-              icon: _isGeneratingExercise
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryBlue),
-                    )
-                  : Icon(
-                      hasAccess ? Icons.play_arrow_rounded : Icons.lock_rounded,
-                      size: 20,
-                      color: hasAccess ? AppTheme.primaryBlue : theme.colorScheme.onSurface,
-                    ),
-              label: Text(
+          ] else ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: hasAccess
+                    ? (_isGeneratingExercise ? null : _showDifficultySelector)
+                    : null,
+                icon: _isGeneratingExercise
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: AppTheme.primaryBlue),
+                      )
+                    : Icon(
                         hasAccess
-                        ? 'Lancer le QCM'
-                        : 'Abonnement requis',
-                style: TextStyle(
-                  color: hasAccess ? AppTheme.primaryBlue : theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
+                            ? Icons.play_arrow_rounded
+                            : Icons.lock_rounded,
+                        size: 20,
+                        color: hasAccess
+                            ? AppTheme.primaryBlue
+                            : theme.colorScheme.onSurface,
+                      ),
+                label: Text(
+                  hasAccess ? 'Lancer le QCM' : 'Abonnement requis',
+                  style: TextStyle(
+                    color: hasAccess
+                        ? AppTheme.primaryBlue
+                        : theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  // Bouton BLANC à l'intérieur du gradient bleu → texte bleu lisible
+                  backgroundColor: hasAccess
+                      ? Colors.white
+                      : theme.brightness == Brightness.dark
+                          ? Colors.white10
+                          : Colors.grey.shade100,
+                  foregroundColor: hasAccess
+                      ? AppTheme.primaryBlue
+                      : theme.colorScheme.onSurface,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
                 ),
               ),
-              style: ElevatedButton.styleFrom(
-                // Bouton BLANC à l'intérieur du gradient bleu → texte bleu lisible
-                backgroundColor: hasAccess
-                    ? Colors.white
-                    : theme.brightness == Brightness.dark
-                        ? Colors.white10
-                        : Colors.grey.shade100,
-                foregroundColor: hasAccess ? AppTheme.primaryBlue : theme.colorScheme.onSurface,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
             ),
-          ),
           ], // fermeture bloc else (bouton)
-          if (!hasAccess) ...[          
+          if (!hasAccess) ...[
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
                 onPressed: () => _navigateToSubscription(),
-                icon: const Icon(Icons.diamond_rounded, size: 18, color: Colors.white),
+                icon: const Icon(Icons.diamond_rounded,
+                    size: 18, color: Colors.white),
                 label: const Text(
                   "S'abonner maintenant",
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w600),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF7C3AED),
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),
               ),

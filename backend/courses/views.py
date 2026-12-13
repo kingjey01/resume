@@ -10,6 +10,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from django.http import HttpResponse, Http404, FileResponse
 from django.shortcuts import get_object_or_404
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q, Q
 from django.utils.encoding import smart_str
 import os
@@ -291,8 +292,11 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
         )
         return _courses_optimises().filter(personnel | partage).distinct()
 
+    @transaction.atomic
     def perform_create(self, serializer):
         """Assigner automatiquement l'université, promotion et filière lors de la création"""
+        from django.contrib.auth.models import User
+
         profile = self.request.user.profile
 
         # PAS DE DOUBLON DE COURS (règle métier, 2026-10-17).
@@ -306,6 +310,10 @@ class CourseListCreateView(CacheCatalogueMixin, generics.ListCreateAPIView):
         # faux, et bloquerait des cours légitimes. On refuse donc le doublon
         # réel, pas deux homonymes.
         nom = (serializer.validated_data.get('nom') or '').strip()
+
+        # Sérialiser les créations d'un même utilisateur pour empêcher deux
+        # appareils de créer le même cours simultanément.
+        User.objects.select_for_update().get(pk=self.request.user.pk)
 
         # Prompt 3 : un étudiant crée des cours dans son espace personnel ;
         # un CP/ADMIN conserve la création partagée par cohorte.

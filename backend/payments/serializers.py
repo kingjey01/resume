@@ -51,6 +51,7 @@ class ServiceSerializer(serializers.ModelSerializer):
         model = Service
         fields = ['id', 'nom', 'description', 'type', 'price', 'currency',
                  'duree_mois', 'features', 'is_active', 'created_at',
+                 'allow_summary_generation', 'allow_qcm_generation',
                  'quota_resumes_mensuel', 'plafond_resumes_journalier',
                  'quota_qcm_mensuel', 'plafond_qcm_journalier']
         read_only_fields = ['created_at']
@@ -70,6 +71,7 @@ class AbonnementSerializer(serializers.ModelSerializer):
         fields = ['id', 'user', 'user_username', 'service', 'service_name',
                  'date_debut', 'date_fin', 'status', 'auto_renew', 'progress',
                  'progress_percentage', 'montant', 'devise', 'created_at',
+                 'allow_summary_generation', 'allow_qcm_generation',
                  'quota_resumes_mensuel', 'plafond_resumes_journalier',
                  'quota_resumes_consomme',
                  'quota_qcm_mensuel', 'plafond_qcm_journalier',

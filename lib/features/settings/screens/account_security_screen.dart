@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:resume_plus_clean/exceptions/api_exception.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/backup_service.dart';
 import 'package:resume_plus_clean/services/e2ee/e2ee_key_service.dart';
@@ -243,7 +244,20 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     setState(() => _busy = true);
     try {
       if (!_e2eeLocal) {
-        await _e2ee.deverrouiller(code);
+        final dejaActive = await _e2ee.estActiveSurServeur();
+        if (dejaActive) {
+          final ok = await _e2ee.deverrouiller(code);
+          if (!ok) {
+            throw ApiException(
+              'Aucune enveloppe de clé trouvée pour ce compte.',
+              type: ApiExceptionType.server,
+            );
+          }
+        } else {
+          // Première sauvegarde : créer l'enveloppe UMK avec ce code.
+          await _e2ee.activer(code);
+          setState(() => _e2eeActive = true);
+        }
         setState(() => _e2eeLocal = true);
       }
       await _backup.sauvegarder();
@@ -261,15 +275,35 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       _message('Saisissez votre code de récupération', erreur: true);
       return;
     }
+    final confirme = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restaurer la sauvegarde'),
+        content: const Text(
+          'La restauration peut remplacer les cours locaux portant le même '
+          'identifiant. Continuer ?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Restaurer'),
+          ),
+        ],
+      ),
+    );
+    if (confirme != true) return;
+
     setState(() => _busy = true);
     try {
       final nombre = await _backup.restaurer(code: code);
+      setState(() => _e2eeLocal = true);
       _message('$nombre cours restaurés');
     } catch (e) {
-      _message(
-        'Restauration impossible : code incorrect ou sauvegarde absente',
-        erreur: true,
-      );
+      _message(ApiService.getErrorMessage(e), erreur: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

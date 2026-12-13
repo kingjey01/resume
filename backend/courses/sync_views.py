@@ -98,6 +98,10 @@ def _appliquer_course(user, operation):
         return _resultat(op)
 
     if action == 'create':
+        # Verrou utilisateur : deux appareils ne peuvent pas créer le même
+        # cours simultanément.
+        from django.contrib.auth.models import User
+        User.objects.select_for_update().get(pk=user.pk)
         existant = None
         if client_id:
             existant = Course.objects.filter(
