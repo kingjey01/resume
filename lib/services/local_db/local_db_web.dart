@@ -285,3 +285,11 @@ Future<List<Map<String, dynamic>>> listPersonalRefs() async {
       .where((e) => e['deleted'] != 1)
       .toList();
 }
+
+Future<void> deletePersonalRef(String clientId) async {
+  final valeurs = await _lireListe(_refsKey);
+  for (final e in valeurs) {
+    if (e is Map && e['client_id'] == clientId) e['deleted'] = 1;
+  }
+  await _ecrireListe(_refsKey, valeurs);
+}

@@ -190,6 +190,18 @@ def update_profile_view(request):
     elif 'filiere' in request.data:
         profile.filiere_id = request.data['filiere']
     
+    for champ in ('universite_libre', 'filiere_libre', 'promotion_libre'):
+        if champ in request.data:
+            setattr(profile, champ,
+                    (request.data.get(champ) or '').strip()[:200])
+    # Une saisie libre remplace la référence Django correspondante.
+    if (request.data.get('universite_libre') or '').strip():
+        profile.universite = None
+    if (request.data.get('filiere_libre') or '').strip():
+        profile.filiere = None
+    if (request.data.get('promotion_libre') or '').strip():
+        profile.promotion = None
+
     if 'phone' in request.data:
         profile.phone = request.data['phone']
 
@@ -794,9 +806,15 @@ def verify_otp_view(request):
 
             # Profil complet : nom requis pour tous. La cohorte reste
             # obligatoire pour un CP/ADMIN, facultative pour un étudiant.
-            has_universite = profile.universite is not None
-            has_promotion = profile.promotion is not None
-            has_filiere = profile.filiere is not None
+            has_universite = (
+                profile.universite is not None
+                or bool((profile.universite_libre or '').strip()))
+            has_promotion = (
+                profile.promotion is not None
+                or bool((profile.promotion_libre or '').strip()))
+            has_filiere = (
+                profile.filiere is not None
+                or bool((profile.filiere_libre or '').strip()))
             a_un_nom = bool((user.first_name or '').strip() and
                             (user.last_name or '').strip())
             if profile.groupe in ('CP', 'ADMIN'):
@@ -878,6 +896,9 @@ def complete_profile_view(request):
         universite_id = request.data.get('universite_id')
         promotion_id = request.data.get('promotion_id')
         filiere_id = request.data.get('filiere_id')
+        universite_nom = (request.data.get('universite_nom') or '').strip()
+        filiere_nom = (request.data.get('filiere_nom') or '').strip()
+        promotion_nom = (request.data.get('promotion_nom') or '').strip()
         preferred_language = (request.data.get('preferred_language') or 'fr').strip()
 
         # Validation : le nom reste obligatoire. Les informations de cohorte
@@ -891,7 +912,9 @@ def complete_profile_view(request):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         cohorte_complete = all([universite_id, promotion_id, filiere_id])
-        if profile.groupe in ('CP', 'ADMIN') and not cohorte_complete:
+        cohorte_libre = all([universite_nom, filiere_nom, promotion_nom])
+        if profile.groupe in ('CP', 'ADMIN') and not (
+                cohorte_complete or cohorte_libre):
             return Response({
                 'error': 'Université, promotion et filière sont obligatoires pour un CP',
                 'required_fields': ['universite_id', 'promotion_id', 'filiere_id'],
@@ -931,12 +954,16 @@ def complete_profile_view(request):
         profile.universite = universite
         profile.promotion = promotion
         profile.filiere = filiere
+        profile.universite_libre = universite_nom if universite is None else ''
+        profile.promotion_libre = promotion_nom if promotion is None else ''
+        profile.filiere_libre = filiere_nom if filiere is None else ''
         profile.academic_year = active_year
         profile.preferred_language = preferred_language
         profile.profile_update_required = False
         profile.save(update_fields=[
             'universite', 'promotion', 'filiere', 'academic_year',
             'preferred_language', 'profile_update_required',
+            'universite_libre', 'filiere_libre', 'promotion_libre',
         ])
 
         # Offre d'essai : attribuée une seule fois à la fin de l'inscription.
@@ -948,7 +975,8 @@ def complete_profile_view(request):
 
         # Générer un nouveau username basé sur le nom complet. Sans université
         # (profil public), on utilise un suffixe neutre.
-        suffixe = universite.nom[:3].lower() if universite else 'muhtasari'
+        suffixe = (universite.nom[:3].lower() if universite
+                   else (universite_nom[:3].lower() or 'muhtasari'))
         new_username = f"{first_name.lower()}.{last_name.lower()}.{suffixe}"
         
         # S'assurer que le username est unique

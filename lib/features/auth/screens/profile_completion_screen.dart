@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/features/app/screens/main_navigation_screen.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/features/onboarding/general_onboarding_screen.dart';
 
@@ -21,6 +22,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   final _formKey = GlobalKey<FormState>();
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
+  final _universiteLibreController = TextEditingController();
+  final _filiereLibreController = TextEditingController();
+  final _promotionLibreController = TextEditingController();
 
   bool _isLoading = false;
   bool _isLoadingData = true;
@@ -53,6 +57,9 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   void dispose() {
     _firstNameController.dispose();
     _lastNameController.dispose();
+    _universiteLibreController.dispose();
+    _filiereLibreController.dispose();
+    _promotionLibreController.dispose();
     super.dispose();
   }
 
@@ -215,9 +222,18 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           data: {
             'first_name': _firstNameController.text.trim(),
             'last_name': _lastNameController.text.trim(),
-            'universite_id': _selectedUniversiteId,
-            'promotion_id': _selectedPromotionId,
-            'filiere_id': _selectedFiliereId,
+            'universite_id': _universiteLibreController.text.trim().isEmpty
+                ? _selectedUniversiteId
+                : null,
+            'promotion_id': _promotionLibreController.text.trim().isEmpty
+                ? _selectedPromotionId
+                : null,
+            'filiere_id': _filiereLibreController.text.trim().isEmpty
+                ? _selectedFiliereId
+                : null,
+            'universite_nom': _universiteLibreController.text.trim(),
+            'filiere_nom': _filiereLibreController.text.trim(),
+            'promotion_nom': _promotionLibreController.text.trim(),
             'preferred_language': _preferredLanguage,
           },
           options: Options(
@@ -231,6 +247,20 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         }
 
         if (response.statusCode == 200) {
+          // Référentiels personnels : stockés localement, sans dépendre de Django.
+          if (_universiteLibreController.text.trim().isNotEmpty) {
+            await PersonalContentStore.saveRef(
+                type: 'universite',
+                nom: _universiteLibreController.text.trim());
+          }
+          if (_filiereLibreController.text.trim().isNotEmpty) {
+            await PersonalContentStore.saveRef(
+                type: 'filiere', nom: _filiereLibreController.text.trim());
+          }
+          if (_promotionLibreController.text.trim().isNotEmpty) {
+            await PersonalContentStore.saveRef(
+                type: 'promotion', nom: _promotionLibreController.text.trim());
+          }
           if (mounted) {
             // Déterminer le rôle pour choisir le parcours après la complétion.
             final userData = response.data['user'] as Map<String, dynamic>?;
@@ -468,7 +498,30 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
 
                       const SizedBox(height: 16),
 
-                      // Université
+                      // Université (saisie libre, indépendante de Django)
+                      TextFormField(
+                        controller: _universiteLibreController,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: _cohorteObligatoire
+                              ? 'Université *'
+                              : 'Université (facultatif)',
+                          hintText: 'Saisissez le nom de votre université',
+                          prefixIcon: const Icon(Icons.school_outlined),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        validator: (value) {
+                          if (_cohorteObligatoire &&
+                              (value == null || value.trim().isEmpty) &&
+                              _selectedUniversiteId == null) {
+                            return 'Indiquez votre université';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      // Ou sélection dans la liste existante
                       DropdownButtonFormField<int>(
                         value: _selectedUniversiteId,
                         isExpanded: true,
@@ -514,17 +567,35 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                             _selectedUniversiteId = value;
                           });
                         },
-                        validator: (value) {
-                          if (value == null && _cohorteObligatoire) {
-                            return 'Veuillez sélectionner une université';
-                          }
-                          return null;
-                        },
+                        validator: (value) => null,
                       ),
 
                       const SizedBox(height: 16),
 
-                      // Promotion
+                      // Promotion (saisie libre)
+                      TextFormField(
+                        controller: _promotionLibreController,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: _cohorteObligatoire
+                              ? 'Promotion *'
+                              : 'Promotion (facultatif)',
+                          hintText: 'Ex. L2, Promotion 2025-2026…',
+                          prefixIcon: const Icon(Icons.calendar_today_outlined),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        validator: (value) {
+                          if (_cohorteObligatoire &&
+                              (value == null || value.trim().isEmpty) &&
+                              _selectedPromotionId == null) {
+                            return 'Indiquez votre promotion';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      // Ou sélection dans la liste existante
                       DropdownButtonFormField<int>(
                         value: _selectedPromotionId,
                         isExpanded: true,
@@ -570,12 +641,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                             _selectedPromotionId = value;
                           });
                         },
-                        validator: (value) {
-                          if (value == null && _cohorteObligatoire) {
-                            return 'Veuillez sélectionner une promotion';
-                          }
-                          return null;
-                        },
+                        validator: (value) => null,
                       ),
                       if (_suggestedPromotionName != null)
                         Padding(
@@ -592,7 +658,30 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
 
                       const SizedBox(height: 16),
 
-                      // Filière
+                      // Filière (saisie libre)
+                      TextFormField(
+                        controller: _filiereLibreController,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: _cohorteObligatoire
+                              ? 'Filière *'
+                              : 'Filière (facultatif)',
+                          hintText: 'Saisissez le nom de votre filière',
+                          prefixIcon: const Icon(Icons.subject_outlined),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        validator: (value) {
+                          if (_cohorteObligatoire &&
+                              (value == null || value.trim().isEmpty) &&
+                              _selectedFiliereId == null) {
+                            return 'Indiquez votre filière';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      // Ou sélection dans la liste existante
                       DropdownButtonFormField<int>(
                         value: _selectedFiliereId,
                         isExpanded: true,
@@ -638,12 +727,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                             _selectedFiliereId = value;
                           });
                         },
-                        validator: (value) {
-                          if (value == null && _cohorteObligatoire) {
-                            return 'Veuillez sélectionner une filière';
-                          }
-                          return null;
-                        },
+                        validator: (value) => null,
                       ),
 
                       const SizedBox(height: 16),

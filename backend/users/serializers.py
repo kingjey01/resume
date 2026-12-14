@@ -24,7 +24,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = UserProfile
-        fields = ['groupe', 'cp_onboarding_completed', 'phone', 'profile_picture', 'universite', 'promotion', 'filiere', 'academic_year', 'profile_update_required', 'public_id', 'preferred_language', 'points', 'has_active_subscription', 'trial']
+        fields = ['groupe', 'cp_onboarding_completed', 'phone', 'profile_picture', 'universite', 'promotion', 'filiere', 'academic_year', 'profile_update_required', 'public_id', 'preferred_language', 'points', 'has_active_subscription', 'trial', 'universite_libre', 'filiere_libre', 'promotion_libre']
 
 
 class UserSerializer(serializers.ModelSerializer):

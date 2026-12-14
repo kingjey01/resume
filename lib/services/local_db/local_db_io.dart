@@ -361,3 +361,9 @@ Future<List<Map<String, dynamic>>> listPersonalRefs() async {
   final db = await _open();
   return db.query('personal_refs', where: 'deleted = 0', orderBy: 'type, nom');
 }
+
+Future<void> deletePersonalRef(String clientId) async {
+  final db = await _open();
+  await db.update('personal_refs', {'deleted': 1},
+      where: 'client_id = ?', whereArgs: [clientId]);
+}

@@ -51,6 +51,10 @@ class UserProfile(models.Model):
     universite = models.ForeignKey(Universite, on_delete=models.SET_NULL, blank=True, null=True)
     promotion = models.ForeignKey(Promotion, on_delete=models.SET_NULL, blank=True, null=True)
     filiere = models.ForeignKey(Filiere, on_delete=models.SET_NULL, blank=True, null=True)
+    # Saisie libre du parcours personnel : ne dépend pas des référentiels Django.
+    universite_libre = models.CharField(max_length=200, blank=True, default='')
+    filiere_libre = models.CharField(max_length=200, blank=True, default='')
+    promotion_libre = models.CharField(max_length=200, blank=True, default='')
     academic_year = models.ForeignKey(
         'courses.AcademicYear', on_delete=models.SET_NULL,
         null=True, blank=True, related_name='profiles',
@@ -431,6 +435,7 @@ class EphemeralJob(models.Model):
     server_public_key = models.CharField(max_length=64, blank=True, default='')
     nonce = models.CharField(max_length=32, blank=True, default='')
     ciphertext = models.TextField(blank=True, default='')
+    signature = models.CharField(max_length=128, blank=True, default='')
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default='pending',
     )

@@ -171,3 +171,9 @@ Future<void> upsertPersonalRef(Map<String, dynamic> row) =>
     _upsertByKey(_personalRefs, row);
 Future<List<Map<String, dynamic>>> listPersonalRefs() async =>
     _personalRefs.where((e) => e['deleted'] != 1).toList();
+
+Future<void> deletePersonalRef(String clientId) async {
+  for (final e in _personalRefs) {
+    if (e['client_id'] == clientId) e['deleted'] = 1;
+  }
+}

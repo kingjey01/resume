@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
+import 'package:resume_plus_clean/features/settings/screens/personal_refs_screen.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:dio/dio.dart';
@@ -25,19 +27,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _lastNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _universiteLibreController = TextEditingController();
+  final _filiereLibreController = TextEditingController();
+  final _promotionLibreController = TextEditingController();
   final ApiService _apiService = ApiService();
   final ImagePicker _picker = ImagePicker();
-  
+
   XFile? _profileImage;
   String? _currentProfileImageUrl;
   bool _isLoading = false;
   bool _isLoadingData = false;
   bool _isFieldsLocked = true;
-  
+
   List<Map<String, dynamic>> _universites = [];
   List<Map<String, dynamic>> _promotions = [];
   List<Map<String, dynamic>> _filieres = [];
-  
+
   int? _selectedUniversiteId;
   int? _selectedPromotionId;
   int? _selectedFiliereId;
@@ -60,6 +65,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _selectedUniversiteId = profile['universite'];
       _selectedPromotionId = profile['promotion'];
       _selectedFiliereId = profile['filiere'];
+      _universiteLibreController.text =
+          profile['universite_libre']?.toString() ?? '';
+      _filiereLibreController.text = profile['filiere_libre']?.toString() ?? '';
+      _promotionLibreController.text =
+          profile['promotion_libre']?.toString() ?? '';
       final groupe = profile['groupe']?.toString().toUpperCase() ?? 'ETUDIANT';
       _isFieldsLocked = groupe == 'ETUDIANT' || groupe == 'CP';
       final rawPic = profile['profile_picture'];
@@ -73,11 +83,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _loadInitialData() async {
     setState(() => _isLoadingData = true);
-    
+
     try {
       final dio = Dio();
-      dio.options.headers['Authorization'] = 'Bearer ${await _apiService.getAccessToken()}';
-      
+      dio.options.headers['Authorization'] =
+          'Bearer ${await _apiService.getAccessToken()}';
+
       final responses = await Future.wait([
         dio.get('${ApiService.baseUrl}/courses/universites/'),
         dio.get('${ApiService.baseUrl}/courses/promotions/'),
@@ -113,7 +124,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         maxHeight: 512,
         imageQuality: 85,
       );
-      
+
       if (image != null) {
         setState(() {
           _profileImage = image;
@@ -134,9 +145,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'first_name': _firstNameController.text.trim(),
         'last_name': _lastNameController.text.trim(),
         'email': _emailController.text.trim(),
-        if (_selectedUniversiteId != null) 'universite_id': _selectedUniversiteId,
+        if (_selectedUniversiteId != null)
+          'universite_id': _selectedUniversiteId,
         if (_selectedPromotionId != null) 'promotion_id': _selectedPromotionId,
         if (_selectedFiliereId != null) 'filiere_id': _selectedFiliereId,
+        'universite_libre': _universiteLibreController.text.trim(),
+        'filiere_libre': _filiereLibreController.text.trim(),
+        'promotion_libre': _promotionLibreController.text.trim(),
       });
 
       // Ajouter la photo de profil si sélectionnée
@@ -150,20 +165,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         } else {
           formData.files.add(MapEntry(
             'profile_picture',
-            await MultipartFile.fromFile(_profileImage!.path, filename: 'profile.jpg'),
+            await MultipartFile.fromFile(_profileImage!.path,
+                filename: 'profile.jpg'),
           ));
         }
       }
 
       final dio = Dio();
-      dio.options.headers['Authorization'] = 'Bearer ${await _apiService.getAccessToken()}';
-      
+      dio.options.headers['Authorization'] =
+          'Bearer ${await _apiService.getAccessToken()}';
+
       final response = await dio.put(
         '${ApiService.baseUrl}/auth/profile/update/',
         data: formData,
       );
 
       if (response.statusCode == 200) {
+        for (final entree in {
+          'universite': _universiteLibreController.text.trim(),
+          'filiere': _filiereLibreController.text.trim(),
+          'promotion': _promotionLibreController.text.trim(),
+        }.entries) {
+          if (entree.value.isNotEmpty) {
+            await PersonalContentStore.saveRef(
+                type: entree.key, nom: entree.value);
+          }
+        }
         SnackbarService.showSuccess('Profil mis à jour avec succès');
         if (mounted) Navigator.of(context).pop(true);
       }
@@ -187,12 +214,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             // Header bleu
             Container(
               width: double.infinity,
-              padding: EdgeInsets.only(top: topPadding + 8, left: 20, right: 20, bottom: 24),
+              padding: EdgeInsets.only(
+                  top: topPadding + 8, left: 20, right: 20, bottom: 24),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                  colors: [
+                    AppTheme.primaryBlueDark,
+                    AppTheme.primaryBlue,
+                    AppTheme.primaryBlueLight
+                  ],
                 ),
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(24),
@@ -211,7 +243,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         color: Colors.white.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                      child: const Icon(Icons.arrow_back_rounded,
+                          color: Colors.white, size: 22),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -225,7 +258,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   const SizedBox(height: 6),
                   Text(
                     'Mettez à jour vos informations personnelles',
-                    style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 14),
+                    style: TextStyle(
+                        color: Colors.white.withOpacity(0.8), fontSize: 14),
                   ),
                 ],
               ),
@@ -249,16 +283,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       children: [
                         CircleAvatar(
                           radius: 60,
-                          backgroundColor: AppTheme.primaryBlue.withOpacity(0.1),
+                          backgroundColor:
+                              AppTheme.primaryBlue.withOpacity(0.1),
                           backgroundImage: _profileImage != null
                               ? (kIsWeb
                                   ? NetworkImage(_profileImage!.path)
-                                  : FileImage(File(_profileImage!.path)) as ImageProvider)
+                                  : FileImage(File(_profileImage!.path))
+                                      as ImageProvider)
                               : (_currentProfileImageUrl != null
                                   ? NetworkImage(_currentProfileImageUrl!)
                                   : null),
-                          child: _profileImage == null && _currentProfileImageUrl == null
-                              ? const Icon(Icons.person, size: 60, color: AppTheme.primaryBlue)
+                          child: _profileImage == null &&
+                                  _currentProfileImageUrl == null
+                              ? const Icon(Icons.person,
+                                  size: 60, color: AppTheme.primaryBlue)
                               : null,
                         ),
                         Positioned(
@@ -271,9 +309,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               decoration: BoxDecoration(
                                 color: AppTheme.primaryBlue,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 3),
+                                border:
+                                    Border.all(color: Colors.white, width: 3),
                               ),
-                              child: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                              child: const Icon(Icons.camera_alt,
+                                  color: Colors.white, size: 20),
                             ),
                           ),
                         ),
@@ -282,7 +322,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     const SizedBox(height: 12),
                     Text(
                       'Appuyez sur l\'icône pour changer la photo',
-                      style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: Colors.grey),
                     ),
                   ],
                 ),
@@ -355,41 +396,90 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         // 🧩7: champs lecture seule pour ETUDIANT
                         if (_isFieldsLocked)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
                               color: Colors.amber.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.amber.withOpacity(0.4)),
+                              border: Border.all(
+                                  color: Colors.amber.withOpacity(0.4)),
                             ),
                             child: const Row(
                               children: [
-                                Icon(Icons.lock_outline, size: 16, color: Colors.amber),
+                                Icon(Icons.lock_outline,
+                                    size: 16, color: Colors.amber),
                                 SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     'Université, promotion et filière ne peuvent être modifiés que par un administrateur.',
-                                    style: TextStyle(fontSize: 12, color: Colors.amber),
+                                    style: TextStyle(
+                                        fontSize: 12, color: Colors.amber),
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         if (_isFieldsLocked) const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) => const PersonalRefsScreen()),
+                              );
+                              await _loadInitialData();
+                            },
+                            icon: const Icon(Icons.tune_rounded, size: 18),
+                            label:
+                                const Text('Gérer mes référentiels personnels'),
+                          ),
+                        ),
+                        TextFormField(
+                          controller: _universiteLibreController,
+                          decoration: const InputDecoration(
+                            labelText: 'Université (saisie libre)',
+                            prefixIcon: Icon(Icons.school_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _filiereLibreController,
+                          decoration: const InputDecoration(
+                            labelText: 'Filière (saisie libre)',
+                            prefixIcon: Icon(Icons.class_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _promotionLibreController,
+                          decoration: const InputDecoration(
+                            labelText: 'Promotion (saisie libre)',
+                            prefixIcon: Icon(Icons.calendar_today_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                         DropdownButtonFormField<int>(
                           value: _selectedUniversiteId,
                           isExpanded: true,
                           decoration: InputDecoration(
                             labelText: 'Université *',
                             prefixIcon: const Icon(Icons.school_outlined),
-                            suffixIcon: _isFieldsLocked ? const Icon(Icons.lock, size: 18) : null,
+                            suffixIcon: _isFieldsLocked
+                                ? const Icon(Icons.lock, size: 18)
+                                : null,
                           ),
                           items: _universites.map((u) {
                             return DropdownMenuItem<int>(
                               value: u['id'],
-                              child: Text(u['nom'], overflow: TextOverflow.ellipsis),
+                              child: Text(u['nom'],
+                                  overflow: TextOverflow.ellipsis),
                             );
                           }).toList(),
-                          onChanged: _isFieldsLocked ? null : (value) => setState(() => _selectedUniversiteId = value),
+                          onChanged: _isFieldsLocked
+                              ? null
+                              : (value) =>
+                                  setState(() => _selectedUniversiteId = value),
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<int>(
@@ -397,16 +487,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           isExpanded: true,
                           decoration: InputDecoration(
                             labelText: 'Promotion *',
-                            prefixIcon: const Icon(Icons.calendar_today_outlined),
-                            suffixIcon: _isFieldsLocked ? const Icon(Icons.lock, size: 18) : null,
+                            prefixIcon:
+                                const Icon(Icons.calendar_today_outlined),
+                            suffixIcon: _isFieldsLocked
+                                ? const Icon(Icons.lock, size: 18)
+                                : null,
                           ),
                           items: _promotions.map((p) {
                             return DropdownMenuItem<int>(
                               value: p['id'],
-                              child: Text(p['nom'], overflow: TextOverflow.ellipsis),
+                              child: Text(p['nom'],
+                                  overflow: TextOverflow.ellipsis),
                             );
                           }).toList(),
-                          onChanged: _isFieldsLocked ? null : (value) => setState(() => _selectedPromotionId = value),
+                          onChanged: _isFieldsLocked
+                              ? null
+                              : (value) =>
+                                  setState(() => _selectedPromotionId = value),
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<int>(
@@ -415,15 +512,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           decoration: InputDecoration(
                             labelText: 'Filière *',
                             prefixIcon: const Icon(Icons.class_outlined),
-                            suffixIcon: _isFieldsLocked ? const Icon(Icons.lock, size: 18) : null,
+                            suffixIcon: _isFieldsLocked
+                                ? const Icon(Icons.lock, size: 18)
+                                : null,
                           ),
                           items: _filieres.map((f) {
                             return DropdownMenuItem<int>(
                               value: f['id'],
-                              child: Text(f['nom'], overflow: TextOverflow.ellipsis),
+                              child: Text(f['nom'],
+                                  overflow: TextOverflow.ellipsis),
                             );
                           }).toList(),
-                          onChanged: _isFieldsLocked ? null : (value) => setState(() => _selectedFiliereId = value),
+                          onChanged: _isFieldsLocked
+                              ? null
+                              : (value) =>
+                                  setState(() => _selectedFiliereId = value),
                         ),
                       ],
                       const SizedBox(height: 24),
@@ -434,16 +537,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.primaryBlue,
                             foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                           ),
                           icon: _isLoading
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
                                 )
                               : const Icon(Icons.save),
-                          label: Text(_isLoading ? 'Enregistrement...' : 'Enregistrer'),
+                          label: Text(
+                              _isLoading ? 'Enregistrement...' : 'Enregistrer'),
                         ),
                       ),
                     ],
@@ -464,6 +570,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _lastNameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _universiteLibreController.dispose();
+    _filiereLibreController.dispose();
+    _promotionLibreController.dispose();
     super.dispose();
   }
 }

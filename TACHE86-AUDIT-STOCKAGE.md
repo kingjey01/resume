@@ -116,3 +116,19 @@ Date : 2026-12-14
 - PWA 1.1.46+96 live.
 - AAB 1.1.46 (96) signé, SHA-256 :
   `4d939c6bafb731e33b127b2d3f6620af8fd74e8bcc077789df7da1553a85c20a`.
+
+
+## Référentiels libres université/filière/promotion
+
+- Champs de saisie libre dans la complétion de profil et la modification du
+  profil, y compris pour un étudiant (les listes Django restent proposées en
+  complément, sans obligation).
+- Backend : `UserProfile.universite_libre/filiere_libre/promotion_libre`,
+  migration `users.0025` ; complétion et mise à jour acceptent les noms,
+  sans créer de référentiel Django ; complétude CP basée sur les noms ou IDs.
+- SQLite : `personal_refs` ; ajout, modification et suppression avec l'écran
+  « Mes référentiels personnels » accessible depuis la modification du profil.
+- Sauvegarde E2EE v2 inclut déjà `personal_refs`.
+- Tests : **254 backend**, **170 Flutter** OK.
+- Déploiement : migration `users.0025` en attente d'autorisation (dépend de
+  `users.0024` présent localement mais absent du serveur).

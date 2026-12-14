@@ -267,4 +267,18 @@ class PersonalContentStore {
 
   static Future<List<Map<String, dynamic>>> listRefs() async =>
       await _safe(() => local_db.listPersonalRefs()) ?? [];
+
+  static Future<void> updateRef(String clientId, String nom) async {
+    final refs = await listRefs();
+    final existant = refs.where((r) => r['client_id'] == clientId).toList();
+    if (existant.isEmpty) return;
+    await _safe(() => local_db.upsertPersonalRef({
+          ...existant.first,
+          'nom': nom.trim(),
+        }));
+  }
+
+  static Future<void> deleteRef(String clientId) async {
+    await _safe(() => local_db.deletePersonalRef(clientId));
+  }
 }
