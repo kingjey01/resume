@@ -149,7 +149,7 @@ Nous pouvons modifier cette politique pour refléter l'évolution réelle du ser
 Pour toute question concernant cette politique de confidentialité :
 • E-mail : jeyyeta01@gmail.com
 • Téléphone : 0996816806
-• Site web : www.resumeplus.org
+• Site web : mutasari.com
 Nous répondrons à votre demande dans un délai de 30 jours.
                   ''',
                 ),

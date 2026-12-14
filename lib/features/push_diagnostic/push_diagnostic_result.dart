@@ -26,7 +26,7 @@ class PushDiagnosticResult {
 
   String toPlainText() {
     final buffer = StringBuffer()
-      ..writeln('Diagnostic Push Web Muhtasari+')
+      ..writeln('Diagnostic Push Web Mutasari Plus')
       ..writeln(generatedAt.toIso8601String())
       ..writeln();
 

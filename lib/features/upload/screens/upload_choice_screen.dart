@@ -78,27 +78,6 @@ class UploadChoiceScreen extends StatelessWidget {
 
             const SizedBox(height: 24),
 
-            // Option 1: Saisie manuelle
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: _buildOptionCard(
-                context: context,
-                icon: Icons.edit_note_rounded,
-                title: 'Saisie manuelle',
-                description:
-                    'Rédigez votre résumé directement dans l\'application',
-                color: AppTheme.primaryBlue,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (context) => const ManualEntryScreen()),
-                  );
-                },
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
             // Option 2: Enregistrement audio
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),

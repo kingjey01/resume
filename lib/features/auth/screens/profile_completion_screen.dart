@@ -572,32 +572,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                         },
                       ),
 
-                      const SizedBox(height: 24),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryBlue.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.info_outline,
-                                color: AppTheme.primaryBlue, size: 20),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Ces informations nous permettent de vous proposer du contenu adapté à votre parcours.',
-                                style: TextStyle(
-                                  color: AppTheme.primaryBlue,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
 
                       // Bouton de validation
                       SizedBox(

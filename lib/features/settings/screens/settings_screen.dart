@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
 import 'package:resume_plus_clean/features/settings/widgets/profile_section.dart';
 import 'package:resume_plus_clean/features/settings/widgets/theme_selector.dart';
-import 'package:resume_plus_clean/features/settings/widgets/web_push_activation_tile.dart';
 import 'package:resume_plus_clean/features/splash/screens/splash_screen.dart';
 import 'package:resume_plus_clean/features/subscriptions/screens/subscriptions_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/account_security_screen.dart';
@@ -362,7 +361,6 @@ class SettingsScreen extends ConsumerWidget {
                       'Notifications',
                     ),
                     const SizedBox(height: 12),
-                    const WebPushActivationTile(),
                   ],
                 ),
               ),
@@ -733,7 +731,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       (
         '10. Contacter le support',
-        "E-mail : jeyyeta01@gmail.com\nWhatsApp : 0996816806\nSite : www.resumeplus.org\n"
+        "E-mail : jeyyeta01@gmail.com\nWhatsApp : 0996816806\nSite : mutasari.com\n"
             "Disponibilité : lundi–vendredi 8h–17h, samedi 9h–13h."
       ),
     ];

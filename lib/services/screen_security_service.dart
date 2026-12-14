@@ -157,7 +157,7 @@ class ScreenSecurityService {
       try {
         await SystemChrome.setApplicationSwitcherDescription(
           const ApplicationSwitcherDescription(
-            label: 'Muhtasari+ (Sécurisé)',
+            label: 'Mutasari Plus (Sécurisé)',
             primaryColor: 0xFF1976D2,
           ),
         );
@@ -176,7 +176,7 @@ class ScreenSecurityService {
       try {
         await SystemChrome.setApplicationSwitcherDescription(
           const ApplicationSwitcherDescription(
-            label: 'Muhtasari+',
+            label: 'Mutasari Plus',
             primaryColor: 0xFF1976D2,
           ),
         );

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/personal_course_service.dart';
 import 'package:resume_plus_clean/models/course.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
@@ -19,7 +18,6 @@ class CourseSelectionScreen extends StatefulWidget {
 }
 
 class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
-  final _apiService = ApiService();
   List<Course> _courses = [];
   bool _isLoading = false;
   String _searchQuery = '';
@@ -70,26 +68,11 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
       }
     } catch (_) {}
 
-    try {
-      final coursesData = await _apiService.getCourses();
-      final serveur = coursesData
-          .map((json) => Course.fromJson(json))
-          .where((c) => c.scope != 'personal')
-          .toList();
-      setState(() {
-        _courses = [...locaux, ...serveur];
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _courses = locaux;
-        _isLoading = false;
-      });
-      if (locaux.isEmpty) {
-        SnackbarService.show('Erreur lors du chargement des cours: $e',
-            isError: true);
-      }
-    }
+    if (!mounted) return;
+    setState(() {
+      _courses = locaux;
+      _isLoading = false;
+    });
   }
 
   List<Course> get _filteredCourses {
@@ -209,7 +192,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
                               const SizedBox(height: 20),
                               Text(
                                 _searchQuery.isEmpty
-                                    ? 'Aucun cours disponible'
+                                    ? 'Aucun cours personnel pour ce compte'
                                     : 'Aucun cours trouvé',
                                 style: const TextStyle(
                                     fontSize: 17,

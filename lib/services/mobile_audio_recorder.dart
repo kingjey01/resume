@@ -90,7 +90,7 @@ class MobileAudioRecorder {
 
       onError?.call(status.isPermanentlyDenied
           ? 'Accès au microphone refusé. Autorisez-le dans Réglages → '
-            'Muhtasari+ → Microphone.'
+            'Mutasari Plus → Microphone.'
           : 'Permission microphone non accordée.');
       return false;
     } catch (e) {

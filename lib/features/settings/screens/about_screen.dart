@@ -33,7 +33,7 @@ class AboutScreen extends StatelessWidget {
           ),
 
           // ─── Contenu ──────────────────────────────────────────────────────
-          // ─── Bannière Muhtasari+ (scrollable) ──────────────────────────────
+          // ─── Bannière Mutasari Plus (scrollable) ──────────────────────────────
           SliverToBoxAdapter(
             child: Container(
               decoration: const BoxDecoration(
@@ -70,7 +70,7 @@ class AboutScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Muhtasari+',
+                        'Mutasari Plus',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 22,
@@ -92,7 +92,7 @@ class AboutScreen extends StatelessWidget {
                                 size: 14, color: Colors.white70),
                             SizedBox(width: 4),
                             Text(
-                              'www.resumeplus.org',
+                              'mutasari.com',
                               style: TextStyle(
                                 color: Colors.white70,
                                 fontSize: 13,
@@ -123,7 +123,7 @@ class AboutScreen extends StatelessWidget {
                 title: "Votre espace personnel d'apprentissage",
                 child: _buildParagraph(
                   theme,
-                  "Muhtasari+ est un assistant personnel d'étude. Chaque utilisateur crée librement ses propres cours, "
+                  "Mutasari Plus est un assistant personnel d'étude. Chaque utilisateur crée librement ses propres cours, "
                   "enregistre ou importe ses enseignements, les fait transcrire automatiquement, puis obtient des "
                   "résumés structurés et des QCM pour réviser. Vos contenus personnels restent sur votre appareil et "
                   "peuvent être sauvegardés dans une archive chiffrée de bout en bout.",
@@ -252,7 +252,7 @@ class AboutScreen extends StatelessWidget {
                       theme,
                       Icons.public_rounded,
                       'Site web',
-                      'www.resumeplus.org',
+                      'mutasari.com',
                       onTap: _openWebsite,
                     ),
                     const SizedBox(height: 8),
@@ -279,7 +279,7 @@ class AboutScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        '© 2024 Muhtasari+ · Tous droits réservés',
+                        '© 2024 Mutasari Plus · Tous droits réservés',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurface.withOpacity(0.4),
                         ),
@@ -288,7 +288,7 @@ class AboutScreen extends StatelessWidget {
                       GestureDetector(
                         onTap: _openWebsite,
                         child: Text(
-                          'www.resumeplus.org',
+                          'mutasari.com',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.w600,
@@ -591,7 +591,7 @@ class AboutScreen extends StatelessWidget {
   }
 
   Future<void> _openWebsite() async {
-    final uri = Uri.parse('https://www.resumeplus.org');
+    final uri = Uri.parse('https://mutasari.com');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }

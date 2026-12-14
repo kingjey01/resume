@@ -161,7 +161,6 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     _initializeAnimations();
     _setupRecorderCallbacks();
     _setupPlayer();
-    _loadProfesseurs();
     _loadPricingConfig();
     _loadRole();
     _loadDraftsList();
@@ -1081,24 +1080,24 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       return;
     }
 
-    final success = await _audioRecorder.startRecording();
-
-    if (!success) {
-      SnackbarService.show('❌ Impossible de démarrer l\'enregistrement',
-          isError: true);
-      return;
-    }
-
-    // LE SERVICE DE PREMIER PLAN, DÈS QUE L'ENREGISTREMENT COMMENCE (tâche 40).
-    // Il doit être lancé PENDANT que l'application est au premier plan : Android
-    // refuse de démarrer un service de type microphone depuis l'arrière-plan.
-    // Lancé ici, il prend le relais au moment où l'utilisateur verrouille son
-    // téléphone ou change d'application.
+    // Le service de premier plan est démarré AVANT le micro : Android 14+
+    // refuse de convertir un service en type microphone une fois l'accès micro
+    // déjà consommé par une application qui passe en arrière-plan. Il doit
+    // être actif pendant que l'application est encore au premier plan.
     if (!kIsWeb) {
       await BackgroundTaskService.demarrer(
         titre: 'Enregistrement en cours',
         texte: 'Votre cours est enregistré, même en arrière-plan.',
       );
+    }
+
+    final success = await _audioRecorder.startRecording();
+
+    if (!success) {
+      if (!kIsWeb) await BackgroundTaskService.arreter();
+      SnackbarService.show('❌ Impossible de démarrer l\'enregistrement',
+          isError: true);
+      return;
     }
   }
 
@@ -1346,17 +1345,6 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       // le backend puisse s'en servir en secours si le profil n'en a pas.
       if (_selectedCourse?.universiteFk != null) {
         metadata['universite_id'] = _selectedCourse!.universiteFk;
-      }
-      if (_selectedProfesseur != null) {
-        metadata['professeur_id'] = _selectedProfesseur!.id;
-      }
-      // Envoyer le professeur auto-résolu ou le nom saisi manuellement (Objectif 7)
-      if (_autoResolvedProfessorId != null) {
-        metadata['professeur_id'] = _autoResolvedProfessorId!;
-      }
-      final profName = _professorNameController.text.trim();
-      if (profName.isNotEmpty) {
-        metadata['professeur_nom'] = profName;
       }
 
       // LE MÊME SERVICE, POUR L'ENVOI (tâche 40). Sans lui, Android peut geler
@@ -1926,89 +1914,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
 
                       const SizedBox(height: 16),
 
-                      // Professeur (auto-résolu ou saisie libre) — Objectif 7
-                      if (_isResolvingProfessor)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (_autoResolvedProfessorName != null)
-                        // Cas 1 : Professeur trouvé via Dispense → affichage en lecture seule
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 12, horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: AppTheme.success.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: AppTheme.success.withOpacity(0.3)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check_circle,
-                                  color: AppTheme.success, size: 20),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Professeur',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: AppTheme.textLight)),
-                                    Text(_autoResolvedProfessorName!,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        // Cas 2 : Aucune dispense → champ libre
-                        TextFormField(
-                          controller: _professorNameController,
-                          decoration: InputDecoration(
-                            labelText: 'Nom du professeur',
-                            hintText: 'Ex: Mme Judith',
-                            prefixIcon: const Icon(Icons.person),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            filled: true,
-                          ),
-                        ),
-                        // Échec transitoire du chargement des professeurs : non bloquant,
-                        // un simple « Réessayer » est proposé.
-                        if (_professeursLoadFailed) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const Icon(Icons.cloud_off_rounded,
-                                  size: 14, color: AppTheme.textLight),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  'Suggestions de professeurs indisponibles.',
-                                  style: TextStyle(
-                                      fontSize: 11, color: AppTheme.textLight),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _isLoadingProfesseurs
-                                    ? null
-                                    : _loadProfesseurs,
-                                child: const Text('Réessayer',
-                                    style: TextStyle(fontSize: 11)),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
 
                       // Bouton d'import de fichier audio (visible uniquement si pas en cours d'enregistrement)
                       if (!_isFileUploaded &&

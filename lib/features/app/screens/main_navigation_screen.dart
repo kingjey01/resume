@@ -18,7 +18,6 @@ import 'package:resume_plus_clean/features/summaries/providers/purchased_summari
 import 'package:resume_plus_clean/widgets/badge_icon.dart';
 import 'package:resume_plus_clean/widgets/web_upload_indicator.dart';
 import 'package:resume_plus_clean/providers/tab_refresh_provider.dart';
-import 'package:resume_plus_clean/features/notifications/widgets/web_push_permission_prompt.dart';
 import 'package:resume_plus_clean/features/auth/screens/profile_completion_screen.dart';
 import 'package:resume_plus_clean/services/audio_draft_reconciliation.dart';
 
@@ -268,14 +267,6 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
     // Tâche 79 §12 — au démarrage authentifié, réconcilier les brouillons
     // audio avec le serveur (aucun doublon, fichier conservé si non reçu).
     AudioDraftReconciliationService.instance.reconcilierAuDemarrage();
-
-    // Tâche 74 — invitation à activer les notifications Push Web, une fois.
-    if (kIsWeb) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        maybeShowWebPushPermissionPrompt(context);
-      });
-    }
   }
 
   @override
@@ -357,7 +348,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Bienvenue sur Muhtasari+ !'),
+        title: const Text('Bienvenue sur Mutasari Plus !'),
         content: Text(
           "Vous bénéficiez d'une période d'essai gratuite de $jours jours. "
           "Pendant cette période, vous pouvez générer jusqu'à $quotidien "

@@ -25,7 +25,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       'icon': Icons.mic_rounded,
       'title': 'Enregistrez ou importez',
       'description':
-          'Enregistrez directement un cours en classe ou importez un fichier audio. Muhtasari+ prend le relais, même en arrière-plan.',
+          'Enregistrez directement un cours en classe ou importez un fichier audio. Mutasari Plus prend le relais, même en arrière-plan.',
     },
     {
       'icon': Icons.auto_awesome_rounded,

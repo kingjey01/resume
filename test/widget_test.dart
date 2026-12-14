@@ -11,9 +11,9 @@ import 'package:resume_plus_clean/main.dart';
 ///
 /// Ce qu'on vérifie ici : l'application se monte, peint son premier frame sans
 /// exception, et affiche bien son nom commercial — ce qui en fait aussi un
-/// garde-fou du renommage en « Muhtasari+ ».
+/// garde-fou du renommage en « Mutasari Plus ».
 void main() {
-  testWidgets('l\'application démarre sur le splash et affiche « Muhtasari+ »',
+  testWidgets('l\'application démarre sur le splash et affiche « Mutasari Plus »',
       (WidgetTester tester) async {
     await tester.pumpWidget(const ProviderScope(child: MyApp()));
     await tester.pump();
@@ -22,7 +22,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Le splash porte le nom commercial et son accroche.
-    expect(find.text('Muhtasari+'), findsOneWidget);
+    expect(find.text('Mutasari Plus'), findsOneWidget);
     expect(find.text('Vos cours, simplifiés'), findsOneWidget);
 
     // Le splash programme une navigation différée (~2,5 s), à laquelle

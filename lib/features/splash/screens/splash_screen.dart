@@ -239,7 +239,7 @@ class _SplashScreenState extends State<SplashScreen>
           ],
         ),
         content: Text(
-          'Une nouvelle version de Muhtasari+ est disponible sur le store.\n\n'
+          'Une nouvelle version de Mutasari Plus est disponible sur le store.\n\n'
           'Téléchargez-la pour profiter des dernières fonctionnalités.',
           style: const TextStyle(fontSize: 15, height: 1.4),
         ),
@@ -318,7 +318,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 24),
                     const Text(
-                      'Muhtasari+',
+                      'Mutasari Plus',
                       style: TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.w700,

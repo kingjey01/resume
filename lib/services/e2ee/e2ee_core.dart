@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
-/// Primitives E2EE Muhtasari+ — format v1.
+/// Primitives E2EE Mutasari Plus — format v1.
 ///
 /// Aucune dépendance à l'application : ce fichier est la référence Dart des
 /// vecteurs communs et sera utilisé par le futur coffre local.

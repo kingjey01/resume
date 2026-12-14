@@ -315,13 +315,12 @@ class _CreateCoursScreenState extends State<CreateCoursScreen> {
                         fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    widget.firstRun
-                        ? 'Organisez vos matières pour retrouver vos résumés, transcriptions et QCM au même endroit.'
-                        : 'Ajoutez les informations de votre cours pour pouvoir l\'associer à un professeur.',
-                    style: TextStyle(
-                        color: Colors.white.withOpacity(0.8), fontSize: 13),
-                  ),
+                  if (widget.firstRun)
+                    Text(
+                      'Organisez vos matières pour retrouver vos résumés, transcriptions et QCM au même endroit.',
+                      style: TextStyle(
+                          color: Colors.white.withOpacity(0.8), fontSize: 13),
+                    ),
                 ],
               ),
             ),

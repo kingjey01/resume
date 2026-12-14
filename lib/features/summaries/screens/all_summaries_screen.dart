@@ -66,7 +66,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
 
   SummaryFeedFilter get _currentFilter => SummaryFeedFilter(
         search: _searchQuery.trim(),
-        professeurNom: _filterProfessor.trim(),
+        professeurNom: "",
         dateDebut: _filterDateRange?.start,
         dateFin: _filterDateRange?.end,
       );
@@ -233,15 +233,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
-                        if (_filterProfessor.isNotEmpty)
-                          _buildFilterChip(
-                            label: _filterProfessor,
-                            icon: Icons.school_rounded,
-                            onRemove: () {
-                              setState(() => _filterProfessor = '');
-                              _reloadForTab();
-                            },
-                          ),
                         if (_filterDateRange != null)
                           _buildFilterChip(
                             label:
@@ -481,25 +472,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                 ],
               ),
               const SizedBox(height: 16),
-              // Filtre professeur
-              Text('Professeur',
-                  style: theme.textTheme.labelLarge
-                      ?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              TextField(
-                controller: profController,
-                decoration: InputDecoration(
-                  hintText: 'Nom du professeur...',
-                  prefixIcon: const Icon(Icons.school_rounded, size: 18),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  isDense: true,
-                ),
-                onChanged: (v) => setSheetState(() => tempProfessor = v),
-              ),
-              const SizedBox(height: 16),
               // Filtre date
               Text('Période',
                   style: theme.textTheme.labelLarge
@@ -568,7 +540,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                 child: ElevatedButton(
                   onPressed: () {
                     setState(() {
-                      _filterProfessor = tempProfessor.trim();
                       _filterDateRange = tempDateRange;
                     });
                     _reloadForTab();

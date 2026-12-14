@@ -372,33 +372,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       if (_isLoadingData)
                         const Center(child: CircularProgressIndicator())
                       else ...[
-                        // 🧩7: champs lecture seule pour ETUDIANT
-                        if (_isFieldsLocked)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: Colors.amber.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                  color: Colors.amber.withOpacity(0.4)),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.lock_outline,
-                                    size: 16, color: Colors.amber),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Université, promotion et filière ne peuvent être modifiés que par un administrateur.',
-                                    style: TextStyle(
-                                        fontSize: 12, color: Colors.amber),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (_isFieldsLocked) const SizedBox(height: 12),
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
