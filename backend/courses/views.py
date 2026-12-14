@@ -3331,3 +3331,11 @@ def confirm_local_archive(request, session_id):
             cours.delete()
 
     return Response({'success': True, 'processing_status': 'local_archived'})
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def summary_quota_status(request):
+    """Droit de génération de résumé et quotas restants (essai/abonnement)."""
+    from .summary_quota import quota_snapshot
+    return Response(quota_snapshot(request.user))

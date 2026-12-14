@@ -1230,6 +1230,35 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       return;
     }
 
+    // Vérifier le droit de génération AVANT d'envoyer des mégaoctets :
+    // un refus de quota/abonnement ne doit jamais apparaître comme une
+    // coupure réseau au milieu du transfert.
+    try {
+      final quota = await _apiService.getSummaryQuota();
+      if (quota['peut_generer'] == false) {
+        if (!mounted) return;
+        final message = quota['message_blocage']?.toString() ??
+            'Abonnement ou période d\'essai requis pour générer un résumé.';
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Génération indisponible'),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Fermer'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    } catch (_) {
+      // Si le contrôle est injoignable, l'upload garde son propre contrôle
+      // serveur ; on ne bloque pas pour une erreur réseau transitoire.
+    }
+
     // ── TÂCHE 58 — PERSISTER L'IDENTITÉ DE L'ENVOI AVANT LE TRANSFERT ──────
     // Le brouillon (fichier + métadonnées + clé d'idempotence) doit exister
     // AVANT que l'application puisse être suspendue ou tuée. Une reprise

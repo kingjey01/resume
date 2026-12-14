@@ -1525,6 +1525,11 @@ class ApiService {
   /// transcription en cours ne se supprime pas sous les pieds du traitement, et
   /// un enregistrement déjà traité porte un résumé. Le refus revient sous forme
   /// de 400 avec un message explicite, que l'appelant affiche tel quel.
+  Future<Map<String, dynamic>> getSummaryQuota() async {
+    final response = await _dio.get('/courses/sessions/summary-quota/');
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> confirmLocalArchive(int sessionId) async {
     await _dio.post('/courses/sessions/$sessionId/confirm-local/');
   }
