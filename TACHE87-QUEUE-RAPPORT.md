@@ -97,7 +97,8 @@ lib/services/api_service.dart                          annulerSessionAudio
   `pwa_pre_queue_20261214_084653.tar.gz`.
 - Backend copié et rechargé ; `/api/health/` 200.
 - PWA **1.1.42+92** live.
-- AAB 1.1.42 (92) à construire.
+- AAB 1.1.42 (92) : construit, signature vérifiée.
+  SHA-256 : `5603933efb009b920514ad31341a7e814230efaae3c2abb8c7686dfdb031d2d6`.
 
 ## 7. Reste / exploitation
 
