@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/e2ee/e2ee_key_service.dart';
 import 'package:resume_plus_clean/services/e2ee/e2ee_migration_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
@@ -43,6 +45,15 @@ class _E2eeMigrationScreenState extends State<E2eeMigrationScreen> {
       _total = 0;
     });
     try {
+      final umk = await E2eeKeyService().umkLocale();
+      if (umk == null) {
+        if (mounted) {
+          setState(() => _message =
+              'Clé locale indisponible. Déverrouillez le chiffrement dans '
+                  'Sécurité du compte, puis relancez la migration.');
+        }
+        return;
+      }
       final resultat = await _service.migrerTout(
         progression: (traites, total) {
           if (mounted) {
@@ -62,7 +73,7 @@ class _E2eeMigrationScreenState extends State<E2eeMigrationScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _message =
-            'Migration interrompue. Vérifiez que le chiffrement est déverrouillé.');
+            'Migration interrompue : ${ApiService.getErrorMessage(e)}');
       }
     } finally {
       if (mounted) setState(() => _busy = false);

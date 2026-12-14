@@ -1,12 +1,38 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:sqflite/sqflite.dart';
 
 Database? _db;
+String? _ownerId;
+
+/// Change le propriétaire de la base locale. Chaque compte possède son propre
+/// fichier SQLite : aucune ligne d'un compte ne peut être lue par un autre.
+/// La base legacy (sans propriétaire) est copiée au premier compte qui se
+/// connecte après la migration, puis mise de côté (jamais supprimée).
+Future<void> setOwnerId(String? ownerId) async {
+  if (_ownerId == ownerId) return;
+  if (_db != null) {
+    await _db!.close();
+    _db = null;
+  }
+  _ownerId = ownerId;
+  if (ownerId == null || ownerId.isEmpty) return;
+  try {
+    final dossier = await getDatabasesPath();
+    final legacy = File('$dossier/muhtasari_local.db');
+    final cible = File('$dossier/muhtasari_local_$ownerId.db');
+    if (await legacy.exists() && !await cible.exists()) {
+      await legacy.copy(cible.path);
+      await legacy.rename('$dossier/muhtasari_local_legacy_archive.db');
+    }
+  } catch (_) {}
+}
 
 Future<Database> _open() async {
   if (_db != null) return _db!;
-  final chemin = '${await getDatabasesPath()}/muhtasari_local.db';
+  final suffixe = (_ownerId == null || _ownerId!.isEmpty) ? '' : '_$_ownerId';
+  final chemin = '${await getDatabasesPath()}/muhtasari_local$suffixe.db';
   _db = await openDatabase(
     chemin,
     version: 4,

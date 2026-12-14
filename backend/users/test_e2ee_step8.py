@@ -20,15 +20,15 @@ class E2EEFeatureFlagTests(TestCase):
     @override_settings(E2EE_ENABLED=False)
     def test_endpoints_refuses_quand_desactive(self):
         # La gestion de clé/backup reste disponible même module désactivé.
-        self.assertEqual(
-            self.client.get('/api/auth/e2ee/key/').status_code, 200)
+        # Coffre personnel et migration : disponibles dès que le client
+        # chiffre localement, même si le pipeline audio E2EE est désactivé.
         for url in (
+            '/api/auth/e2ee/key/',
             '/api/auth/e2ee/content/pull/',
             '/api/auth/e2ee/migration/',
         ):
             response = self.client.get(url)
-            self.assertEqual(response.status_code, 503, url)
-            self.assertEqual(response.data.get('code'), 'e2ee_disabled')
+            self.assertEqual(response.status_code, 200, url)
 
     @override_settings(E2EE_ENABLED=False)
     def test_process_audio_refuse_cle_ephemere(self):

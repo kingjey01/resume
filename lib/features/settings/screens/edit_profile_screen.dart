@@ -82,29 +82,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _loadInitialData() async {
-    setState(() => _isLoadingData = true);
-
-    try {
-      final dio = Dio();
-      dio.options.headers['Authorization'] =
-          'Bearer ${await _apiService.getAccessToken()}';
-
-      final responses = await Future.wait([
-        dio.get('${ApiService.baseUrl}/courses/universites/'),
-        dio.get('${ApiService.baseUrl}/courses/promotions/'),
-        dio.get('${ApiService.baseUrl}/courses/filieres/'),
-      ]);
-
-      setState(() {
-        _universites = _parseListResponse(responses[0].data);
-        _promotions = _parseListResponse(responses[1].data);
-        _filieres = _parseListResponse(responses[2].data);
-        _isLoadingData = false;
-      });
-    } catch (e) {
-      setState(() => _isLoadingData = false);
-      SnackbarService.showError('Erreur lors du chargement des données');
-    }
+    // Les référentiels Django ne sont plus chargés pour le profil personnel.
+    if (mounted) setState(() => _isLoadingData = false);
   }
 
   List<Map<String, dynamic>> _parseListResponse(dynamic data) {
@@ -459,75 +438,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        DropdownButtonFormField<int>(
-                          value: _selectedUniversiteId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Université *',
-                            prefixIcon: const Icon(Icons.school_outlined),
-                            suffixIcon: _isFieldsLocked
-                                ? const Icon(Icons.lock, size: 18)
-                                : null,
-                          ),
-                          items: _universites.map((u) {
-                            return DropdownMenuItem<int>(
-                              value: u['id'],
-                              child: Text(u['nom'],
-                                  overflow: TextOverflow.ellipsis),
-                            );
-                          }).toList(),
-                          onChanged: _isFieldsLocked
-                              ? null
-                              : (value) =>
-                                  setState(() => _selectedUniversiteId = value),
-                        ),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<int>(
-                          value: _selectedPromotionId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Promotion *',
-                            prefixIcon:
-                                const Icon(Icons.calendar_today_outlined),
-                            suffixIcon: _isFieldsLocked
-                                ? const Icon(Icons.lock, size: 18)
-                                : null,
-                          ),
-                          items: _promotions.map((p) {
-                            return DropdownMenuItem<int>(
-                              value: p['id'],
-                              child: Text(p['nom'],
-                                  overflow: TextOverflow.ellipsis),
-                            );
-                          }).toList(),
-                          onChanged: _isFieldsLocked
-                              ? null
-                              : (value) =>
-                                  setState(() => _selectedPromotionId = value),
-                        ),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<int>(
-                          value: _selectedFiliereId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: 'Filière *',
-                            prefixIcon: const Icon(Icons.class_outlined),
-                            suffixIcon: _isFieldsLocked
-                                ? const Icon(Icons.lock, size: 18)
-                                : null,
-                          ),
-                          items: _filieres.map((f) {
-                            return DropdownMenuItem<int>(
-                              value: f['id'],
-                              child: Text(f['nom'],
-                                  overflow: TextOverflow.ellipsis),
-                            );
-                          }).toList(),
-                          onChanged: _isFieldsLocked
-                              ? null
-                              : (value) =>
-                                  setState(() => _selectedFiliereId = value),
-                        ),
                       ],
                       const SizedBox(height: 24),
                       SizedBox(

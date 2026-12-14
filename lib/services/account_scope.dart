@@ -1,0 +1,22 @@
+import 'package:resume_plus_clean/models/user.dart';
+import 'package:resume_plus_clean/services/local_db/local_db_stub.dart'
+    if (dart.library.io) 'package:resume_plus_clean/services/local_db/local_db_io.dart'
+    if (dart.library.html) 'package:resume_plus_clean/services/local_db/local_db_web.dart'
+    as local;
+
+/// Cloisonnement local par identifiant utilisateur permanent (User.id).
+class AccountScope {
+  static String? _currentOwnerId;
+  static String? get currentOwnerId => _currentOwnerId;
+
+  static Future<void> bind(User? user) async {
+    final owner = user?.id.toString();
+    _currentOwnerId = owner;
+    await local.setOwnerId(owner);
+  }
+
+  static Future<void> clear() async {
+    _currentOwnerId = null;
+    await local.setOwnerId(null);
+  }
+}

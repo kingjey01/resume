@@ -1,8 +1,19 @@
 /// Repli pour les plateformes sans stockage local disponible (tests, desktop
 /// sans plugin). Les opérations sont conservées en mémoire pour la session.
-final List<Map<String, dynamic>> _courses = [];
-final List<Map<String, dynamic>> _queue = [];
-final Map<String, String> _state = {};
+String? _ownerId;
+Future<void> setOwnerId(String? ownerId) async {
+  _ownerId = ownerId;
+}
+
+String get _scope => _ownerId ?? '__default__';
+final Map<String, List<Map<String, dynamic>>> _allCourses = {};
+final Map<String, List<Map<String, dynamic>>> _allQueue = {};
+final Map<String, Map<String, String>> _allState = {};
+List<Map<String, dynamic>> get _courses =>
+    _allCourses.putIfAbsent(_scope, () => []);
+List<Map<String, dynamic>> get _queue =>
+    _allQueue.putIfAbsent(_scope, () => []);
+Map<String, String> get _state => _allState.putIfAbsent(_scope, () => {});
 
 Future<List<Map<String, dynamic>>> listCourses() async =>
     _courses.where((c) => c['deleted'] != 1).toList();
@@ -63,7 +74,8 @@ Future<void> deleteCourseByServerId(int serverId) async {
   }
 }
 
-final List<Map<String, dynamic>> _e2ee = [];
+final Map<String, List<Map<String, dynamic>>> _alle2ee = {};
+List<Map<String, dynamic>> get _e2ee => _alle2ee.putIfAbsent(_scope, () => []);
 
 Future<List<Map<String, dynamic>>> listE2eeContents() async =>
     _e2ee.where((c) => c['deleted'] != 1).toList();
@@ -100,7 +112,9 @@ Future<void> deleteE2eeLocal(String contentId) async {
   _e2ee.removeWhere((c) => c['content_id'] == contentId);
 }
 
-final List<Map<String, dynamic>> _e2eeConflicts = [];
+final Map<String, List<Map<String, dynamic>>> _alle2eeConflicts = {};
+List<Map<String, dynamic>> get _e2eeConflicts =>
+    _alle2eeConflicts.putIfAbsent(_scope, () => []);
 
 Future<void> saveE2eeConflict(Map<String, dynamic> conflit) async {
   final index = _e2eeConflicts
@@ -119,10 +133,18 @@ Future<void> deleteE2eeConflict(String contentId) async {
   _e2eeConflicts.removeWhere((c) => c['content_id'] == contentId);
 }
 
-final List<Map<String, dynamic>> _personalSummaries = [];
-final List<Map<String, dynamic>> _personalExercises = [];
-final List<Map<String, dynamic>> _personalAttempts = [];
-final List<Map<String, dynamic>> _personalRefs = [];
+final Map<String, List<Map<String, dynamic>>> _allpersonalSummaries = {};
+List<Map<String, dynamic>> get _personalSummaries =>
+    _allpersonalSummaries.putIfAbsent(_scope, () => []);
+final Map<String, List<Map<String, dynamic>>> _allpersonalExercises = {};
+List<Map<String, dynamic>> get _personalExercises =>
+    _allpersonalExercises.putIfAbsent(_scope, () => []);
+final Map<String, List<Map<String, dynamic>>> _allpersonalAttempts = {};
+List<Map<String, dynamic>> get _personalAttempts =>
+    _allpersonalAttempts.putIfAbsent(_scope, () => []);
+final Map<String, List<Map<String, dynamic>>> _allpersonalRefs = {};
+List<Map<String, dynamic>> get _personalRefs =>
+    _allpersonalRefs.putIfAbsent(_scope, () => []);
 
 Future<void> _upsertByKey(
     List<Map<String, dynamic>> list, Map<String, dynamic> row) async {

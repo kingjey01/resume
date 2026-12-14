@@ -91,7 +91,6 @@ def _enveloppe_json(enveloppe):
 
 @api_view(['GET', 'PUT'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def key_envelope(request):
     profile = request.user.profile
     existante = UserKeyEnvelope.objects.filter(user=request.user).first()
@@ -269,7 +268,6 @@ def _valider_operation(op):
 
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def content_push(request):
     operations = request.data.get('operations') or []
     if not isinstance(operations, list) or not operations:
@@ -380,7 +378,6 @@ def content_push(request):
 
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def content_pull(request):
     depuis = parse_datetime(request.query_params.get('since') or '')
     blobs = EncryptedContent.objects.filter(user=request.user)
@@ -400,7 +397,6 @@ def content_pull(request):
 
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def content_detail(request, content_id):
     try:
         identifiant = uuid.UUID(str(content_id))
@@ -469,6 +465,7 @@ def job_detail(request, job_id):
         'server_public_key': job.server_public_key,
         'nonce': job.nonce,
         'ciphertext': job.ciphertext,
+        'signature': job.signature,
     }
     job.status = 'consumed'
     job.consumed_at = timezone.now()
@@ -481,7 +478,6 @@ def job_detail(request, job_id):
 
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def migration_report(request):
     from .e2ee_migration import rapport
     return Response(rapport(request.user))
@@ -489,7 +485,6 @@ def migration_report(request):
 
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def migration_export(request):
     from .e2ee_migration import exporter
     items = request.data.get('items') or []
@@ -504,7 +499,6 @@ def migration_export(request):
 
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def migration_confirm(request):
     from .e2ee_migration import confirmer
     items = request.data.get('items') or []
@@ -516,7 +510,6 @@ def migration_confirm(request):
 
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
-@e2ee_required
 def migration_cancel(request):
     from .e2ee_migration import annuler
     items = request.data.get('items') or []

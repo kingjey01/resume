@@ -74,14 +74,7 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
 
   Future<void> _loadInitialData() async {
     try {
-      // Charger les universités, promotions et filières
-      final responses = await Future.wait([
-        _dio.get('${ApiService.baseUrl}/courses/universites/'),
-        _dio.get('${ApiService.baseUrl}/courses/promotions/'),
-        _dio.get('${ApiService.baseUrl}/courses/filieres/'),
-      ]);
-
-      // Préremplir le profil actuel (nom, université, filière, promotion).
+      // Préremplir le profil actuel depuis les champs libres uniquement.
       try {
         final token = await _getAccessToken();
         if (token != null) {
@@ -93,9 +86,12 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
           if (profile != null) {
             _firstNameController.text = me.data['first_name'] ?? '';
             _lastNameController.text = me.data['last_name'] ?? '';
-            _pendingUniversiteId = profile['universite'] as int?;
-            _pendingFiliereId = profile['filiere'] as int?;
-            _currentPromotionId = profile['promotion'] as int?;
+            _universiteLibreController.text =
+                profile['universite_libre']?.toString() ?? '';
+            _filiereLibreController.text =
+                profile['filiere_libre']?.toString() ?? '';
+            _promotionLibreController.text =
+                profile['promotion_libre']?.toString() ?? '';
             _role = profile['groupe']?.toString() ?? 'ETUDIANT';
             final langue = profile['preferred_language']?.toString();
             if (langue == 'fr' || langue == 'en' || langue == 'sw') {
@@ -107,25 +103,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
 
       if (mounted) {
         setState(() {
-          _universites = _parseListResponse(responses[0].data);
-          _promotions = _parseListResponse(responses[1].data);
-          _filieres = _parseListResponse(responses[2].data);
-          _selectedUniversiteId =
-              _containsId(_universites, _pendingUniversiteId)
-                  ? _pendingUniversiteId
-                  : null;
-          _selectedFiliereId = _containsId(_filieres, _pendingFiliereId)
-              ? _pendingFiliereId
-              : null;
-          if (_currentPromotionId != null) {
-            for (final promo in _promotions) {
-              if (promo['id'] == _currentPromotionId) {
-                _currentPromotionName = promo['nom']?.toString();
-                break;
-              }
-            }
-          }
-          _applyPromotionSuggestion();
           _isLoadingData = false;
         });
       }
@@ -134,12 +111,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         setState(() {
           _isLoadingData = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Erreur lors du chargement des données'),
-            backgroundColor: AppTheme.error,
-          ),
-        );
       }
     }
   }
@@ -521,55 +492,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                         },
                       ),
                       const SizedBox(height: 8),
-                      // Ou sélection dans la liste existante
-                      DropdownButtonFormField<int>(
-                        value: _selectedUniversiteId,
-                        isExpanded: true,
-                        dropdownColor:
-                            Theme.of(context).brightness == Brightness.dark
-                                ? const Color(0xFF1A1D2E)
-                                : Colors.white,
-                        style: TextStyle(
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                    ? Colors.white
-                                    : Colors.black87),
-                        decoration: InputDecoration(
-                          labelText: _cohorteObligatoire
-                              ? 'Université *'
-                              : 'Université (facultatif)',
-                          labelStyle: TextStyle(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? Colors.white70
-                                  : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? Colors.white
-                                  : AppTheme.primaryBlue),
-                          prefixIcon: const Icon(Icons.school_outlined),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14)),
-                        ),
-                        items: _universites.map((universite) {
-                          return DropdownMenuItem<int>(
-                            value: universite['id'],
-                            child: Text(
-                              universite['nom'],
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedUniversiteId = value;
-                          });
-                        },
-                        validator: (value) => null,
-                      ),
-
                       const SizedBox(height: 16),
 
                       // Promotion (saisie libre)
@@ -595,67 +517,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                         },
                       ),
                       const SizedBox(height: 8),
-                      // Ou sélection dans la liste existante
-                      DropdownButtonFormField<int>(
-                        value: _selectedPromotionId,
-                        isExpanded: true,
-                        dropdownColor:
-                            Theme.of(context).brightness == Brightness.dark
-                                ? const Color(0xFF1A1D2E)
-                                : Colors.white,
-                        style: TextStyle(
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                    ? Colors.white
-                                    : Colors.black87),
-                        decoration: InputDecoration(
-                          labelText: _cohorteObligatoire
-                              ? 'Promotion *'
-                              : 'Promotion (facultatif)',
-                          labelStyle: TextStyle(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? Colors.white70
-                                  : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? Colors.white
-                                  : AppTheme.primaryBlue),
-                          prefixIcon: const Icon(Icons.calendar_today_outlined),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14)),
-                        ),
-                        items: _promotions.map((promotion) {
-                          return DropdownMenuItem<int>(
-                            value: promotion['id'],
-                            child: Text(
-                              promotion['nom'],
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedPromotionId = value;
-                          });
-                        },
-                        validator: (value) => null,
-                      ),
-                      if (_suggestedPromotionName != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, left: 4),
-                          child: Text(
-                            'Promotion proposée : $_suggestedPromotionName. '
-                            'Vous pouvez conserver votre promotion si vous redoublez.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.primaryBlue,
-                            ),
-                          ),
-                        ),
-
                       const SizedBox(height: 16),
 
                       // Filière (saisie libre)
@@ -681,55 +542,6 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
                         },
                       ),
                       const SizedBox(height: 8),
-                      // Ou sélection dans la liste existante
-                      DropdownButtonFormField<int>(
-                        value: _selectedFiliereId,
-                        isExpanded: true,
-                        dropdownColor:
-                            Theme.of(context).brightness == Brightness.dark
-                                ? const Color(0xFF1A1D2E)
-                                : Colors.white,
-                        style: TextStyle(
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                    ? Colors.white
-                                    : Colors.black87),
-                        decoration: InputDecoration(
-                          labelText: _cohorteObligatoire
-                              ? 'Filière *'
-                              : 'Filière (facultatif)',
-                          labelStyle: TextStyle(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? Colors.white70
-                                  : AppTheme.primaryBlue),
-                          floatingLabelStyle: TextStyle(
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? Colors.white
-                                  : AppTheme.primaryBlue),
-                          prefixIcon: const Icon(Icons.subject_outlined),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14)),
-                        ),
-                        items: _filieres.map((filiere) {
-                          return DropdownMenuItem<int>(
-                            value: filiere['id'],
-                            child: Text(
-                              filiere['nom'],
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedFiliereId = value;
-                          });
-                        },
-                        validator: (value) => null,
-                      ),
-
                       const SizedBox(height: 16),
 
                       // Langue préférée (facultative)

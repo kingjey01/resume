@@ -4,6 +4,7 @@ import 'package:resume_plus_clean/features/auth/repositories/auth_repository.dar
 import 'package:resume_plus_clean/models/user.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/services/fcm_service.dart';
 import 'package:resume_plus_clean/services/badge_service.dart';
 
@@ -157,6 +158,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     try {
       // Ne lève jamais : renvoie null si la session est réellement perdue.
       final user = await _resolveCurrentUser();
+      await AccountScope.bind(user);
       state = AsyncValue.data(user);
     } finally {
       _isLoadingUser = false;
@@ -165,6 +167,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
 
   Future<void> logout() async {
     try {
+      await AccountScope.clear();
       // Ne pas afficher l'état de chargement pour éviter les clignotements inutiles
       // lors de la déconnexion
       if (!state.isLoading) {
@@ -216,7 +219,9 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     // Passe par _resolveCurrentUser : un échec réseau ne met plus l'état en
     // erreur (ce qui équivalait à « non authentifié » chez les consommateurs,
     // juste après l'OTP notamment) — on retombe sur le profil en cache.
-    state = AsyncValue.data(await _resolveCurrentUser());
+    final user = await _resolveCurrentUser();
+    await AccountScope.bind(user);
+    state = AsyncValue.data(user);
   }
 
   /// Rafraîchit l'utilisateur depuis le backend SANS écran de chargement et
@@ -233,6 +238,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     // hors-ligne, l'état précédent est donc conservé plutôt que vidé.
     final user = await _resolveCurrentUser();
     if (user == null) return false;
+    await AccountScope.bind(user);
     state = AsyncValue.data(user);
     return true;
   }

@@ -5,13 +5,44 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Repli Web (PWA) : IndexedDB/localStorage via SharedPreferences.
 /// L'interface est identique au stockage SQLite mobile, pour que la
 /// synchronisation et la détection de doublons restent hors ligne.
+String? _ownerId;
+
+Future<void> setOwnerId(String? ownerId) async {
+  final nouveau = (ownerId == null || ownerId.isEmpty) ? null : ownerId;
+  if (_ownerId == nouveau) return;
+  _ownerId = nouveau;
+  if (nouveau == null) return;
+  // Reprend une seule fois les anciennes clés non cloisonnées.
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool('muhtasari_legacy_claimed_$nouveau') == true) return;
+  for (final cle in const [
+    'muhtasari_local_courses',
+    'muhtasari_sync_queue',
+    'muhtasari_e2ee_contents',
+    'muhtasari_e2ee_conflicts',
+    'muhtasari_personal_summaries',
+    'muhtasari_personal_exercises',
+    'muhtasari_personal_attempts',
+    'muhtasari_personal_refs',
+  ]) {
+    final ancien = prefs.getString(cle);
+    if (ancien != null && !prefs.containsKey(_prefixer(cle))) {
+      await prefs.setString(_prefixer(cle), ancien);
+    }
+  }
+  await prefs.setBool('muhtasari_legacy_claimed_$nouveau', true);
+}
+
+String _prefixer(String cle) =>
+    _ownerId == null ? cle : 'muhtasari_u_${_ownerId}_$cle';
+
 const _coursesKey = 'muhtasari_local_courses';
 const _queueKey = 'muhtasari_sync_queue';
 const _statePrefix = 'muhtasari_sync_state:';
 
 Future<List<dynamic>> _lireListe(String cle) async {
   final prefs = await SharedPreferences.getInstance();
-  final brut = prefs.getString(cle);
+  final brut = prefs.getString(_prefixer(cle));
   if (brut == null || brut.isEmpty) return [];
   final decode = jsonDecode(brut);
   return decode is List ? decode : [];
@@ -19,7 +50,7 @@ Future<List<dynamic>> _lireListe(String cle) async {
 
 Future<void> _ecrireListe(String cle, List<dynamic> valeurs) async {
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(cle, jsonEncode(valeurs));
+  await prefs.setString(_prefixer(cle), jsonEncode(valeurs));
 }
 
 Future<List<Map<String, dynamic>>> listCourses() async {
@@ -92,12 +123,12 @@ Future<void> incrementAttempts(int id) async {
 
 Future<void> setState(String cle, String valeur) async {
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setString('$_statePrefix$cle', valeur);
+  await prefs.setString(_prefixer('$_statePrefix$cle'), valeur);
 }
 
 Future<String?> getState(String cle) async {
   final prefs = await SharedPreferences.getInstance();
-  return prefs.getString('$_statePrefix$cle');
+  return prefs.getString(_prefixer('$_statePrefix$cle'));
 }
 
 Future<void> deleteCourseByServerId(int serverId) async {
