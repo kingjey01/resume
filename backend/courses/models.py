@@ -214,6 +214,7 @@ class Session(models.Model):
         ('transcribed', 'Transcrit'),
         ('summarized', 'Résumé disponible'),
         ('cancelled', 'Annulé'),
+        ('local_archived', 'Archivé localement'),
         ('failed', 'Échec'),
     ]
     

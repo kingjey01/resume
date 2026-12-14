@@ -35,10 +35,19 @@ class BackupService {
     }
     final cours = await local.listCourses();
     final contenus = await local.listE2eeContents();
+    final resumes = await local.listPersonalSummaries();
+    final exercices = await local.listPersonalExercises();
+    final tentatives = await local.listPersonalAttempts();
+    final refs = await local.listPersonalRefs();
     final clair = utf8.encode(jsonEncode({
-      'version': 1,
+      'version': 2,
       'saved_at': DateTime.now().toUtc().toIso8601String(),
       'courses': cours,
+      // Relations universitaires/filières/promotions personnelles.
+      'personal_refs': refs,
+      'personal_summaries': resumes,
+      'personal_exercises': exercices,
+      'personal_attempts': tentatives,
       // Blobs déjà chiffrés (résumés, transcriptions, QCM, tentatives).
       'e2ee_contents': contenus,
     }));
@@ -91,6 +100,28 @@ class BackupService {
     for (final item in blobs) {
       await local.upsertE2eeContent(Map<String, dynamic>.from(item as Map));
     }
-    return cours.length + blobs.length;
+    final refs = (contenu['personal_refs'] as List?) ?? [];
+    for (final item in refs) {
+      await local.upsertPersonalRef(Map<String, dynamic>.from(item as Map));
+    }
+    final resumes = (contenu['personal_summaries'] as List?) ?? [];
+    for (final item in resumes) {
+      await local.upsertPersonalSummary(Map<String, dynamic>.from(item as Map));
+    }
+    final exercices = (contenu['personal_exercises'] as List?) ?? [];
+    for (final item in exercices) {
+      await local
+          .upsertPersonalExercise(Map<String, dynamic>.from(item as Map));
+    }
+    final tentatives = (contenu['personal_attempts'] as List?) ?? [];
+    for (final item in tentatives) {
+      await local.upsertPersonalAttempt(Map<String, dynamic>.from(item as Map));
+    }
+    return cours.length +
+        blobs.length +
+        refs.length +
+        resumes.length +
+        exercices.length +
+        tentatives.length;
   }
 }

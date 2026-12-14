@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:resume_plus_clean/models/summary.dart' as model;
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/models/summary_page.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/models/universite.dart';
@@ -627,11 +628,20 @@ class ApiService {
           throw ApiException('Format de réponse inattendu du serveur.',
               type: ApiExceptionType.server);
         }
-        return summariesList.map((s) => model.Summary.fromJson(s)).toList();
+        final serveur =
+            summariesList.map((s) => model.Summary.fromJson(s)).toList();
+        final ids = serveur.map((s) => s.id).toSet();
+        final locaux = await PersonalContentStore.listSummaries();
+        return [
+          ...serveur,
+          ...locaux.where((s) => !ids.contains(s.id)),
+        ];
       }
       throw ApiException('Impossible de charger les résumés.',
           type: ApiExceptionType.server);
     } catch (e) {
+      final locaux = await PersonalContentStore.listSummaries();
+      if (locaux.isNotEmpty) return locaux;
       if (e is ApiException) rethrow;
       throw ApiException(getErrorMessage(e),
           type: ApiExceptionType.server, originalError: e);
@@ -726,11 +736,18 @@ class ApiService {
     try {
       final response = await _dio.get('/summaries/$id/');
       if (response.statusCode == 200) {
-        return model.Summary.fromJson(response.data as Map<String, dynamic>);
+        final json = response.data as Map<String, dynamic>;
+        if (json['scope'] == 'personal') {
+          await PersonalContentStore.saveSummary(json);
+        }
+        return model.Summary.fromJson(json);
       }
       throw ApiException('Résumé introuvable.',
           type: ApiExceptionType.notFound);
     } catch (e) {
+      // Hors connexion : un résumé personnel déjà reçu reste consultable.
+      final local = await PersonalContentStore.findSummary(id);
+      if (local != null) return local;
       if (e is ApiException) rethrow;
       throw ApiException(getErrorMessage(e),
           type: ApiExceptionType.unknown, originalError: e);
@@ -1500,6 +1517,10 @@ class ApiService {
   /// transcription en cours ne se supprime pas sous les pieds du traitement, et
   /// un enregistrement déjà traité porte un résumé. Le refus revient sous forme
   /// de 400 avec un message explicite, que l'appelant affiche tel quel.
+  Future<void> confirmLocalArchive(int sessionId) async {
+    await _dio.post('/courses/sessions/$sessionId/confirm-local/');
+  }
+
   Future<Map<String, dynamic>> annulerSessionAudio(int sessionId) async {
     try {
       final response = await _dio.post('/courses/sessions/$sessionId/cancel/');
@@ -2687,7 +2708,9 @@ class ApiService {
           'regenerate': regenerate,
         },
       );
-      return response.data as Map<String, dynamic>;
+      final data = response.data as Map<String, dynamic>;
+      await PersonalContentStore.saveExercise(data);
+      return data;
     } on DioException catch (e) {
       throw _handleError(e);
     }
@@ -2699,8 +2722,12 @@ class ApiService {
       final response = await _dio.get(
         '/courses/personalized-exercises/$exerciseId/',
       );
-      return response.data as Map<String, dynamic>;
+      final data = response.data as Map<String, dynamic>;
+      await PersonalContentStore.saveExercise(data);
+      return data;
     } on DioException catch (e) {
+      final local = await PersonalContentStore.findExercise(exerciseId);
+      if (local != null) return local;
       throw _handleError(e);
     }
   }
@@ -2724,7 +2751,10 @@ class ApiService {
           if (timeSpentSeconds != null) 'time_spent_seconds': timeSpentSeconds,
         },
       );
-      return response.data as Map<String, dynamic>;
+      final data = response.data as Map<String, dynamic>;
+      await PersonalContentStore.saveAttempt(data,
+          exerciseServerId: exerciseId);
+      return data;
     } on DioException catch (e) {
       throw _handleError(e);
     }

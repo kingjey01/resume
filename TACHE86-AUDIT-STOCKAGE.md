@@ -1,0 +1,77 @@
+# Audit du stockage local — Résumé Plus
+
+Date : 2026-12-14
+
+## Tableau d'audit
+
+| Fonctionnalité | État actuel | Problème identifié | Correction |
+|---|---|---|---|
+| Cours personnels | SQLite `courses` + synchronisation vers `courses.Course` Django | Le cours personnel reste aussi en base centrale | Tables locales conservées ; synchronisation existante non supprimée dans cette tranche |
+| Sessions audio | Django `Session` + fichier audio serveur | Métadonnées et audio centraux | Purge locale confirmée ajoutée (`confirm-local`) ; purge automatique non branchée |
+| Transcriptions | Django `Transcription` | Conservées après traitement | Supprimées par `confirm-local` |
+| Résumés | Django `Summary`, cache Flutter absent | Aucune copie locale durable | Table `personal_summaries` + cache lors de la réception + fallback hors ligne |
+| QCM | Django `Exercise` / `ExerciseQuestion` | Aucune copie locale | Table `personal_exercises` + cache des réponses générées |
+| Tentatives QCM | Django `ExerciseAttempt` | Aucune copie locale | Table `personal_attempts` + cache à la soumission |
+| Universités/filières/promotions | FK Django dans le profil | Dépendance aux référentiels centraux | Table `personal_refs` (stockage) ; formulaires libres non encore branchés |
+| SQLite | `courses`, `sync_queue`, `sync_state`, `e2ee_*` | Résumés/QCM/tentatives absents | 4 nouvelles tables, version DB 4 |
+| Synchronisation | File locale → Django pour les cours | Sens unique ; suppression serveur masque le cours local | Comportement conservé ; pas de recréation involontaire |
+| Cache | Providers réseau + SharedPreferences (badges/vus) | Liste des résumés dépendait du réseau | Fallback local sur `getSummaries`, `getSummaryById`, accueil récent |
+| Sauvegarde E2EE | Archive HKDF/AES-GCM des cours + blobs E2EE | Résumés/QCM/tentatives non inclus | Archive v2 inclut résumés, QCM, tentatives et référentiels |
+| Nettoyage serveur | Purge des fichiers audio | Transcriptions/résumés/QCM restent | Endpoint `confirm-local` + statut `local_archived` |
+
+## Écarts constatés
+
+- Le serveur reste source de vérité pour les cours personnels synchronisés, les
+  sessions audio, les transcriptions et les traitements.
+- Les résumés et QCM n'étaient pas du tout persistés sur l'appareil.
+- La sauvegarde chiffrée ne contenait que les cours et les blobs E2EE.
+- La suppression d'un cours côté serveur marque le cours local `deleted`
+  (`deleteCourseByServerId`) : ce point reste à revoir pour ne jamais effacer
+  une donnée locale sans confirmation.
+- Les référentiels personnels libres ne sont pas encore proposés dans les
+  formulaires ; le stockage local est prêt.
+
+## Implémenté dans cette tranche
+
+- Tables SQLite `personal_summaries`, `personal_exercises`,
+  `personal_attempts`, `personal_refs` (mobile, Web et stub).
+- `PersonalContentStore` : sauvegarde/lecture des contenus personnels.
+- `ApiService` :
+  - sauvegarde locale des résumés personnels reçus ;
+  - fallback local pour `getSummaryById` et la liste des résumés ;
+  - sauvegarde locale des QCM générés et des tentatives ;
+  - fallback local pour un QCM déjà reçu.
+- `Summary.scope` exposé par Django et pris en compte pour l'accès personnel.
+- Sauvegarde/restauration E2EE v2 : cours, référentiels, résumés, QCM,
+  tentatives, blobs E2EE.
+- Django :
+  - `POST /api/courses/sessions/<id>/confirm-local/` ;
+  - suppression des transcriptions, résumés, QCM et fichier audio ;
+  - statut `local_archived` ; historique de quota conservé ;
+  - idempotent et réservé au propriétaire.
+- Tests backend `courses.test_local_archive` (2 tests).
+
+## Limites restantes
+
+- Le client n'appelle pas encore automatiquement `confirm-local` : il faut
+  d'abord que le parcours QCM local soit complet pour ne pas supprimer le
+  résumé serveur avant une génération QCM.
+- Les écrans QCM et tentatives n'ont pas encore de parcours 100 % hors ligne
+  (la données est stockée, l'interface interroge encore l'API en priorité).
+- Les formulaires d'université/filière/promotion libres ne sont pas branchés.
+- Les cours personnels sont toujours synchronisés vers Django comme avant.
+- Aucune purge périodique automatique n'est planifiée ; l'endpoint est
+  volontaire et idempotent.
+
+
+## Tests et déploiement
+
+- Backend : **249/249 OK** (dont `courses.test_local_archive`).
+- Flutter : **168/168 OK**.
+- Migration `courses.0042` appliquée en production.
+- Sauvegardes : `db_pre_e2ee_20261214_091638.dump`,
+  `backend_pre_e2ee_20261214_091638.tar.gz`,
+  `pwa_pre_localstore_20261214_091641.tar.gz`.
+- PWA **1.1.43+93** en cours de déploiement ; AAB à construire.
+- Le worker Celery doit être redémarré pour les changements de tâches de la
+  tranche précédente.

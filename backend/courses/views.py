@@ -3250,3 +3250,51 @@ def cancel_audio_session(request, session_id):
         'processing_status': 'cancelled',
         'message': 'Traitement annulé.',
     })
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def confirm_local_archive(request, session_id):
+    """Confirme qu'un contenu personnel est enregistré localement.
+
+    Supprime alors les transcriptions, résumés et QCM personnels du serveur,
+    ainsi que le fichier audio. La ligne Session et l'historique de quota sont
+    conservés (métadonnées techniques uniquement), et l'action est idempotente.
+    """
+    from django.db import transaction
+    try:
+        profile = request.user.profile
+    except Exception:
+        return Response({'error': 'Profil introuvable.'}, status=403)
+
+    with transaction.atomic():
+        session = Session.objects.select_for_update().filter(
+            id=session_id,
+            course__scope='personal',
+            course__owner=request.user,
+        ).first()
+        if session is None:
+            return Response({'error': 'Enregistrement introuvable.'}, status=404)
+        if session.processing_status == 'local_archived':
+            return Response({'success': True, 'processing_status': 'local_archived'})
+        if session.processing_status not in ('summarized', 'transcribed',
+                                             'failed', 'cancelled'):
+            return Response({
+                'error': "Le traitement doit être terminé avant l'archivage local."
+            }, status=400)
+
+        from .models import Transcription
+        Transcription.objects.filter(session=session).delete()
+        session.summaries.all().delete()
+        if session.audio_file:
+            try:
+                session.audio_file.delete(save=False)
+            except Exception:
+                pass
+            session.audio_file = None
+        session.processing_status = 'local_archived'
+        session.error_message = 'Contenu enregistré localement.'
+        session.save(update_fields=[
+            'processing_status', 'error_message', 'audio_file'])
+
+    return Response({'success': True, 'processing_status': 'local_archived'})

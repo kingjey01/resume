@@ -266,7 +266,7 @@ class SummarySerializer(serializers.ModelSerializer):
         fields = ['id', 'titre', 'texte_resume', 'professeur', 'professeur_info', 'professor_display',
                  'course', 'course_name', 'filiere_name', 'session',
                  'transcription_id', 'author_type', 'author_user', 'author_name', 'pdf_file', 'prix',
-                 'is_free', 'is_validated', 'created_at', 'updated_at']
+                 'is_free', 'is_validated', 'scope', 'created_at', 'updated_at']
     
     def to_representation(self, instance):
         """Contrôler l'accès au contenu selon le rôle utilisateur et le statut d'achat"""

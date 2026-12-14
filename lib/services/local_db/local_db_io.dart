@@ -9,7 +9,7 @@ Future<Database> _open() async {
   final chemin = '${await getDatabasesPath()}/muhtasari_local.db';
   _db = await openDatabase(
     chemin,
-    version: 3,
+    version: 4,
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE courses (
@@ -63,6 +63,48 @@ Future<Database> _open() async {
           created_at TEXT NOT NULL
         )
       ''');
+      await db.execute('''
+        CREATE TABLE personal_summaries (
+          client_id TEXT PRIMARY KEY,
+          server_id INTEGER,
+          session_server_id INTEGER,
+          course_client_id TEXT,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          dirty INTEGER NOT NULL DEFAULT 1,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE personal_exercises (
+          client_id TEXT PRIMARY KEY,
+          server_id INTEGER,
+          summary_server_id INTEGER,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE personal_attempts (
+          client_id TEXT PRIMARY KEY,
+          server_id INTEGER,
+          exercise_server_id INTEGER,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
+        CREATE TABLE personal_refs (
+          client_id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          nom TEXT NOT NULL,
+          parent_client_id TEXT,
+          created_at TEXT NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
     },
     onUpgrade: (db, ancienne, nouvelle) async {
       if (ancienne < 2) {
@@ -86,6 +128,50 @@ Future<Database> _open() async {
             local_blob TEXT NOT NULL,
             server_blob TEXT NOT NULL,
             created_at TEXT NOT NULL
+          )
+        ''');
+      }
+      if (ancienne < 4) {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS personal_summaries (
+            client_id TEXT PRIMARY KEY,
+            server_id INTEGER,
+            session_server_id INTEGER,
+            course_client_id TEXT,
+            payload TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            dirty INTEGER NOT NULL DEFAULT 1,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS personal_exercises (
+            client_id TEXT PRIMARY KEY,
+            server_id INTEGER,
+            summary_server_id INTEGER,
+            payload TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS personal_attempts (
+            client_id TEXT PRIMARY KEY,
+            server_id INTEGER,
+            exercise_server_id INTEGER,
+            payload TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS personal_refs (
+            client_id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            nom TEXT NOT NULL,
+            parent_client_id TEXT,
+            created_at TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
           )
         ''');
       }
@@ -206,4 +292,72 @@ Future<void> deleteE2eeConflict(String contentId) async {
   final db = await _open();
   await db.delete('e2ee_conflicts',
       where: 'content_id = ?', whereArgs: [contentId]);
+}
+
+// ─── Contenus personnels (résumés, QCM, tentatives, référentiels) ──────────
+
+Future<void> upsertPersonalSummary(Map<String, dynamic> row) async {
+  final db = await _open();
+  await db.insert('personal_summaries', row,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<List<Map<String, dynamic>>> listPersonalSummaries() async {
+  final db = await _open();
+  return db.query('personal_summaries',
+      where: 'deleted = 0', orderBy: 'created_at DESC');
+}
+
+Future<Map<String, dynamic>?> findPersonalSummary(int serverId) async {
+  final db = await _open();
+  final rows = await db.query('personal_summaries',
+      where: 'server_id = ? AND deleted = 0', whereArgs: [serverId], limit: 1);
+  return rows.isEmpty ? null : rows.first;
+}
+
+Future<void> upsertPersonalExercise(Map<String, dynamic> row) async {
+  final db = await _open();
+  await db.insert('personal_exercises', row,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<Map<String, dynamic>?> findPersonalExercise(int serverId) async {
+  final db = await _open();
+  final rows = await db.query('personal_exercises',
+      where: 'server_id = ? AND deleted = 0', whereArgs: [serverId], limit: 1);
+  return rows.isEmpty ? null : rows.first;
+}
+
+Future<List<Map<String, dynamic>>> listPersonalExercises() async {
+  final db = await _open();
+  return db.query('personal_exercises',
+      where: 'deleted = 0', orderBy: 'created_at DESC');
+}
+
+Future<void> upsertPersonalAttempt(Map<String, dynamic> row) async {
+  final db = await _open();
+  await db.insert('personal_attempts', row,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<List<Map<String, dynamic>>> listPersonalAttempts(
+    {int? exerciseServerId}) async {
+  final db = await _open();
+  return db.query('personal_attempts',
+      where: exerciseServerId == null
+          ? 'deleted = 0'
+          : 'deleted = 0 AND exercise_server_id = ?',
+      whereArgs: exerciseServerId == null ? null : [exerciseServerId],
+      orderBy: 'created_at DESC');
+}
+
+Future<void> upsertPersonalRef(Map<String, dynamic> row) async {
+  final db = await _open();
+  await db.insert('personal_refs', row,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<List<Map<String, dynamic>>> listPersonalRefs() async {
+  final db = await _open();
+  return db.query('personal_refs', where: 'deleted = 0', orderBy: 'type, nom');
 }

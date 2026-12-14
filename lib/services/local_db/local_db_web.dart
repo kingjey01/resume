@@ -197,3 +197,91 @@ Future<void> deleteE2eeConflict(String contentId) async {
   valeurs.removeWhere((c) => c is Map && c['content_id'] == contentId);
   await _ecrireListe(_e2eeConflictsKey, valeurs);
 }
+
+// ─── Contenus personnels (mêmes signatures que SQLite mobile) ──────────────
+const _summariesKey = 'muhtasari_personal_summaries';
+const _exercisesKey = 'muhtasari_personal_exercises';
+const _attemptsKey = 'muhtasari_personal_attempts';
+const _refsKey = 'muhtasari_personal_refs';
+
+Future<void> _upsertByKey(String key, Map<String, dynamic> row) async {
+  final valeurs = await _lireListe(key);
+  final index =
+      valeurs.indexWhere((e) => e is Map && e['client_id'] == row['client_id']);
+  if (index >= 0) {
+    valeurs[index] = row;
+  } else {
+    valeurs.add(row);
+  }
+  await _ecrireListe(key, valeurs);
+}
+
+Future<void> upsertPersonalSummary(Map<String, dynamic> row) =>
+    _upsertByKey(_summariesKey, row);
+
+Future<List<Map<String, dynamic>>> listPersonalSummaries() async {
+  final valeurs = await _lireListe(_summariesKey);
+  return valeurs
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((e) => e['deleted'] != 1)
+      .toList();
+}
+
+Future<Map<String, dynamic>?> findPersonalSummary(int serverId) async {
+  final valeurs = await listPersonalSummaries();
+  for (final e in valeurs) {
+    if (e['server_id'] == serverId) return e;
+  }
+  return null;
+}
+
+Future<void> upsertPersonalExercise(Map<String, dynamic> row) =>
+    _upsertByKey(_exercisesKey, row);
+
+Future<Map<String, dynamic>?> findPersonalExercise(int serverId) async {
+  final valeurs = await _lireListe(_exercisesKey);
+  for (final e in valeurs.whereType<Map>()) {
+    if (e['server_id'] == serverId && e['deleted'] != 1) {
+      return Map<String, dynamic>.from(e);
+    }
+  }
+  return null;
+}
+
+Future<List<Map<String, dynamic>>> listPersonalExercises() async {
+  final valeurs = await _lireListe(_exercisesKey);
+  return valeurs
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((e) => e['deleted'] != 1)
+      .toList();
+}
+
+Future<void> upsertPersonalAttempt(Map<String, dynamic> row) =>
+    _upsertByKey(_attemptsKey, row);
+
+Future<List<Map<String, dynamic>>> listPersonalAttempts(
+    {int? exerciseServerId}) async {
+  final valeurs = await _lireListe(_attemptsKey);
+  return valeurs
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((e) =>
+          e['deleted'] != 1 &&
+          (exerciseServerId == null ||
+              e['exercise_server_id'] == exerciseServerId))
+      .toList();
+}
+
+Future<void> upsertPersonalRef(Map<String, dynamic> row) =>
+    _upsertByKey(_refsKey, row);
+
+Future<List<Map<String, dynamic>>> listPersonalRefs() async {
+  final valeurs = await _lireListe(_refsKey);
+  return valeurs
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((e) => e['deleted'] != 1)
+      .toList();
+}

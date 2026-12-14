@@ -79,6 +79,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
       return true;
     }
 
+    // Un résumé personnel appartient à l'utilisateur : accès direct.
+    if (widget.summary.scope == 'personal') return true;
     // Pour les étudiants : seulement si gratuit OU acheté
     return widget.summary.isFree || _isActuallyPurchased;
   }

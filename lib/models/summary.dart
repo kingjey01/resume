@@ -15,6 +15,7 @@ class Summary {
   final String authorType; // 'cp' ou 'ai'
   final bool isValidated;
   final String professorName;
+  final String scope;
 
   const Summary({
     required this.id,
@@ -33,6 +34,7 @@ class Summary {
     this.authorType = 'cp',
     this.isValidated = false,
     this.professorName = '',
+    this.scope = 'shared',
   });
 
   bool get isAiGenerated => authorType == 'ai';
@@ -44,18 +46,23 @@ class Summary {
       title: json['titre'] ?? 'Titre non disponible',
       subject: json['course_name'] ?? 'Matière non disponible',
       filiereName: json['filiere_name'] ?? '',
-      imageUrl: json['image_url'] ?? json['pdf_file'] ?? '', // Utiliser pdf_file ou chaîne vide
+      imageUrl: json['image_url'] ??
+          json['pdf_file'] ??
+          '', // Utiliser pdf_file ou chaîne vide
       content: json['texte_resume'] ?? 'Contenu non disponible',
       price: _parseDouble(json['prix']),
       isFree: json['is_free'] ?? false,
       authorName: json['author_name'] ?? 'Auteur inconnu',
       professorName: _parseProfessorName(json),
       createdAt: _parseDateTime(json['created_at']),
-      updatedAt: json['updated_at'] != null ? _parseDateTime(json['updated_at']) : null,
+      updatedAt: json['updated_at'] != null
+          ? _parseDateTime(json['updated_at'])
+          : null,
       isPurchased: json['is_purchased'] ?? false,
       courseId: json['course'] is int ? json['course'] : null,
       authorType: json['author_type'] ?? 'cp',
       isValidated: json['is_validated'] ?? false,
+      scope: json['scope'] ?? 'shared',
     );
   }
 
@@ -79,9 +86,11 @@ class Summary {
     final info = json['professeur_info'];
     if (info is Map) {
       final fullName = info['user_full_name'];
-      if (fullName is String && fullName.trim().isNotEmpty) return fullName.trim();
+      if (fullName is String && fullName.trim().isNotEmpty)
+        return fullName.trim();
       final username = info['user_username'];
-      if (username is String && username.trim().isNotEmpty) return username.trim();
+      if (username is String && username.trim().isNotEmpty)
+        return username.trim();
     }
     // 3. Nom texte brut si présent
     final rawName = json['professeur'];
@@ -117,6 +126,7 @@ class Summary {
       'author_type': authorType,
       'is_validated': isValidated,
       'professor_name': professorName,
+      'scope': scope,
     };
   }
 }

@@ -118,3 +118,56 @@ Future<List<Map<String, dynamic>>> listE2eeConflicts() async =>
 Future<void> deleteE2eeConflict(String contentId) async {
   _e2eeConflicts.removeWhere((c) => c['content_id'] == contentId);
 }
+
+final List<Map<String, dynamic>> _personalSummaries = [];
+final List<Map<String, dynamic>> _personalExercises = [];
+final List<Map<String, dynamic>> _personalAttempts = [];
+final List<Map<String, dynamic>> _personalRefs = [];
+
+Future<void> _upsertByKey(
+    List<Map<String, dynamic>> list, Map<String, dynamic> row) async {
+  final index = list.indexWhere((e) => e['client_id'] == row['client_id']);
+  if (index >= 0) {
+    list[index] = row;
+  } else {
+    list.add(row);
+  }
+}
+
+Future<void> upsertPersonalSummary(Map<String, dynamic> row) =>
+    _upsertByKey(_personalSummaries, row);
+Future<List<Map<String, dynamic>>> listPersonalSummaries() async =>
+    _personalSummaries.where((e) => e['deleted'] != 1).toList();
+Future<Map<String, dynamic>?> findPersonalSummary(int serverId) async {
+  for (final e in _personalSummaries) {
+    if (e['server_id'] == serverId) return e;
+  }
+  return null;
+}
+
+Future<void> upsertPersonalExercise(Map<String, dynamic> row) =>
+    _upsertByKey(_personalExercises, row);
+Future<List<Map<String, dynamic>>> listPersonalExercises() async =>
+    _personalExercises.where((e) => e['deleted'] != 1).toList();
+Future<Map<String, dynamic>?> findPersonalExercise(int serverId) async {
+  for (final e in _personalExercises) {
+    if (e['server_id'] == serverId) return e;
+  }
+  return null;
+}
+
+Future<void> upsertPersonalAttempt(Map<String, dynamic> row) =>
+    _upsertByKey(_personalAttempts, row);
+Future<List<Map<String, dynamic>>> listPersonalAttempts(
+        {int? exerciseServerId}) async =>
+    _personalAttempts
+        .where((e) =>
+            e['deleted'] != 1 &&
+            (exerciseServerId == null ||
+                e['exercise_server_id'] == exerciseServerId))
+        .toList();
+
+Future<void> upsertPersonalRef(Map<String, dynamic> row) =>
+    _upsertByKey(_personalRefs, row);
+Future<List<Map<String, dynamic>>> listPersonalRefs() async =>
+    _personalRefs.where((e) => e['deleted'] != 1).toList();

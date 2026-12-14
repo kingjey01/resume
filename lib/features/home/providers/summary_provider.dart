@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/summary.dart' as model;
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/utils/search_debouncer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,37 +39,46 @@ final searchResultsProvider =
 });
 
 // 3. FutureProvider pour récupérer les résumés avec recherche (triés en ordre décroissant)
-final summariesProvider = FutureProvider.autoDispose<List<model.Summary>>((ref) async {
+final summariesProvider =
+    FutureProvider.autoDispose<List<model.Summary>>((ref) async {
   final apiService = ref.watch(apiServiceProvider);
   final searchQuery = ref.watch(searchQueryProvider);
   // La méthode getSummaries retourne maintenant directement la liste des résumés parsée.
-  final summaries = await apiService.getSummaries(search: searchQuery.isEmpty ? null : searchQuery);
-  
+  final summaries = await apiService.getSummaries(
+      search: searchQuery.isEmpty ? null : searchQuery);
+
   // Trier en ordre décroissant (plus récents d'abord)
   summaries.sort((a, b) {
     final dateA = a.createdAt;
     final dateB = b.createdAt;
     return dateB.compareTo(dateA); // Décroissant (plus récents d'abord)
   });
-  
+
   return summaries;
 });
 
 // 4. Accueil : seulement les résumés récents nécessaires au carrousel.
 //    Avant, le provider téléchargeait TOUT le catalogue pour n'afficher que
 //    4 cartes. `page_size=10` garde une petite marge sans charger la base.
-final recentSummariesProvider = FutureProvider.autoDispose<List<model.Summary>>((ref) async {
+final recentSummariesProvider =
+    FutureProvider.autoDispose<List<model.Summary>>((ref) async {
   final apiService = ref.watch(apiServiceProvider);
-  final page = await apiService.getSummariesPage(
-    page: 1,
-    pageSize: 10,
-    ordering: '-created_at',
-  );
-  return page.items;
+  try {
+    final page = await apiService.getSummariesPage(
+      page: 1,
+      pageSize: 10,
+      ordering: '-created_at',
+    );
+    return page.items;
+  } catch (_) {
+    final locaux = await PersonalContentStore.listSummaries();
+    return locaux.take(10).toList();
+  }
 });
 
 // 5. Provider pour le badge "Résumés" (résumés validés récemment, non encore consultés)
-final validatedSummariesBadgeProvider = StateNotifierProvider<ValidatedSummariesBadgeNotifier, int>((ref) {
+final validatedSummariesBadgeProvider =
+    StateNotifierProvider<ValidatedSummariesBadgeNotifier, int>((ref) {
   return ValidatedSummariesBadgeNotifier(ref.watch(apiServiceProvider));
 });
 
@@ -98,7 +108,8 @@ class ValidatedSummariesBadgeNotifier extends StateNotifier<int> {
 
       for (var summary in summaries) {
         final relevantDate = summary.updatedAt ?? summary.createdAt;
-        print('🔵 [Badge Résumés] ID=${summary.id} "${summary.title}" validated=${summary.isValidated} updated=$relevantDate');
+        print(
+            '🔵 [Badge Résumés] ID=${summary.id} "${summary.title}" validated=${summary.isValidated} updated=$relevantDate');
         if (summary.isValidated) {
           // Utiliser updatedAt pour détecter les résumés récemment validés
           // (updatedAt change quand is_validated passe à true)
@@ -106,7 +117,8 @@ class ValidatedSummariesBadgeNotifier extends StateNotifier<int> {
           // Compter uniquement ceux mis à jour APRÈS la dernière consultation
           if (relevantDate.isAfter(lastViewed)) {
             count++;
-            print('🔵 [Badge Résumés] +1 → ${summary.title} (updated: $relevantDate)');
+            print(
+                '🔵 [Badge Résumés] +1 → ${summary.title} (updated: $relevantDate)');
           }
         }
       }
@@ -143,7 +155,8 @@ class ValidatedSummariesBadgeNotifier extends StateNotifier<int> {
 }
 
 // 5. Provider pour le badge "Validation" (résumés créés/générés à valider, non encore consultés)
-final createdSummariesBadgeProvider = StateNotifierProvider<CreatedSummariesBadgeNotifier, int>((ref) {
+final createdSummariesBadgeProvider =
+    StateNotifierProvider<CreatedSummariesBadgeNotifier, int>((ref) {
   return CreatedSummariesBadgeNotifier(ref.watch(apiServiceProvider));
 });
 
@@ -170,8 +183,9 @@ class CreatedSummariesBadgeNotifier extends StateNotifier<int> {
       // Utiliser l'API validation qui retourne TOUS les résumés (y compris non validés)
       final data = await _apiService.getSummariesForValidation();
       final summariesRaw = data['summaries'] as List<dynamic>? ?? [];
-      print('🟠 [Badge Validation] ${summariesRaw.length} résumés reçus de l\'API');
-      
+      print(
+          '🟠 [Badge Validation] ${summariesRaw.length} résumés reçus de l\'API');
+
       int count = 0;
 
       for (var json in summariesRaw) {
@@ -180,7 +194,7 @@ class CreatedSummariesBadgeNotifier extends StateNotifier<int> {
         final updatedAtStr = json['updated_at'] as String?;
         final title = json['titre'] ?? 'Sans titre';
         final id = json['id'];
-        
+
         // Parser les dates
         DateTime? createdAt;
         DateTime? updatedAt;
@@ -188,12 +202,13 @@ class CreatedSummariesBadgeNotifier extends StateNotifier<int> {
           if (createdAtStr != null) createdAt = DateTime.parse(createdAtStr);
           if (updatedAtStr != null) updatedAt = DateTime.parse(updatedAtStr);
         } catch (_) {}
-        
+
         // Utiliser updatedAt ou createdAt
         final relevantDate = updatedAt ?? createdAt ?? DateTime.now();
-        
-        print('🟠 [Badge Validation] ID=$id "$title" validated=$isValidated updated=$relevantDate');
-        
+
+        print(
+            '🟠 [Badge Validation] ID=$id "$title" validated=$isValidated updated=$relevantDate');
+
         if (!isValidated) {
           // Pour les résumés en attente, compter ceux créés/mis à jour APRÈS la dernière consultation
           if (relevantDate.isAfter(lastViewed)) {
