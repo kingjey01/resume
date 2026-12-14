@@ -106,13 +106,15 @@ def _sessions_audio_visibles(user):
     if profile.is_admin:
         return _sessions_optimisees(queryset)
 
+    personnel = Q(course__scope='personal', course__owner=user)
+    if profile.groupe == 'ETUDIANT':
+        # Suivi audio personnel : un étudiant ne voit que ses propres envois,
+        # même sans cohorte renseignée.
+        return _sessions_optimisees(queryset.filter(personnel).distinct())
+
     if not profile.universite or not profile.promotion or not profile.filiere:
         return Session.objects.none()
 
-    personnel = Q(course__scope='personal', course__owner=user)
-    if profile.groupe == 'ETUDIANT':
-        # Suivi audio personnel : un étudiant ne voit que ses propres envois.
-        return _sessions_optimisees(queryset.filter(personnel).distinct())
     partage = Q(
         course__universites=profile.universite,
         course__promotions=profile.promotion,
@@ -1991,14 +1993,17 @@ def get_audio_file(request, session_id):
         except:
             pass
         
-        # Construire l'URL absolue
-        audio_url = request.build_absolute_uri(session.audio_file.url)
+        # URL signée courte : le fichier direct n'est plus exposé sans preuve
+        # d'autorisation dans le parcours applicatif.
+        from django.core import signing
+        token = signing.TimestampSigner().sign(str(session.id))
+        audio_url = request.build_absolute_uri(
+            f'/api/courses/sessions/{session.id}/serve-audio/?token={token}')
         
         # Retourner les informations complètes
         return Response({
             'success': True,
             'audio_url': audio_url,
-            'direct_url': session.audio_file.url,
             'file_info': {
                 'name': session.audio_file.name,
                 'size': file_size,
@@ -2038,6 +2043,15 @@ def serve_audio_file(request, session_id):
         session = Session.objects.get(
             id=session_id, course__is_archived=False,
         )
+
+        from django.core import signing
+        token = request.query_params.get('token') or ''
+        try:
+            if signing.TimestampSigner().unsign(
+                    token, max_age=3600) != str(session.id):
+                raise signing.BadSignature('session')
+        except (signing.BadSignature, signing.SignatureExpired):
+            return HttpResponse('Lien audio invalide ou expiré', status=403)
 
         if not session.audio_file:
             raise Http404("Fichier audio non trouvé")

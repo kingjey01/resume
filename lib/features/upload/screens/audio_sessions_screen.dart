@@ -1080,7 +1080,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
 
       // LE CACHE LOCAL AUSSI (voir _fichierEnCache) : un fichier oublié
       // occuperait l'espace de l'appareil pour rien.
-      final url = (session['audio_file'] ?? '').toString();
+      final url = (session['secure_audio_url'] ?? session['audio_file'] ?? '')
+          .toString();
       if (url.isNotEmpty) {
         try {
           _fichierEnCache(_cleDeCache(url))?.deleteSync();
@@ -1408,7 +1409,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     final hasTranscription = session['has_ai_summary'] == true;
     final duration = session['audio_duration_formatted'] as String? ?? '00:00';
     final errorMessage = session['error_message'] as String?;
-    final audioUrl = (session['audio_file'] ?? '').toString();
+    final audioUrl =
+        (session['secure_audio_url'] ?? session['audio_file'] ?? '').toString();
 
     final canTranscribe = (status == 'pending' ||
             status == 'failed' ||

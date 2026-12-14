@@ -88,6 +88,7 @@ class CourseSerializer(serializers.ModelSerializer):
 
 class SessionSerializer(serializers.ModelSerializer):
     course_name = serializers.CharField(source='course.nom', read_only=True)
+    secure_audio_url = serializers.SerializerMethodField()
     professeur_info = ProfesseurSerializer(source='professeur_fk', read_only=True)
     audio_duration_formatted = serializers.ReadOnlyField()
     is_duration_valid = serializers.ReadOnlyField()
@@ -108,7 +109,7 @@ class SessionSerializer(serializers.ModelSerializer):
                  'has_ai_summary', 'ai_summary_id',
                  'transcription_status', 'ai_summary_is_validated',
                  'ai_summary_created_at', 'idempotence_key',
-                 'created_at', 'updated_at']
+                 'created_at', 'updated_at', 'secure_audio_url']
     
     def validate_course(self, value):
         if value is not None and value.is_archived:
@@ -117,6 +118,15 @@ class SessionSerializer(serializers.ModelSerializer):
                 "peut plus recevoir de nouvelles sessions."
             )
         return value
+
+    def get_secure_audio_url(self, obj):
+        if not obj.audio_file:
+            return None
+        from django.core import signing
+        token = signing.TimestampSigner().sign(str(obj.id))
+        request = self.context.get('request')
+        url = f'/api/courses/sessions/{obj.id}/serve-audio/?token={token}'
+        return request.build_absolute_uri(url) if request else url
 
     def _resumes_ia(self, obj):
         """Résumés IA de la session, sans requête si `summaries` est préchargé.

@@ -82,7 +82,7 @@ test/cp_role_sync_test.dart                             micro visible
 
 ## 6. Tests
 
-- Backend : **235/235 OK**, dont 3 nouveaux tests de notifications de session.
+- Backend : **240/240 OK**, dont 3 notifications de session et 5 accès audio signé.
 - Flutter : **168/168 OK** (dont micro visible pour un étudiant).
 - `manage.py check` : OK.
 
@@ -93,16 +93,18 @@ test/cp_role_sync_test.dart                             micro visible
 - Sauvegardes : `db_pre_e2ee_20261214_005654.dump`,
   `backend_pre_e2ee_20261214_005654.tar.gz`,
   `pwa_pre_audio_20261214_005657.tar.gz`.
-- PWA **1.1.40+90** live.
-- AAB 1.1.40 (90) : construit, signature vérifiée.
-  SHA-256 : `5652000aa96acffa6dd836f1d2b5572319e5da019cef70e8e38f9ba6fb77c6e1`.
+- PWA **1.1.41+91** live.
+- AAB 1.1.41 (91) : construit, signature vérifiée.
+  SHA-256 : `ba3fd97d4053a690093279c22325f4d64a533b5f2b8d595f2bc78939e9d46562`.
 - Backend rechargé, `/api/health/` 200.
 
 ## 8. Reste / limites
 
-- `serve-audio` reste accessible sans authentification (lecture directe par
-  URL) ; les cours archivés sont bloqués mais une URL active peut être lue si
-  elle est connue. Une URL signée courte reste recommandée.
+- `serve-audio` exige désormais un **jeton signé horodaté** (1 h) ; l'ancienne
+  URL directe est refusée. Les nouveaux clients utilisent
+  `secure_audio_url`. `direct_url` a été retiré de la réponse. Les fichiers `/media/` restent
+  techniquement servis par Apache si l'URL exacte est connue : restreindre
+  l'alias média est recommandé.
 - Le statut `processing` ne distingue pas encore transcription et résumé ;
   les messages d'erreur permettent de les différencier.
 - Tests sur appareils réels (icône, statuts, notifications, prix) à exécuter.
