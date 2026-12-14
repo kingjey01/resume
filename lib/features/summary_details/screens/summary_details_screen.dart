@@ -151,7 +151,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
     // 2) OU le contenu semble tronqué (< 500 caractères) alors qu'on a accès
     //    (la sérialisation liste tronque à 150 car. pour les non-acheteurs)
     // widget.summary.isPurchased est fiable car vient du modèle Summary (is_purchased API)
-    if (widget.summary.content == '__FETCH_REQUIRED__' ||
+    if (widget.summary.scope == 'personal' ||
+        widget.summary.content == '__FETCH_REQUIRED__' ||
         (widget.summary.isPurchased && widget.summary.content.length < 500)) {
       _fetchFullSummary();
     }

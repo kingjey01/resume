@@ -819,6 +819,7 @@ def export_personalized_exercise_view(request, exercise_id):
         'exercise': {
             'id': exercise.id,
             'summary_id': exercise.summary_id,
+            'session_id': exercise.summary.session_id,
             'summary_title': exercise.summary.titre,
             'difficulty': exercise.difficulty,
             'difficulty_label': _get_difficulty_label(exercise.difficulty),

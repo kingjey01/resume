@@ -210,6 +210,16 @@ class PersonalContentStore {
         : (payload?['summary_id'] as num?)?.toInt();
   }
 
+  static Future<int?> sessionIdForExercise(int exerciseId) async {
+    final payload = await findExercise(exerciseId);
+    final exercise = payload?['exercise'];
+    if (exercise is Map && exercise['session_id'] is num) {
+      return (exercise['session_id'] as num).toInt();
+    }
+    final summaryId = await summaryIdForExercise(exerciseId);
+    return summaryId == null ? null : sessionIdForSummary(summaryId);
+  }
+
   static Future<int?> sessionIdForSummary(int summaryId) async {
     final row = await _safe(() => local_db.findPersonalSummary(summaryId));
     return row == null ? null : (row['session_server_id'] as num?)?.toInt();
