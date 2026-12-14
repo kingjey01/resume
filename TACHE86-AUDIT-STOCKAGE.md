@@ -113,4 +113,6 @@ Date : 2026-12-14
   transcription, le résumé et les QCM ; l'historique de quota est conservé
   (`SummaryGenerationUsage.session` nullable, migration `courses.0043`).
 - Tests : **251 backend**, **170 Flutter** OK.
-- PWA 1.1.46+96 ; AAB à construire.
+- PWA 1.1.46+96 live.
+- AAB 1.1.46 (96) signé, SHA-256 :
+  `4d939c6bafb731e33b127b2d3f6620af8fd74e8bcc077789df7da1553a85c20a`.
