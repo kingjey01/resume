@@ -392,6 +392,7 @@ void main() {
       await _avecHome(tester, notifier, () async {
         expect(_banniereCP(), findsNothing);
         expect(_fabPlus(), findsOneWidget);
+        expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
       });
     });
 

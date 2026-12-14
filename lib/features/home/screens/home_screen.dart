@@ -802,15 +802,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         isLoading: _isRefreshing,
                       ),
                       const SizedBox(width: 8),
-                      if (_userRole != 'ETUDIANT')
-                        _buildHeaderIconButton(
-                          Icons.mic_rounded,
-                          () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) => const AudioSessionsScreen()),
-                          ),
+                      _buildHeaderIconButton(
+                        Icons.mic_rounded,
+                        () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const AudioSessionsScreen()),
                         ),
-                      if (_userRole != 'ETUDIANT') const SizedBox(width: 8),
+                      ),
+                      const SizedBox(width: 8),
                       _buildHeaderIconButton(
                         Icons.settings_rounded,
                         () => Navigator.of(context).push(

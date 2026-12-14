@@ -64,6 +64,7 @@ class AppNotification(models.Model):
     # Optional related objects
     summary_id = models.IntegerField(null=True, blank=True)
     course_id = models.IntegerField(null=True, blank=True)
+    session_id = models.IntegerField(null=True, blank=True, db_index=True)
 
     sender = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True,

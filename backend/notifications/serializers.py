@@ -15,7 +15,7 @@ class AppNotificationSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'body', 'notification_type',
             'target_universite', 'target_filiere', 'target_promotion',
-            'summary_id', 'course_id', 'image_url', 'created_at',
+            'summary_id', 'course_id', 'session_id', 'image_url', 'created_at',
         ]
 
 

@@ -217,6 +217,11 @@ class Session(models.Model):
     ]
     
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='sessions')
+    uploaded_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='uploaded_sessions',
+        help_text="Utilisateur ayant déposé l'audio (isolation et notifications).",
+    )
     professeur_fk = models.ForeignKey('Professeur', on_delete=models.SET_NULL, related_name='sessions', null=True, blank=True)
     date = models.DateTimeField()
     professeur = models.CharField(max_length=200, blank=True, default='')  # Nom texte pour compatibilité (optionnel)

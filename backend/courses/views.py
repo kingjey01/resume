@@ -109,13 +109,16 @@ def _sessions_audio_visibles(user):
     if not profile.universite or not profile.promotion or not profile.filiere:
         return Session.objects.none()
 
+    personnel = Q(course__scope='personal', course__owner=user)
+    if profile.groupe == 'ETUDIANT':
+        # Suivi audio personnel : un étudiant ne voit que ses propres envois.
+        return _sessions_optimisees(queryset.filter(personnel).distinct())
     partage = Q(
         course__universites=profile.universite,
         course__promotions=profile.promotion,
         course__filieres=profile.filiere,
         course__is_archived=False,
     )
-    personnel = Q(course__scope='personal', course__owner=user)
     return _sessions_optimisees(
         queryset.filter(partage | personnel).distinct()
     )
@@ -1176,7 +1179,7 @@ def upload_audio_session(request):
         
         serializer = SessionCreateSerializer(data=session_data, context={'request': request})
         if serializer.is_valid():
-            session = serializer.save()
+            session = serializer.save(uploaded_by=request.user)
             # Le serveur a effectivement reçu et enregistré le fichier :
             # le jeton d'upload a rempli son rôle.
             marquer_jeton_utilise(jeton_upload, session)
@@ -1447,16 +1450,16 @@ def process_audio_session(request, session_id):
         if profile.is_admin:
             session = Session.objects.get(id=session_id)
         else:
-            session = Session.objects.filter(
-                Q(id=session_id) & (
-                    Q(
-                        course__universites=profile.universite,
-                        course__promotions=profile.promotion,
-                        course__filieres=profile.filiere,
-                        course__is_archived=False,
-                    )
-                    | Q(course__scope='personal', course__owner=request.user)
+            acces = Q(course__scope='personal', course__owner=request.user)
+            if profile.groupe != 'ETUDIANT':
+                acces |= Q(
+                    course__universites=profile.universite,
+                    course__promotions=profile.promotion,
+                    course__filieres=profile.filiere,
+                    course__is_archived=False,
                 )
+            session = Session.objects.filter(
+                Q(id=session_id) & acces
             ).distinct().get()
         # Vérifier la durée de l'audio (max 3 heures = 10800 secondes)
         MAX_AUDIO_DURATION_SECONDS = 10800
@@ -1611,16 +1614,16 @@ def retry_failed_session(request, session_id):
         if profile.is_admin:
             session = Session.objects.get(id=session_id)
         else:
-            session = Session.objects.filter(
-                Q(id=session_id) & (
-                    Q(
-                        course__universites=profile.universite,
-                        course__promotions=profile.promotion,
-                        course__filieres=profile.filiere,
-                        course__is_archived=False,
-                    )
-                    | Q(course__scope='personal', course__owner=request.user)
+            acces = Q(course__scope='personal', course__owner=request.user)
+            if profile.groupe != 'ETUDIANT':
+                acces |= Q(
+                    course__universites=profile.universite,
+                    course__promotions=profile.promotion,
+                    course__filieres=profile.filiere,
+                    course__is_archived=False,
                 )
+            session = Session.objects.filter(
+                Q(id=session_id) & acces
             ).distinct().get()
 
         # Vérifier que la session est en échec ou en statut intermédiaire (transcrit mais résumé échoué)
@@ -1957,16 +1960,16 @@ def get_audio_file(request, session_id):
         if profile.is_admin:
             session = Session.objects.get(id=session_id)
         else:
-            session = Session.objects.filter(
-                Q(id=session_id) & (
-                    Q(
-                        course__universites=profile.universite,
-                        course__promotions=profile.promotion,
-                        course__filieres=profile.filiere,
-                        course__is_archived=False,
-                    )
-                    | Q(course__scope='personal', course__owner=request.user)
+            acces = Q(course__scope='personal', course__owner=request.user)
+            if profile.groupe != 'ETUDIANT':
+                acces |= Q(
+                    course__universites=profile.universite,
+                    course__promotions=profile.promotion,
+                    course__filieres=profile.filiere,
+                    course__is_archived=False,
                 )
+            session = Session.objects.filter(
+                Q(id=session_id) & acces
             ).distinct().get()
         if not session.audio_file:
             return Response(

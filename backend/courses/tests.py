@@ -818,17 +818,17 @@ class AudioSessionsNoNPlusOneTest(TestCase):
     def test_isolation_par_cohorte(self):
         client = self._client(self.etudiant_b)
 
+        # Un étudiant ne voit désormais que ses propres envois personnels ;
+        # aucune session de la cohorte ne lui est exposée.
         detail = client.get('/api/courses/sessions/audio/')
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
-        self.assertEqual(detail.json()['count'], 1)
-        self.assertEqual(
-            detail.json()['sessions'][0]['course_name'], 'Cours audio B'
-        )
+        self.assertEqual(detail.json()['count'], 0)
+        self.assertEqual(detail.json()['sessions'], [])
 
         queue = client.get('/api/courses/sessions/audio/queue/')
         self.assertEqual(queue.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(queue.json()['sessions']), 1)
-        self.assertEqual(queue.json()['stats']['total'], 1)
+        self.assertEqual(len(queue.json()['sessions']), 0)
+        self.assertEqual(queue.json()['stats']['total'], 0)
 
 
 @override_settings(ENABLE_CATALOG_CACHE=False)

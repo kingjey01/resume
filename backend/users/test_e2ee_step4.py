@@ -279,4 +279,4 @@ class ProcessEphemeralKeyTests(TestCase):
         response = self.client.post(
             f'/api/courses/sessions/{session.id}/process-audio/',
             {'ephemeral_public_key': self.pub_b64}, format='json')
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 404)

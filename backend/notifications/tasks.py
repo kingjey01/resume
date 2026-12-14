@@ -146,6 +146,7 @@ def send_fcm_notification(self, user_notification_ids: list):
                 'notification_type': notif.notification_type,
                 'summary_id': str(notif.summary_id or ''),
                 'course_id': str(notif.course_id or ''),
+                'session_id': str(notif.session_id or ''),
                 'badge_count': str(unread_count),  # Badge d'icône (Android/iOS)
             }
 

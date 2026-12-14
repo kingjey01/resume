@@ -146,6 +146,15 @@ def on_summary_created(sender, instance, created, **kwargs):
 
         # ── Résumé manuel (cp) : flux inchangé ────────────────────────────
         from notifications.tasks import notify_summary_created, create_and_send_notification
+
+        if getattr(instance, 'scope', 'shared') == 'personal':
+            # Résumé personnel : confirmation générique à l'auteur uniquement,
+            # jamais de diffusion au catalogue/cohorte.
+            if author:
+                notify_summary_created.apply_async(
+                    kwargs={'summary_id': instance.id,
+                            'author_user_id': author.id}, countdown=1)
+            return
         logger.info(
             f"🔔 [Signal] Résumé manuel créé — ID={instance.id}, "
             f"auteur={getattr(author, 'username', 'None')}"
@@ -183,3 +192,57 @@ def on_summary_created(sender, instance, created, **kwargs):
         )
     except Exception as err:
         logger.warning(f"⚠️ [Signal] Erreur planification notifications : {err}")
+
+
+@receiver(post_save, sender=Session)
+def on_session_status_notification(sender, instance, **kwargs):
+    """Notifie le propriétaire à la fin de la transcription ou sur échec."""
+    old_status = getattr(instance, '_previous_processing_status', None)
+    new_status = instance.processing_status
+    if old_status == new_status or new_status not in ('transcribed', 'failed'):
+        return
+
+    owner = instance.uploaded_by
+    if owner is None and instance.course_id:
+        owner = instance.course.owner
+    if owner is None:
+        return
+
+    if new_status == 'transcribed':
+        type_notif = 'transcription_done'
+        titre = '✅ Transcription terminée'
+        corps = 'Votre transcription audio est terminée.'
+    else:
+        erreur = (instance.error_message or '').lower()
+        if 'résumé' in erreur or 'resume' in erreur:
+            type_notif = 'summary_failed'
+            titre = '❌ Échec de la génération du résumé'
+            corps = "La transcription a réussi, mais la génération du résumé a échoué. Vous pouvez relancer."
+        elif 'transcription' in erreur:
+            type_notif = 'transcription_failed'
+            titre = '❌ Échec de la transcription'
+            corps = "La transcription de votre audio a échoué. Vous pouvez relancer le traitement."
+        else:
+            type_notif = 'processing_failed'
+            titre = '❌ Échec du traitement audio'
+            corps = "Le traitement de votre audio a échoué. Vous pouvez relancer le traitement."
+
+    try:
+        from notifications.models import AppNotification, UserNotification
+        from notifications.tasks import send_fcm_notification
+        notif, creee = AppNotification.objects.get_or_create(
+            notification_type=type_notif,
+            session_id=instance.id,
+            defaults={
+                'title': titre,
+                'body': corps,
+                'course_id': instance.course_id,
+            },
+        )
+        if not creee:
+            return
+        un, _ = UserNotification.objects.get_or_create(
+            user=owner, notification=notif)
+        send_fcm_notification.apply_async(args=[[un.id]], countdown=1)
+    except Exception as err:
+        logger.warning(f"⚠️ [Signal] Notification session {instance.id}: {err}")

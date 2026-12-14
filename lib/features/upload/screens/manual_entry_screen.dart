@@ -32,8 +32,13 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
   double _minimumPrice = 500; // Valeur par défaut en attendant l'API
 
   @override
+  String _role = 'ETUDIANT';
+  bool get _afficherPrix => _role == 'CP' || _role == 'ADMIN';
+
+  @override
   void initState() {
     super.initState();
+    _loadRole();
     _loadCourses();
     _loadProfesseurs();
     _loadPricingConfig();
@@ -71,6 +76,14 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
     }
   }
 
+  Future<void> _loadRole() async {
+    try {
+      final profil = await _apiService.getUserProfile();
+      final role = profil['profile']?['groupe']?.toString();
+      if (mounted && role != null) setState(() => _role = role);
+    } catch (_) {}
+  }
+
   Future<void> _loadCourses() async {
     setState(() => _isLoadingCourses = true);
     try {
@@ -94,8 +107,9 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
       return;
     }
 
-    final price = double.tryParse(_priceController.text.trim());
-    if (price == null) {
+    final price =
+        _afficherPrix ? double.tryParse(_priceController.text.trim()) : 0.0;
+    if (_afficherPrix && price == null) {
       SnackbarService.show('Veuillez entrer un prix valide.', isError: true);
       return;
     }
@@ -109,7 +123,7 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
         titre: _titleController.text.trim(),
         texteResume: _contentController.text.trim(),
         courseId: _selectedCourse!.id,
-        prix: price,
+        prix: price ?? 0,
         professeurId: _selectedProfesseur?.id,
       );
 
@@ -278,35 +292,37 @@ class _ManualEntryScreenState extends State<ManualEntryScreen> {
                             ),
                       const SizedBox(height: 16),
 
-                      // ── Prix du résumé ──────────────────────────────────
-                      TextFormField(
-                        controller: _priceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: false),
-                        decoration: InputDecoration(
-                          labelText: 'Prix (CDF) *',
-                          prefixIcon: const Icon(Icons.payments_rounded),
-                          helperText:
-                              'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
-                          helperMaxLines: 2,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      // Le prix ne concerne que le catalogue partagé CP.
+                      if (_afficherPrix) ...[
+                        TextFormField(
+                          controller: _priceController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: false),
+                          decoration: InputDecoration(
+                            labelText: 'Prix (CDF) *',
+                            prefixIcon: const Icon(Icons.payments_rounded),
+                            helperText:
+                                'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
+                            helperMaxLines: 2,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Le prix est obligatoire';
+                            }
+                            final p = double.tryParse(value);
+                            if (p == null) {
+                              return 'Entrez un nombre valide.';
+                            }
+                            if (p < _minimumPrice) {
+                              return 'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF';
+                            }
+                            return null;
+                          },
                         ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Le prix est obligatoire';
-                          }
-                          final p = double.tryParse(value);
-                          if (p == null) {
-                            return 'Entrez un nombre valide.';
-                          }
-                          if (p < _minimumPrice) {
-                            return 'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF';
-                          }
-                          return null;
-                        },
-                      ),
+                      ],
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _contentController,

@@ -123,6 +123,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   final TextEditingController _priceController =
       TextEditingController(text: '0');
   double _minimumPrice = 500; // Valeur par défaut, mise à jour via API
+  String _role = 'ETUDIANT';
+  bool get _afficherPrix => _role == 'CP' || _role == 'ADMIN';
   final _formKey = GlobalKey<FormState>();
 
   // Brouillons audio locaux
@@ -161,6 +163,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     _setupPlayer();
     _loadProfesseurs();
     _loadPricingConfig();
+    _loadRole();
     _loadDraftsList();
     _chargerTelephoneProprietaire();
     if (widget.initialDraftId != null) {
@@ -446,6 +449,14 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     if (mounted) setState(() {});
   }
 
+  Future<void> _loadRole() async {
+    try {
+      final profil = await _apiService.getUserProfile();
+      final role = profil['profile']?['groupe']?.toString();
+      if (mounted && role != null) setState(() => _role = role);
+    } catch (_) {}
+  }
+
   Future<void> _loadPricingConfig() async {
     final minPrice = await _apiService.getMinimumResumePrice();
     if (mounted) {
@@ -670,7 +681,8 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     bool resetUploadState = false,
     String? audioFilePath,
   }) {
-    final price = double.tryParse(_priceController.text.trim());
+    final price =
+        _afficherPrix ? double.tryParse(_priceController.text.trim()) : 0.0;
     final title = _titleController.text.trim();
     final profNom = _professorNameController.text.trim().isNotEmpty
         ? _professorNameController.text.trim()
@@ -1271,7 +1283,9 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           ? _uploadedFileName!
           : 'session_${_selectedCourse!.id}_$timestamp.webm';
       final summaryTitle = _titleController.text.trim();
-      final summaryPrice = double.tryParse(_priceController.text.trim()) ?? 0.0;
+      final summaryPrice = _afficherPrix
+          ? (double.tryParse(_priceController.text.trim()) ?? 0.0)
+          : 0.0;
 
       // Logs de debug avant upload
       print('🚀 [Flutter Upload] Préparation upload audio:');
@@ -1839,39 +1853,42 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
 
                       const SizedBox(height: 16),
 
-                      // Prix du résumé (minimum dynamique depuis ResumePricingConfig)
-                      TextFormField(
-                        controller: _priceController,
-                        decoration: InputDecoration(
-                          labelText: 'Prix du résumé (CDF) *',
-                          hintText:
-                              'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
-                          prefixIcon: const Icon(Icons.attach_money),
-                          suffixText: 'CDF',
-                          helperText:
-                              'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF. Les résumés gratuits ne sont pas autorisés.',
-                          helperMaxLines: 2,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      // Prix du résumé : réservé au catalogue partagé CP. Le
+                      // parcours personnel est couvert par l'abonnement.
+                      if (_afficherPrix) ...[
+                        TextFormField(
+                          controller: _priceController,
+                          decoration: InputDecoration(
+                            labelText: 'Prix du résumé (CDF) *',
+                            hintText:
+                                'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF',
+                            prefixIcon: const Icon(Icons.attach_money),
+                            suffixText: 'CDF',
+                            helperText:
+                                'Prix minimum : ${_minimumPrice.toStringAsFixed(0)} CDF. Les résumés gratuits ne sont pas autorisés.',
+                            helperMaxLines: 2,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            filled: true,
                           ),
-                          filled: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Le prix est obligatoire';
+                            }
+                            final price = double.tryParse(value);
+                            if (price == null) {
+                              return 'Entrez un prix valide (nombre)';
+                            }
+                            if (price < _minimumPrice) {
+                              return 'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF';
+                            }
+                            return null;
+                          },
                         ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Le prix est obligatoire';
-                          }
-                          final price = double.tryParse(value);
-                          if (price == null) {
-                            return 'Entrez un prix valide (nombre)';
-                          }
-                          if (price < _minimumPrice) {
-                            return 'Le prix minimum est ${_minimumPrice.toStringAsFixed(0)} CDF';
-                          }
-                          return null;
-                        },
-                      ),
+                      ],
 
                       const SizedBox(height: 16),
 

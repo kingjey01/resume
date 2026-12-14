@@ -529,15 +529,15 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
   String _getStatusLabel(String status) {
     switch (status) {
       case 'pending':
-        return 'En attente';
+        return 'Audio reçu — en attente de transcription';
       case 'processing':
-        return 'En cours';
+        return 'Traitement en cours';
       case 'transcribed':
-        return 'Transcrit';
+        return 'Transcription terminée — résumé en attente';
       case 'summarized':
-        return 'Résumé disponible';
+        return 'Résumé généré';
       case 'failed':
-        return 'Échec';
+        return 'Échec du traitement';
       default:
         return 'Inconnu';
     }
@@ -1597,8 +1597,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
             const SizedBox(height: 8),
             const Divider(height: 1),
             Theme(
-              data: Theme.of(context)
-                  .copyWith(dividerColor: Colors.transparent),
+              data:
+                  Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 8),
