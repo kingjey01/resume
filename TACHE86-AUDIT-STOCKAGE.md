@@ -93,4 +93,6 @@ Date : 2026-12-14
   automatiquement `confirm-local` : le résumé, les transcriptions, les QCM et
   l'audio serveur sont supprimés ; le quota reste historisé.
 - Tests : 250 backend, 170 Flutter.
-- PWA 1.1.45+95 ; AAB à construire.
+- PWA 1.1.45+95 live.
+- AAB 1.1.45 (95) signé, SHA-256 :
+  `384a8bb7e4608d45f83620a938264cf50febbb854e375b6f435cf1e5bde088ca`.
