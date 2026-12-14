@@ -85,7 +85,10 @@ Date : 2026-12-14
 
 - PWA 1.1.49+99 déployée et live.
 - Backend : endpoint `summary-quota` déployé ; route vérifiée (401 sans jeton), WSGI rechargé.
-- Site vitrine : le fichier déployé `/home/resume/public_html/index.html` appartient
-  à l'utilisateur `resume` (le compte `deploy` ne peut pas l'écrire) et diffère
-  légèrement du fichier local. La mise en production doit être faite avec un
-  accès autorisé sur `/home/resume/public_html/index.html`.
+- Site vitrine réel : `/usr/local/apache/htdocs/muhtasari/` (www.muhtasari.com),
+  fichiers sources locaux `site/index.html` et `site/confidentialite.html`.
+  Les deux fichiers ont été actualisés localement ; leur publication vers
+  `/usr/local/apache/htdocs/muhtasari/` est en attente d'autorisation.
+- `resumeplus.org` (`/home/resume/public_html`) est un ancien site distinct,
+  non modifié. La politique de confidentialité en production est servie par
+  `https://muhtasari.com/confidentialite.html`.
