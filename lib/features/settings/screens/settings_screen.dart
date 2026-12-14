@@ -679,55 +679,84 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showHelpDialog(BuildContext context) {
+    const aide = [
+      (
+        '1. Créer votre premier cours',
+        "Depuis l'accueil, appuyez sur le bouton « + », choisissez la création d'un cours personnel, "
+            "donnez-lui un nom puis enregistrez. Le cours apparaît immédiatement dans votre espace local."
+      ),
+      (
+        '2. Ajouter plusieurs cours',
+        "Répétez l'opération autant de fois que nécessaire. Vos cours personnels sont conservés sur "
+            "votre appareil ; vous pouvez aussi gérer librement votre université, votre filière et votre "
+            "promotion depuis Paramètres → Modifier le profil."
+      ),
+      (
+        '3. Enregistrer ou importer un audio',
+        "Ouvrez l'enregistrement audio, sélectionnez votre cours, enregistrez la séance ou importez un "
+            "fichier existant, saisissez un titre puis lancez l'envoi."
+      ),
+      (
+        '4. Suivre la transcription',
+        "L'icône microphone de l'accueil ouvre la file d'attente. Vous y voyez l'audio reçu, la "
+            "transcription en cours, la transcription terminée, la génération du résumé, le résumé généré "
+            "ou l'échec avec son motif. Le bouton « Arrêter le traitement » permet d'annuler une opération "
+            "en cours ; un échec peut être relancé."
+      ),
+      (
+        '5. Obtenir un résumé et un QCM',
+        "Une fois le résumé généré, ouvrez-le depuis la file d'attente ou la liste des résumés. "
+            "Le bouton « Lancer le QCM » propose trois niveaux (Facile, Moyen, Difficile). Les QCM déjà "
+            "téléchargés restent utilisables hors ligne avec leur correction et leur historique."
+      ),
+      (
+        '6. Retrouver vos anciens contenus',
+        "Vos cours, résumés personnels, QCM et tentatives sont enregistrés localement et restent "
+            "consultables après redémarrage, même sans connexion Internet."
+      ),
+      (
+        '7. Abonnements, essai et quotas',
+        "L'accès à la transcription et à la génération dépend de votre abonnement actif ou de votre "
+            "période d'essai si elle est proposée. Consultez Paramètres → Abonnements pour les offres et "
+            "quotas en vigueur. Un échec technique ou une annulation restitue le quota réservé."
+      ),
+      (
+        '8. Sauvegarder et restaurer',
+        "Ouvrez Paramètres → Sécurité du compte (Coffre), puis déclenchez une sauvegarde chiffrée. "
+            "Conservez votre moyen de récupération : il est indispensable pour restaurer vos données sur "
+            "un nouveau téléphone."
+      ),
+      (
+        '9. En cas de blocage',
+        "Vérifiez votre connexion et les quotas restants. Arrêtez puis relancez un traitement bloqué, "
+            "ou conservez le brouillon pour plus tard. Si le problème persiste, contactez le support."
+      ),
+      (
+        '10. Contacter le support',
+        "E-mail : jeyyeta01@gmail.com\nWhatsApp : 0996816806\nSite : www.resumeplus.org\n"
+            "Disponibilité : lundi–vendredi 8h–17h, samedi 9h–13h."
+      ),
+    ];
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Aide & Support'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Pour toute question ou problème:'),
-            const SizedBox(height: 8),
-            const Text('📧 Email: jeyyeta01@gmail.com'),
-            GestureDetector(
-              onTap: () async {
-                final uri = Uri.parse('https://wa.me/243996816806');
-                if (await canLaunchUrl(uri)) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-              },
-              child: const Text(
-                '📱 WhatsApp: 0996816806',
-                style: TextStyle(
-                  color: Colors.green,
-                  decoration: TextDecoration.underline,
-                  decorationColor: Colors.green,
-                ),
-              ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final section in aide) ...[
+                  Text(section.$1,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(section.$2, style: const TextStyle(fontSize: 13)),
+                  const SizedBox(height: 12),
+                ],
+              ],
             ),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: () async {
-                final uri = Uri.parse('https://www.resumeplus.org');
-                if (await canLaunchUrl(uri)) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-              },
-              child: const Text(
-                '🌐 Site web: www.resumeplus.org',
-                style: TextStyle(
-                  color: Colors.blue,
-                  decoration: TextDecoration.underline,
-                  decorationColor: Colors.blue,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text('Heures d\'ouverture:'),
-            const Text('Lundi - Vendredi: 8h00 - 17h00'),
-            const Text('Samedi: 9h00 - 13h00'),
-          ],
+          ),
         ),
         actions: [
           TextButton(

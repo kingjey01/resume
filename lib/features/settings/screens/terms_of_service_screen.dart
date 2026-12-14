@@ -30,7 +30,8 @@ class TermsOfServiceScreen extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              titlePadding: const EdgeInsets.only(left: 72, bottom: 16, right: 16),
+              titlePadding:
+                  const EdgeInsets.only(left: 72, bottom: 16, right: 16),
               background: Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
@@ -46,7 +47,7 @@ class TermsOfServiceScreen extends StatelessWidget {
               ),
             ),
           ),
-          
+
           // Contenu
           SliverPadding(
             padding: const EdgeInsets.all(20),
@@ -56,203 +57,136 @@ class TermsOfServiceScreen extends StatelessWidget {
                   textColor: theme.colorScheme.onSurface,
                   title: '1. Acceptation des Conditions',
                   content: '''
-En utilisant l'application Muhtasari+, vous acceptez les présentes conditions d'utilisation. Si vous n'acceptez pas ces conditions, n'utilisez pas notre application.
-
-Ces conditions s'appliquent à tous les utilisateurs de Muhtasari+.
+En utilisant Muhtasari+, vous acceptez les présentes conditions d'utilisation. Si vous ne les acceptez pas, n'utilisez pas l'application. Ces conditions s'appliquent à tous les utilisateurs.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '2. Description du Service',
                   content: '''
-Muhtasari+ est une application mobile qui permet :
-• D'accéder à des résumés de cours académiques
-• D'acheter des résumés collectifs
-• De souscrire à des abonnements pour accéder à du contenu premium
-• De bénéficier d'exercices et corrections
-
-Notre service est destiné aux étudiants et enseignants.
+Muhtasari+ est un espace personnel d'apprentissage. Chaque utilisateur peut créer librement ses propres cours, enregistrer ou importer des fichiers audio, lancer leur transcription automatique, générer des résumés et des QCM, puis consulter et organiser ses contenus. Aucune autorisation d'un Chef de Promotion ni appartenance à une université partenaire n'est requise pour créer ses cours personnels.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
                   title: '3. Compte Utilisateur',
                   content: '''
-Pour utiliser Muhtasari+, vous devez :
-• Créer un compte avec des informations exactes
-• Maintenir vos informations à jour
-• Ne pas partager votre compte avec des tiers
-
-Vous êtes responsable de toutes les activités effectuées depuis votre compte.
+Pour utiliser Muhtasari+, vous devez créer un compte avec des informations exactes, maintenir vos informations à jour et ne pas partager votre compte. Vous êtes responsable des activités effectuées depuis votre compte.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '4. Abonnements et Paiements',
+                  title: '4. Abonnements, Essai et Quotas',
                   content: '''
-Nos abonnements offrent :
-• Accès aux exercices et corrections
-• Support prioritaire
-
-Paiements :
-• Traitement sécurisé via Mobile Money
-• Renouvellement automatique (optionnel)
-• Annulation possible à tout moment
-• Pas de remboursement pour les services utilisés
+L'accès à la transcription, à la génération de résumés et aux QCM dépend des droits associés à votre compte : période d'essai éventuelle et/ou abonnement souscrit. Les offres, durées et quotas en vigueur sont ceux affichés dans l'application avant souscription ; ils peuvent être modifiés par l'éditeur. Une période d'essai peut être proposée une seule fois par compte, avec une durée et des limites quotidiennes/totales configurables ; le QCM n'est pas inclus dans l'essai. Une génération réussie consomme le quota correspondant ; un échec technique ou une annulation rembourse le quota réservé. Les paiements sont traités par les prestataires affichés dans l'application (Mobile Money, plateformes d'achat intégré). Les modalités de renouvellement et d'annulation applicables sont celles indiquées au moment de l'achat.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '5. Contenu et Propriété Intellectuelle',
+                  title: '5. Contenus et Responsabilités',
                   content: '''
-Les résumés disponibles sur Muhtasari+ sont :
-• Créés par des Chefs de Promotion qualifiés
-• Validés par notre équipe éditoriale
-• Protégés par le droit d'auteur
-
-Vous pouvez :
-• Consulter les résumés pour usage personnel
-
-Vous ne pouvez pas :
-• Revendre ou redistribuer les résumés
-• Publier les résumés sur d'autres plateformes
-• Utiliser les résumés à des fins commerciales
-• Télécharger ou exporter les résumés (fonction désactivée)
-• Partager votre compte ou les résumés achetés avec d'autres utilisateurs
-
-Téléchargement désactivé :
-La fonctionnalité de téléchargement est intentionnellement désactivée pour protéger les contenus achetés et prévenir le partage non autorisé entre utilisateurs. Vous pouvez consulter vos résumés achetés en ligne uniquement via l'application.
+Vous restez responsable des cours, enregistrements, fichiers importés et contenus que vous créez ou transmettez. Vous devez disposer des droits nécessaires et respecter la confidentialité des personnes enregistrées. Les transcriptions, résumés et QCM sont produits automatiquement par des services d'intelligence artificielle : ils peuvent contenir des erreurs ou des omissions et doivent être vérifiés avant toute utilisation académique. L'enregistrement ou l'import de contenus illicites, offensants ou portant atteinte aux droits d'autrui est interdit.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '6. Comportement de l\'Utilisateur',
+                  title: '6. Stockage Local, Sauvegarde et Restauration',
                   content: '''
-Vous vous engagez à ne pas :
-• Publier de contenu offensant ou inapproprié
-• Harceler d'autres utilisateurs
-• Tenter de pirater notre système
-• Utiliser l'application à des fins illégales
-• Perturber le fonctionnement normal du service
-
-Tout non-respect peut entraîner la suspension de votre compte.
+Les cours personnels, résumés, QCM, tentatives et transcriptions sont destinés à être conservés sur votre appareil. Une sauvegarde chiffrée de bout en bout peut être déclenchée manuellement depuis l'application ; sa restauration sur un autre appareil nécessite votre moyen de récupération. En cas de perte, de réinitialisation, de changement ou de remplacement du téléphone, les données non sauvegardées peuvent être définitivement perdues. La simple reconnexion avec le même numéro ne garantit pas la récupération automatique des contenus locaux.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '7. Confidentialité',
+                  title: '7. Comportement de l\'Utilisateur',
                   content: '''
-Nous respectons votre vie privée conformément à notre politique de confidentialité.
-
-Nous collectons et utilisons vos données pour :
-• Fournir nos services
-• Améliorer votre expérience
-• Communiquer avec vous
-• Assurer la sécurité de notre plateforme
-
-Consultez notre politique de confidentialité pour plus de détails.
+Vous vous engagez à ne pas tenter de pirater ou perturber le service, à ne pas utiliser l'application à des fins illégales, à ne pas contourner les quotas ou les protections, et à ne pas porter atteinte aux droits d'autrui. Tout non-respect peut entraîner la suspension du compte.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '8. Disponibilité du Service',
+                  title: '8. Confidentialité et Données Personnelles',
                   content: '''
-Nous nous efforçons de maintenir Muhtasari+ disponible en permanence, mais :
-• Le service peut être indisponible pour maintenance
-• Des interruptions peuvent survenir pour des raisons techniques
-• Nous ne garantissons pas une disponibilité à 100%
-
-Nous ne sommes pas responsables des pertes dues à des interruptions de service.
+Le traitement de vos données est décrit dans notre politique de confidentialité. Les fichiers audio peuvent être transmis temporairement à nos serveurs et à nos prestataires techniques (transcription et intelligence artificielle) pour produire les résultats demandés. Les données de compte, abonnements, paiements, quotas, notifications et sauvegardes chiffrées sont conservées sur nos serveurs pour le fonctionnement du service.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '9. Limitation de Responsabilité',
+                  title: '9. Disponibilité et Limites Techniques',
                   content: '''
-Muhtasari+ est fourni "en l'état". Nous ne garantissons pas :
-• L'exactitude de tous les résumés
-• L'absence d'erreurs dans le contenu
-• La compatibilité avec tous les appareils
-
-Notre responsabilité est limitée au montant payé pour le service concerné.
+Le service dépend de prestataires tiers (transcription, intelligence artificielle, hébergement, paiements) et peut être interrompu pour maintenance ou pour des raisons techniques. La durée maximale d'un audio, les quotas et les formats acceptés peuvent évoluer et sont indiqués dans l'application. Nous ne garantissons pas une disponibilité permanente ni l'absence d'erreurs.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '10. Résiliation',
+                  title: '10. Limitation de Responsabilité',
                   content: '''
-Nous pouvons résilier votre compte si :
-• Vous violez ces conditions d'utilisation
-• Vous utilisez l'application de manière frauduleuse
-• Vous ne respectez pas les droits d'auteur
-• Votre comportement nuit à d'autres utilisateurs
-
-Vous pouvez résilier votre compte à tout moment depuis les paramètres.
+Muhtasari+ est fourni en l'état. Nous ne garantissons pas l'exactitude de tous les contenus générés, l'absence d'erreurs ni la compatibilité avec tous les appareils. Dans les limites permises par la loi, notre responsabilité est limitée au montant payé pour le service concerné.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '11. Modifications des Conditions',
+                  title: '11. Résiliation',
                   content: '''
-Nous pouvons modifier ces conditions d'utilisation. Les modifications vous seront notifiées par :
-• E-mail
-• Notification dans l'application
-• Publication sur notre site web
-
-Les modifications prennent effet 7 jours après notification.
+Vous pouvez supprimer votre compte à tout moment depuis les paramètres. Nous pouvons suspendre ou résilier un compte en cas de violation de ces conditions, de fraude ou d'usage nuisible au service ou à des tiers.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '12. Droit Applicable',
+                  title: '12. Modifications des Conditions',
                   content: '''
-Ces conditions sont régies par le droit congolais. Tout litige sera soumis aux tribunaux compétents de la République Démocratique du Congo.
-
-En cas de litige, nous privilégions une résolution à l'amiable.
+Nous pouvons modifier ces conditions pour refléter l'évolution du service. Les modifications sont notifiées par e-mail, notification dans l'application ou publication sur notre site. Elles prennent effet 7 jours après notification, sauf obligation légale contraire.
                   ''',
                 ),
-                
+
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '13. Contact',
+                  title: '13. Droit Applicable',
+                  content: '''
+Ces conditions sont régies par le droit congolais. Tout litige sera soumis aux tribunaux compétents de la République Démocratique du Congo, après tentative de résolution amiable.
+                  ''',
+                ),
+
+                _buildSection(
+                  textColor: theme.colorScheme.onSurface,
+                  title: '14. Contact',
                   content: '''
 Pour toute question concernant ces conditions :
 • E-mail : jeyyeta01@gmail.com
 • Téléphone : 0996816806
 • Site web : www.resumeplus.org
-
-Nous sommes à votre disposition pour clarifier ces conditions.
                   ''',
                 ),
-                
+
                 const SizedBox(height: 40),
-                
+
                 // Date de mise à jour
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: theme.colorScheme.outline.withOpacity(0.2)),
+                    border: Border.all(
+                        color: theme.colorScheme.outline.withOpacity(0.2)),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.info_outline, color: theme.colorScheme.primary),
+                      Icon(Icons.info_outline,
+                          color: theme.colorScheme.primary),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Dernière mise à jour : 29 Mars 2026',
+                          'Dernière mise à jour : 14 décembre 2026',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurface.withOpacity(0.7),
                           ),
@@ -261,7 +195,7 @@ Nous sommes à votre disposition pour clarifier ces conditions.
                     ],
                   ),
                 ),
-                
+
                 const SizedBox(height: 40),
               ]),
             ),

@@ -40,7 +40,11 @@ class AboutScreen extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                  colors: [
+                    AppTheme.primaryBlueDark,
+                    AppTheme.primaryBlue,
+                    AppTheme.primaryBlueLight
+                  ],
                 ),
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(24),
@@ -61,7 +65,8 @@ class AboutScreen extends StatelessWidget {
                           color: Colors.white.withOpacity(0.2),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.menu_book_rounded, size: 38, color: Colors.white),
+                        child: const Icon(Icons.menu_book_rounded,
+                            size: 38, color: Colors.white),
                       ),
                       const SizedBox(height: 10),
                       const Text(
@@ -83,7 +88,8 @@ class AboutScreen extends StatelessWidget {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.public_rounded, size: 14, color: Colors.white70),
+                            Icon(Icons.public_rounded,
+                                size: 14, color: Colors.white70),
                             SizedBox(width: 4),
                             Text(
                               'www.resumeplus.org',
@@ -114,12 +120,13 @@ class AboutScreen extends StatelessWidget {
                 theme: theme,
                 icon: Icons.lightbulb_rounded,
                 iconColor: const Color(0xFFFFC107),
-                title: "Objectif de l'application",
+                title: "Votre espace personnel d'apprentissage",
                 child: _buildParagraph(
                   theme,
-                  "Muhtasari+ est une application mobile intelligente conçue pour les étudiants et les chargés de promotion. "
-                  "Elle exploite l'intelligence artificielle pour transformer automatiquement vos enregistrements audio de cours en résumés textuels clairs, "
-                  "accessibles à tous et enrichis de quiz interactifs.",
+                  "Muhtasari+ est un assistant personnel d'étude. Chaque utilisateur crée librement ses propres cours, "
+                  "enregistre ou importe ses enseignements, les fait transcrire automatiquement, puis obtient des "
+                  "résumés structurés et des QCM pour réviser. Vos contenus personnels restent sur votre appareil et "
+                  "peuvent être sauvegardés dans une archive chiffrée de bout en bout.",
                 ),
               ),
 
@@ -131,14 +138,30 @@ class AboutScreen extends StatelessWidget {
                 title: 'Comment ça fonctionne',
                 child: Column(
                   children: [
-                    _buildStep(theme, '1', Icons.mic_rounded, 'Enregistrement audio',
-                        'Un cours est enregistré en audio sur le terrain.'),
-                    _buildStep(theme, '2', Icons.graphic_eq_rounded, 'Transcription par l\'IA',
-                        'L\'intelligence artificielle transcrit l\'audio en texte et génère un résumé structuré et concis.'),
-                    _buildStep(theme, '3', Icons.verified_rounded, 'Validation par le CP',
-                        'Le Chargé de Promotion vérifie et valide le résumé avant sa publication.'),
-                    _buildStep(theme, '4', Icons.auto_stories_rounded, 'Lecture & Quiz',
-                        'Les étudiants lisent ou écoutent les résumés via la synthèse vocale et s\'évaluent avec des quiz générés par l\'IA.',
+                    _buildStep(
+                        theme,
+                        '1',
+                        Icons.library_books_rounded,
+                        'Créez vos cours',
+                        'Ajoutez vos cours personnels et vos référentiels (université, filière, promotion) librement, sans validation préalable.'),
+                    _buildStep(
+                        theme,
+                        '2',
+                        Icons.mic_rounded,
+                        'Enregistrez ou importez un audio',
+                        'Capturez un cours ou importez un fichier audio existant depuis votre téléphone.'),
+                    _buildStep(
+                        theme,
+                        '3',
+                        Icons.graphic_eq_rounded,
+                        'Transcription et résumé',
+                        "Le serveur transcrit l'audio avec Deepgram puis génère un résumé et des QCM avec l'intelligence artificielle."),
+                    _buildStep(
+                        theme,
+                        '4',
+                        Icons.auto_stories_rounded,
+                        'Révisez sur votre appareil',
+                        'Résumés, QCM, réponses et tentatives sont enregistrés localement pour être consultés même hors ligne.',
                         isLast: true),
                   ],
                 ),
@@ -154,92 +177,68 @@ class AboutScreen extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    _buildFeatureChip(theme, Icons.graphic_eq_rounded, 'Audio → Résumé IA'),
-                    _buildFeatureChip(theme, Icons.volume_up_rounded, 'Lecture vocale (TTS)'),
-                    _buildFeatureChip(theme, Icons.shopping_cart_rounded, 'Marketplace résumés'),
-                    _buildFeatureChip(theme, Icons.quiz_rounded, 'Quiz interactifs'),
-                    _buildFeatureChip(theme, Icons.notifications_rounded, 'Notifications push'),
-                    _buildFeatureChip(theme, Icons.card_membership_rounded, 'Abonnements'),
-                    _buildFeatureChip(theme, Icons.dark_mode_rounded, 'Mode sombre'),
-                    _buildFeatureChip(theme, Icons.lock_rounded, 'Sécurité des données'),
+                    _buildFeatureChip(theme, Icons.library_books_rounded,
+                        'Cours personnels locaux'),
+                    _buildFeatureChip(theme, Icons.mic_rounded,
+                        'Enregistrement & import audio'),
+                    _buildFeatureChip(theme, Icons.graphic_eq_rounded,
+                        'Transcription automatique'),
+                    _buildFeatureChip(theme, Icons.summarize_rounded,
+                        'Résumés structurés par IA'),
+                    _buildFeatureChip(theme, Icons.quiz_rounded,
+                        'QCM et tentatives hors ligne'),
+                    _buildFeatureChip(theme, Icons.card_membership_rounded,
+                        'Abonnements & quotas'),
+                    _buildFeatureChip(theme, Icons.backup_rounded,
+                        'Sauvegarde chiffrée E2EE'),
+                    _buildFeatureChip(theme, Icons.stop_circle_outlined,
+                        'Arrêt et relance des traitements'),
                   ],
                 ),
               ),
 
-              // ── Guide CP ──────────────────────────────────────────────────
+              // ── Parcours personnel ─────────────────────────────────────────
               _buildSection(
                 theme: theme,
-                icon: Icons.admin_panel_settings_rounded,
-                iconColor: const Color(0xFF2196F3),
-                title: 'Guide — Chargé de Promotion (CP)',
-                child: Column(
-                  children: [
-                    _buildRoleBanner(
-                      theme,
-                      color: const Color(0xFF2196F3),
-                      label: 'Rôle : Chargé de Promotion',
-                      subtitle: 'Vous gérez et publiez les résumés de votre promotion.',
-                    ),
-                    const SizedBox(height: 14),
-                    _buildGuideItem(theme, Icons.upload_file_rounded,
-                        'Soumettre un enregistrement',
-                        'Depuis l\'accueil, appuyez sur le bouton d\'enregistrement, importez votre fichier audio et soumettez-le. '
-                        'L\'IA génère automatiquement un résumé en quelques instants.'),
-                    _buildGuideItem(theme, Icons.rule_rounded,
-                        'Valider les résumés',
-                        'Dans l\'onglet "Validation" de la barre de navigation, retrouvez tous les résumés en attente. '
-                        'Lisez-les, corrigez si nécessaire, puis validez pour les rendre accessibles aux étudiants.'),
-                    _buildGuideItem(theme, Icons.notifications_active_rounded,
-                        'Recevoir des notifications',
-                        'Vous êtes notifié automatiquement lorsqu\'un nouveau résumé est généré pour votre promotion et lorsqu\'un étudiant achète un résumé.'),
-                    _buildGuideItem(theme, Icons.bar_chart_rounded,
-                        'Suivre votre tableau de bord',
-                        'Consultez les badges de la barre de navigation pour suivre le nombre de résumés en attente de validation.',
-                        isLast: true),
-                  ],
-                ),
-              ),
-
-              // ── Guide Étudiant ─────────────────────────────────────────────
-              _buildSection(
-                theme: theme,
-                icon: Icons.school_rounded,
+                icon: Icons.person_rounded,
                 iconColor: const Color(0xFF4CAF50),
-                title: 'Guide — Étudiant',
+                title: 'Votre parcours personnel',
                 child: Column(
                   children: [
                     _buildRoleBanner(
                       theme,
                       color: const Color(0xFF4CAF50),
-                      label: 'Rôle : Utilisateur / Étudiant',
-                      subtitle: 'Vous accédez aux résumés validés et vous évaluez avec des quiz.',
+                      label: 'Fonctionnement personnel',
+                      subtitle:
+                          'Vous créez, traitez et conservez vos propres contenus.',
                     ),
                     const SizedBox(height: 14),
-                    _buildGuideItem(theme, Icons.home_rounded,
-                        'Parcourir les résumés',
-                        'Depuis l\'onglet "Accueil", consultez tous les résumés validés de votre promotion, '
-                        'filtrables par matière et triés par date.'),
-                    _buildGuideItem(theme, Icons.volume_up_rounded,
-                        'Écouter un résumé (TTS)',
-                        'Ouvrez un résumé et appuyez sur le bouton de lecture pour l\'écouter grâce à la synthèse vocale. '
-                        'Vous pouvez mettre en pause, reprendre et ajuster la vitesse de lecture.'),
-                    _buildGuideItem(theme, Icons.shopping_cart_rounded,
-                        'Acheter un résumé',
-                        'Dans l\'onglet "Découvrir", retrouvez des résumés supplémentaires disponibles à l\'achat. '
-                        'Payez via Mobile Money ou vos points accumulés.'),
-                    _buildGuideItem(theme, Icons.quiz_rounded,
-                        'Faire des exercices & quiz',
-                        'Dans l\'onglet "Exercices", accédez aux quiz générés par l\'IA pour tester vos connaissances '
-                        'sur les cours déjà résumés.'),
-                    _buildGuideItem(theme, Icons.card_membership_rounded,
-                        'Gérer son abonnement',
-                        'Dans "Paramètres → Abonnement", souscrivez à un plan pour débloquer l\'accès illimité '
-                        'aux résumés premium et à tous les quiz.',
+                    _buildGuideItem(
+                        theme,
+                        Icons.add_circle_outline_rounded,
+                        'Créer un cours',
+                        "Depuis l'accueil, appuyez sur le bouton « + » puis créez un cours personnel. Il est enregistré dans l'application et apparaît immédiatement dans votre espace."),
+                    _buildGuideItem(
+                        theme,
+                        Icons.mic_none_rounded,
+                        'Enregistrer ou importer un audio',
+                        "Choisissez votre cours, enregistrez la séance ou importez un fichier audio, puis lancez l'envoi. Le suivi du traitement est accessible par l'icône microphone."),
+                    _buildGuideItem(
+                        theme,
+                        Icons.quiz_outlined,
+                        'Résumés et QCM',
+                        'Une fois le résumé généré, lisez-le et lancez les QCM Facile, Moyen ou Difficile. Les QCM téléchargés restent utilisables hors ligne avec leur correction.'),
+                    _buildGuideItem(
+                        theme,
+                        Icons.backup_outlined,
+                        'Sauvegarder et restaurer',
+                        'Depuis Paramètres → Sécurité du compte / Coffre, déclenchez une sauvegarde chiffrée. Sur un nouvel appareil, utilisez votre moyen de récupération pour restaurer vos données.',
                         isLast: true),
                   ],
                 ),
               ),
 
+              // ── Contact ───────────────────────────────────────────────────
               // ── Contact ───────────────────────────────────────────────────
               _buildSection(
                 theme: theme,
@@ -257,11 +256,16 @@ class AboutScreen extends StatelessWidget {
                       onTap: _openWebsite,
                     ),
                     const SizedBox(height: 8),
-                    _buildContactRow(theme, Icons.email_rounded, 'Email', 'jeyyeta01@gmail.com'),
+                    _buildContactRow(theme, Icons.email_rounded, 'Email',
+                        'jeyyeta01@gmail.com'),
                     const SizedBox(height: 8),
-                    _buildContactRow(theme, Icons.phone_rounded, 'WhatsApp', '+243 996 816 806'),
+                    _buildContactRow(theme, Icons.phone_rounded, 'WhatsApp',
+                        '+243 996 816 806'),
                     const SizedBox(height: 8),
-                    _buildContactRow(theme, Icons.access_time_rounded, 'Disponibilité',
+                    _buildContactRow(
+                        theme,
+                        Icons.access_time_rounded,
+                        'Disponibilité',
                         'Lun–Ven : 8h00–17h00 · Sam : 9h00–13h00'),
                   ],
                 ),
@@ -417,8 +421,9 @@ class AboutScreen extends StatelessWidget {
                     Icon(icon, size: 16, color: AppTheme.primaryBlue),
                     const SizedBox(width: 6),
                     Text(title,
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface)),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -542,7 +547,8 @@ class AboutScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildContactRow(ThemeData theme, IconData icon, String label, String value,
+  Widget _buildContactRow(
+      ThemeData theme, IconData icon, String label, String value,
       {VoidCallback? onTap}) {
     return GestureDetector(
       onTap: onTap,
@@ -569,8 +575,10 @@ class AboutScreen extends StatelessWidget {
                           ? theme.colorScheme.primary
                           : theme.colorScheme.onSurface.withOpacity(0.7),
                       fontWeight: onTap != null ? FontWeight.w600 : null,
-                      decoration: onTap != null ? TextDecoration.underline : null,
-                      decorationColor: onTap != null ? theme.colorScheme.primary : null,
+                      decoration:
+                          onTap != null ? TextDecoration.underline : null,
+                      decorationColor:
+                          onTap != null ? theme.colorScheme.primary : null,
                     ),
                   ),
                 ],
