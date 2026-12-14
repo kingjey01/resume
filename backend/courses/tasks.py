@@ -15,6 +15,42 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
+def _traitement_annule(session_id):
+    from .models import Session
+    return Session.objects.filter(
+        pk=session_id, processing_status='cancelled').exists()
+
+
+def _finaliser_resume(session_id, summary, usage_id):
+    """Passe à 'summarized' sous verrou, sauf annulation concurrente.
+
+    Le verrou de ligne sérialise cette transition avec l'endpoint d'annulation :
+    si l'annulation a gagné, la tâche supprime le résumé produit et rembourse.
+    """
+    from django.db import transaction
+    from .models import Session
+
+    with transaction.atomic():
+        session = Session.objects.select_for_update().get(pk=session_id)
+        if session.processing_status == 'cancelled':
+            try:
+                summary.delete()
+            except Exception:
+                pass
+            session.error_message = "Traitement annulé par l'utilisateur."
+            session.save(update_fields=['error_message'])
+            if usage_id:
+                from .summary_quota import rembourser_generation
+                rembourser_generation(usage_id, 'Traitement annulé')
+            return False
+        session.processing_status = 'summarized'
+        session.processed_at = timezone.now()
+        session.error_message = None
+        session.save(update_fields=[
+            'processing_status', 'processed_at', 'error_message'])
+    return True
+
+
 def _validate_and_fix_duration(session):
     """
     Valide la durée de la session. Si audio_duration=0, re-lit via mutagen.
@@ -168,6 +204,10 @@ def generate_summary_task(self, session_id, author_user_id=None,
         logger.error(f"❌ [Celery T2] Session {session_id} introuvable")
         return {'success': False, 'error': 'Session introuvable'}
 
+    if session.processing_status == 'cancelled':
+        logger.info(f"⏹️ [Celery T2] Session {session_id} annulée — arrêt.")
+        return {'success': False, 'error': 'Traitement annulé'}
+
     # Vérifier qu'une transcription existe
     transcription = Transcription.objects.filter(
         session=session,
@@ -182,7 +222,10 @@ def generate_summary_task(self, session_id, author_user_id=None,
         logger.error(f"❌ [Celery T2] {error_msg} (session {session_id})")
         return {'success': False, 'error': error_msg}
 
-    # Mettre à jour le statut
+    # Mettre à jour le statut, sans écraser une annulation concurrente.
+    session.refresh_from_db()
+    if session.processing_status == 'cancelled' or _traitement_annule(session_id):
+        return {'success': False, 'error': 'Traitement annulé'}
     session.processing_status = 'processing'
     session.error_message = None
     session.save()
@@ -196,6 +239,9 @@ def generate_summary_task(self, session_id, author_user_id=None,
             logger.warning(f"⚠️ [Celery T2] Utilisateur {author_user_id} introuvable")
 
     # Étape 2 : Génération du résumé
+    if _traitement_annule(session_id):
+        logger.info(f"⏹️ [Celery T2] Session {session_id} annulée avant le résumé.")
+        return {'success': False, 'error': 'Traitement annulé'}
     try:
         summary_result = audio_processor._step2_generate_summary(
             transcription=transcription,
@@ -210,11 +256,9 @@ def generate_summary_task(self, session_id, author_user_id=None,
         if not summary:
             raise Exception('Échec de la génération du résumé (résultat vide)')
         
-        # Succès total
-        session.processing_status = 'summarized'
-        session.processed_at = timezone.now()
-        session.error_message = None
-        session.save()
+        if not _finaliser_resume(session_id, summary, summary_usage_id):
+            logger.info(f"⏹️ Annulation gagnée après génération session {session_id}")
+            return {'success': False, 'error': 'Traitement annulé'}
 
         if summary_usage_id:
             from .summary_quota import finaliser_generation
@@ -236,6 +280,9 @@ def generate_summary_task(self, session_id, author_user_id=None,
     except Exception as exc:
         logger.error(f"❌ [Celery T2] Erreur résumé session {session_id}: {exc}")
         session.refresh_from_db()
+        if session.processing_status == 'cancelled' or _traitement_annule(session_id):
+            logger.info(f"⏹️ [Celery T2] Session {session_id} annulée — pas de retry.")
+            return {'success': False, 'error': 'Traitement annulé'}
         # On garde 'transcribed' si la transcription existe déjà
         if transcription:
             session.processing_status = 'transcribed'
@@ -270,6 +317,10 @@ def process_audio_session_task(self, session_id, author_user_id=None,
         logger.error(f"❌ [Celery] Session {session_id} introuvable")
         return {'success': False, 'error': 'Session introuvable'}
 
+    if session.processing_status == 'cancelled':
+        logger.info(f"⏹️ [Celery] Session {session_id} annulée — arrêt.")
+        return {'success': False, 'error': 'Traitement annulé'}
+
     # Valider la durée
     duration_seconds, duration_source, error_msg = _validate_and_fix_duration(session)
     if error_msg:
@@ -279,7 +330,10 @@ def process_audio_session_task(self, session_id, author_user_id=None,
         logger.warning(f"⚠️ [Celery] Session {session_id} rejetée: {error_msg}")
         return {'success': False, 'error': error_msg}
 
-    # Passer en statut "processing"
+    # Passer en statut "processing", sauf annulation concurrente.
+    session.refresh_from_db()
+    if session.processing_status == 'cancelled' or _traitement_annule(session_id):
+        return {'success': False, 'error': 'Traitement annulé'}
     session.processing_status = 'processing'
     session.submitted_at = timezone.now()
     session.error_message = None
@@ -320,15 +374,29 @@ def process_audio_session_task(self, session_id, author_user_id=None,
         if not transcription:
             raise Exception('Échec de la transcription audio (résultat vide)')
         
-        # Statut intermédiaire
+        # Statut intermédiaire — ne jamais écraser une annulation concurrente.
+        session.refresh_from_db()
+        if session.processing_status == 'cancelled' or _traitement_annule(session_id):
+            logger.info(f"⏹️ [Celery] Annulation pendant la transcription {session_id}")
+            if session.processing_status != 'cancelled':
+                session.processing_status = 'cancelled'
+                session.error_message = "Traitement annulé par l'utilisateur."
+                session.save(update_fields=['processing_status', 'error_message'])
+            if summary_usage_id:
+                from .summary_quota import rembourser_generation
+                rembourser_generation(summary_usage_id, 'Traitement annulé')
+            return {'success': False, 'error': 'Traitement annulé'}
         session.processing_status = 'transcribed'
         session.error_message = None
         session.save()
         logger.info(f"✅ [Celery] Étape 1/2 terminée: Transcription #{transcription.id}")
-        
+
     except Exception as exc:
         logger.error(f"❌ [Celery] Erreur étape 1 (transcription) session {session_id}: {exc}")
         session.refresh_from_db()
+        if session.processing_status == 'cancelled' or _traitement_annule(session_id):
+            logger.info(f"⏹️ [Celery] Session {session_id} annulée — pas de retry.")
+            return {'success': False, 'error': 'Traitement annulé'}
         session.processing_status = 'failed'
         session.error_message = f'Erreur transcription: {str(exc)}'
         session.save()
@@ -343,6 +411,9 @@ def process_audio_session_task(self, session_id, author_user_id=None,
     # ========================================
     # ÉTAPE 2 : GÉNÉRATION DU RÉSUMÉ (DeepSeek)
     # ========================================
+    if _traitement_annule(session_id):
+        logger.info(f"⏹️ [Celery] Session {session_id} annulée avant le résumé.")
+        return {'success': False, 'error': 'Traitement annulé'}
     try:
         logger.info(f"📝 [Celery] Étape 2/2 : Résumé session {session_id}...")
         summary_result = audio_processor._step2_generate_summary(
@@ -358,11 +429,9 @@ def process_audio_session_task(self, session_id, author_user_id=None,
         if not summary:
             raise Exception('Échec de la génération du résumé (résultat vide)')
         
-        # Succès total
-        session.processing_status = 'summarized'
-        session.processed_at = timezone.now()
-        session.error_message = None
-        session.save()
+        if not _finaliser_resume(session_id, summary, summary_usage_id):
+            logger.info(f"⏹️ Annulation gagnée après génération session {session_id}")
+            return {'success': False, 'error': 'Traitement annulé'}
 
         if summary_usage_id:
             from .summary_quota import finaliser_generation
@@ -399,6 +468,9 @@ def process_audio_session_task(self, session_id, author_user_id=None,
     except Exception as exc:
         logger.error(f"❌ [Celery] Erreur étape 2 (résumé) session {session_id}: {exc}")
         session.refresh_from_db()
+        if session.processing_status == 'cancelled' or _traitement_annule(session_id):
+            logger.info(f"⏹️ [Celery] Session {session_id} annulée — pas de retry.")
+            return {'success': False, 'error': 'Traitement annulé'}
         # La transcription a réussi, on garde ce statut intermédiaire
         session.processing_status = 'transcribed'
         session.error_message = f'Transcription OK, erreur résumé: {str(exc)}. Vous pouvez réessayer.'

@@ -10,7 +10,8 @@ class SummaryCard extends ConsumerWidget {
   final Summary summary;
   final bool showAuthorBadge;
 
-  const SummaryCard({super.key, required this.summary, this.showAuthorBadge = false});
+  const SummaryCard(
+      {super.key, required this.summary, this.showAuthorBadge = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,7 +28,8 @@ class SummaryCard extends ConsumerWidget {
     );
   }
 
-  Widget _buildCardContent(BuildContext context, ThemeData theme, bool isNarrow, bool isSeen) {
+  Widget _buildCardContent(
+      BuildContext context, ThemeData theme, bool isNarrow, bool isSeen) {
     final isDark = theme.brightness == Brightness.dark;
 
     return AnimatedContainer(
@@ -69,8 +71,8 @@ class SummaryCard extends ConsumerWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      AppTheme.primaryBlue.withValues(alpha:0.08),
-                      AppTheme.accentBlue.withValues(alpha:0.12),
+                      AppTheme.primaryBlue.withValues(alpha: 0.08),
+                      AppTheme.accentBlue.withValues(alpha: 0.12),
                     ],
                   ),
                 ),
@@ -81,7 +83,8 @@ class SummaryCard extends ConsumerWidget {
                           ? Image.network(
                               summary.imageUrl,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => _buildPlaceholder(),
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _buildPlaceholder(),
                             )
                           : _buildPlaceholder(),
                     ),
@@ -90,25 +93,31 @@ class SummaryCard extends ConsumerWidget {
                         top: 6,
                         right: 6,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 3),
                           decoration: BoxDecoration(
                             color: summary.isAiGenerated
-                                ? const Color(0xFF7C3AED).withValues(alpha:0.9)
-                                : AppTheme.primaryBlue.withValues(alpha:0.9),
+                                ? const Color(0xFF7C3AED).withValues(alpha: 0.9)
+                                : AppTheme.primaryBlue.withValues(alpha: 0.9),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                summary.isAiGenerated ? Icons.smart_toy_rounded : Icons.person_rounded,
+                                summary.isAiGenerated
+                                    ? Icons.smart_toy_rounded
+                                    : Icons.person_rounded,
                                 size: 10,
                                 color: Colors.white,
                               ),
                               const SizedBox(width: 3),
                               Text(
                                 summary.isAiGenerated ? 'IA' : 'CP',
-                                style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700),
                               ),
                             ],
                           ),
@@ -164,7 +173,8 @@ class SummaryCard extends ConsumerWidget {
                     Text(
                       summary.subject,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha:0.6),
+                        color:
+                            theme.colorScheme.onSurface.withValues(alpha: 0.6),
                         fontSize: 11,
                       ),
                       maxLines: 1,
@@ -202,23 +212,22 @@ class SummaryCard extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
         const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: summary.isFree
-                ? AppTheme.success.withValues(alpha: 0.1)
-                : AppTheme.primaryBlue.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            summary.isFree ? 'Gratuit' : '${summary.price.toStringAsFixed(0)} FC',
-            style: TextStyle(
-              color: summary.isFree ? AppTheme.success : AppTheme.primaryBlue,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+        if (!summary.isFree)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryBlue.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${summary.price.toStringAsFixed(0)} FC',
+              style: const TextStyle(
+                color: AppTheme.primaryBlue,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 2),
         Text(
           DateFormat('dd/MM/yyyy').format(summary.createdAt),
@@ -250,7 +259,9 @@ class SummaryCard extends ConsumerWidget {
         if (summary.professorName.isNotEmpty) ...[
           Row(
             children: [
-              Icon(Icons.school_rounded, size: 12, color: const Color(0xFF9C27B0).withValues(alpha: 0.8)),
+              Icon(Icons.school_rounded,
+                  size: 12,
+                  color: const Color(0xFF9C27B0).withValues(alpha: 0.8)),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
@@ -271,26 +282,27 @@ class SummaryCard extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: summary.isFree
-                    ? AppTheme.success.withValues(alpha: 0.1)
-                    : AppTheme.primaryBlue.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                summary.isFree ? 'Gratuit' : '${summary.price.toStringAsFixed(0)} FC',
-                style: TextStyle(
-                  color: summary.isFree ? AppTheme.success : AppTheme.primaryBlue,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+            if (!summary.isFree)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryBlue.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${summary.price.toStringAsFixed(0)} FC',
+                  style: const TextStyle(
+                    color: AppTheme.primaryBlue,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
             Row(
               children: [
-                Icon(Icons.calendar_today_rounded, size: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.45)),
+                Icon(Icons.calendar_today_rounded,
+                    size: 11,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.45)),
                 const SizedBox(width: 3),
                 Text(
                   DateFormat('dd/MM/yyyy').format(summary.createdAt),
@@ -307,7 +319,9 @@ class SummaryCard extends ConsumerWidget {
         const SizedBox(height: 4),
         Row(
           children: [
-            Icon(Icons.person_outline_rounded, size: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.45)),
+            Icon(Icons.person_outline_rounded,
+                size: 12,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.45)),
             const SizedBox(width: 3),
             Flexible(
               child: Text(
@@ -332,12 +346,13 @@ class SummaryCard extends ConsumerWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.menu_book_rounded, size: 32, color: AppTheme.primaryBlue.withValues(alpha:0.4)),
+          Icon(Icons.menu_book_rounded,
+              size: 32, color: AppTheme.primaryBlue.withValues(alpha: 0.4)),
           const SizedBox(height: 4),
           Text(
             'Résumé',
             style: TextStyle(
-              color: AppTheme.primaryBlue.withValues(alpha:0.4),
+              color: AppTheme.primaryBlue.withValues(alpha: 0.4),
               fontSize: 11,
               fontWeight: FontWeight.w500,
             ),

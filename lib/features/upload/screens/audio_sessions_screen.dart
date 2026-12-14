@@ -500,6 +500,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
         return Colors.teal;
       case 'summarized':
         return Colors.green;
+      case 'cancelled':
+        return Colors.blueGrey;
       case 'failed':
         return Colors.red;
       default:
@@ -518,6 +520,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
         return Icons.text_snippet;
       case 'summarized':
         return Icons.check_circle;
+      case 'cancelled':
+        return Icons.stop_circle_outlined;
       case 'failed':
         return Icons.error;
       default:
@@ -1098,6 +1102,39 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     }
   }
 
+  Future<void> _annulerSession(int sessionId) async {
+    final confirme = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Arrêter le traitement ?'),
+        content: const Text(
+          'La transcription ou la génération du résumé en cours sera '
+          'interrompue. Le quota réservé sera restitué.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Continuer'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.error),
+            child: const Text('Arrêter'),
+          ),
+        ],
+      ),
+    );
+    if (confirme != true) return;
+    try {
+      await _apiService.annulerSessionAudio(sessionId);
+      if (!mounted) return;
+      await _loadSessions();
+      SnackbarService.show('Traitement annulé.');
+    } catch (e) {
+      SnackbarService.show('Annulation impossible : $e', isError: true);
+    }
+  }
+
   String _formatBytes(int? bytes) {
     if (bytes == null || bytes <= 0) return 'Taille inconnue';
     const units = ['o', 'Ko', 'Mo', 'Go'];
@@ -1409,8 +1446,6 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     final hasTranscription = session['has_ai_summary'] == true;
     final duration = session['audio_duration_formatted'] as String? ?? '00:00';
     final errorMessage = session['error_message'] as String?;
-    final audioUrl =
-        (session['secure_audio_url'] ?? session['audio_file'] ?? '').toString();
 
     final canTranscribe = (status == 'pending' ||
             status == 'failed' ||
@@ -1432,6 +1467,7 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 40,
@@ -1450,13 +1486,18 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                     children: [
                       Text(
                         session['course_name'] ?? 'Session audio',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                             color: Theme.of(context).colorScheme.onSurface),
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         'Prof: ${_getProfesseurName(session)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             color: Theme.of(context)
                                 .colorScheme
@@ -1467,44 +1508,38 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                     ],
                   ),
                 ),
-                if (kIsWeb && audioUrl.isNotEmpty)
-                  IconButton(
-                    tooltip: _currentPlayingUrl == audioUrl && _isPlaying
-                        ? 'Mettre en pause'
-                        : _currentPlayingUrl == audioUrl && _isPaused
-                            ? 'Reprendre'
-                            : 'Écouter',
-                    onPressed: () => _playAudio(audioUrl),
-                    icon: Icon(
-                      _currentPlayingUrl == audioUrl && _isPlaying
-                          ? Icons.pause_circle_rounded
-                          : _currentPlayingUrl == audioUrl && _isPaused
-                              ? Icons.play_circle_rounded
-                              : Icons.play_circle_outline_rounded,
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Flexible(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _getStatusColor(status).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    color: AppTheme.primaryBlue,
-                  ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _getStatusColor(status).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(_getStatusIcon(status),
-                          size: 12, color: _getStatusColor(status)),
-                      const SizedBox(width: 4),
-                      Text(
-                        _getStatusLabel(status),
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: _getStatusColor(status),
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_getStatusIcon(status),
+                            size: 12, color: _getStatusColor(status)),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            _getStatusLabel(status),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: _getStatusColor(status),
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1623,7 +1658,8 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
               ),
             ],
 
-            if (errorMessage != null && status == 'failed') ...[
+            if (errorMessage != null &&
+                (status == 'failed' || status == 'cancelled')) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -1633,14 +1669,23 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline,
-                        color: AppTheme.error, size: 18),
+                    Icon(
+                        status == 'cancelled'
+                            ? Icons.stop_circle_outlined
+                            : Icons.error_outline,
+                        color: status == 'cancelled'
+                            ? Colors.blueGrey
+                            : AppTheme.error,
+                        size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         errorMessage,
-                        style: const TextStyle(
-                            color: AppTheme.error, fontSize: 12),
+                        style: TextStyle(
+                            color: status == 'cancelled'
+                                ? Colors.blueGrey
+                                : AppTheme.error,
+                            fontSize: 12),
                       ),
                     ),
                   ],
@@ -1656,12 +1701,9 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                 // « En échec » : les deux états où le serveur l'autorise. Une
                 // transcription en cours ou un enregistrement déjà traité ne se
                 // suppriment pas d'un glissement de doigt.
-                if (sessionId != null &&
-                    (status == 'pending' || status == 'failed'))
+                if (sessionId != null && status != 'processing')
                   OutlinedButton(
-                    onPressed: isProcessing
-                        ? null
-                        : () => _supprimerSession(session, sessionId),
+                    onPressed: () => _supprimerSession(session, sessionId),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.error,
                       side: BorderSide(color: AppTheme.error.withOpacity(0.6)),
@@ -1673,23 +1715,30 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
                     child: const Icon(Icons.delete_outline_rounded, size: 18),
                   ),
 
-                if (status == 'pending' || status == 'processing')
+                if (sessionId != null &&
+                    (status == 'pending' ||
+                        status == 'processing' ||
+                        status == 'transcribed'))
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: null,
-                      icon: const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white)),
-                      label: Text(status == 'processing'
-                          ? 'Traitement en cours...'
-                          : 'En attente...'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryBlue,
-                        disabledBackgroundColor:
-                            AppTheme.primaryBlue.withOpacity(0.6),
-                        disabledForegroundColor: Colors.white70,
+                    child: OutlinedButton.icon(
+                      onPressed: isProcessing
+                          ? null
+                          : () => _annulerSession(sessionId),
+                      icon: isProcessing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.stop_circle_outlined, size: 18),
+                      label: Text(
+                        isProcessing
+                            ? 'Annulation...'
+                            : 'Arrêter le traitement',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.error,
+                        side:
+                            BorderSide(color: AppTheme.error.withOpacity(0.6)),
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         shape: RoundedRectangleBorder(

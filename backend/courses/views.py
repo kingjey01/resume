@@ -1914,22 +1914,31 @@ def supprimer_session_audio(request, session_id):
 
     base = Session.objects.all()
     if not profile.is_admin:
-        base = base.filter(
-            course__universites=profile.universite,
-            course__promotions=profile.promotion,
-            course__filieres=profile.filiere,
-        )
+        acces = Q(course__scope='personal', course__owner=request.user)
+        if profile.groupe != 'ETUDIANT':
+            acces |= Q(
+                course__universites=profile.universite,
+                course__promotions=profile.promotion,
+                course__filieres=profile.filiere,
+            )
+        base = base.filter(acces)
     session = base.filter(id=session_id).distinct().first()
 
     if session is None:
         return Response({'error': 'Enregistrement introuvable.'},
                         status=status.HTTP_404_NOT_FOUND)
 
-    if session.processing_status not in ('pending', 'failed'):
+    if session.processing_status == 'processing':
         return Response({
-            'error': "Seul un enregistrement « En attente » ou « En échec » peut "
-                     "être supprimé. Celui-ci est en cours de traitement ou déjà "
-                     "traité."
+            'error': "Arrêtez d'abord le traitement avant de supprimer cet "
+                     "enregistrement."
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    if (session.course.scope != 'personal'
+            and session.processing_status not in ('pending', 'failed', 'cancelled')):
+        return Response({
+            'error': "Cet enregistrement du catalogue partagé ne peut être "
+                     "supprimé qu'en attente, en échec ou annulé."
         }, status=status.HTTP_400_BAD_REQUEST)
 
     try:
@@ -3187,3 +3196,57 @@ def resolve_professor_view(request):
             }
         })
     return Response({'found': False, 'professor': None})
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def cancel_audio_session(request, session_id):
+    """Annule un traitement encore en attente, en cours ou transcrit.
+
+    Le statut est écrit sous verrou ; la tâche Celery vérifie ce statut avant
+    de finaliser et ne peut donc pas produire un résumé après l'annulation.
+    Le quota réservé est remboursé.
+    """
+    from django.db import transaction
+    try:
+        profile = request.user.profile
+    except Exception:
+        return Response({'error': 'Profil introuvable.'}, status=403)
+
+    with transaction.atomic():
+        acces = Q(course__scope='personal', course__owner=request.user)
+        if profile.is_admin:
+            acces = Q()
+        elif profile.groupe != 'ETUDIANT':
+            acces |= Q(
+                course__universites=profile.universite,
+                course__promotions=profile.promotion,
+                course__filieres=profile.filiere,
+                course__is_archived=False,
+            )
+        session = Session.objects.select_for_update().filter(
+            Q(id=session_id) & acces).distinct().first()
+        if session is None:
+            return Response({'error': 'Enregistrement introuvable.'}, status=404)
+        if session.processing_status == 'cancelled':
+            return Response({'success': True, 'processing_status': 'cancelled',
+                             'message': 'Traitement déjà annulé.'})
+        if session.processing_status not in ('pending', 'processing', 'transcribed'):
+            return Response({
+                'error': "Ce traitement ne peut plus être annulé."
+            }, status=400)
+
+        session.processing_status = 'cancelled'
+        session.error_message = "Traitement annulé par l'utilisateur."
+        session.save(update_fields=['processing_status', 'error_message'])
+
+        from .models import SummaryGenerationUsage
+        from .summary_quota import rembourser_generation
+        for usage in SummaryGenerationUsage.objects.filter(
+                session=session, status='reserved'):
+            rembourser_generation(usage.id, 'Traitement annulé')
+
+    return Response({
+        'success': True,
+        'processing_status': 'cancelled',
+        'message': 'Traitement annulé.',
+    })

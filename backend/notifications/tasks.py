@@ -502,6 +502,17 @@ def notify_summary_available(self, summary_id: int, author_user_id: int = None):
       - tâche d'envoi déclenchée                 (cette fonction)
       - envoi réussi/échoué (+ raison)           (send_fcm_notification)
     """
+    # Un résumé produit juste avant une annulation ne doit pas être notifié.
+    try:
+        from courses.models import Summary
+        resume = Summary.objects.select_related('session').get(pk=summary_id)
+        if (resume.session_id
+                and resume.session.processing_status == 'cancelled'):
+            return {'sent': 0, 'reason': 'cancelled'}
+    except Summary.DoesNotExist:
+        return {'sent': 0, 'reason': 'summary_not_found'}
+
+
     logger.info(
         f'🚀 [Task] notify_summary_available DÉMARRÉ — summary_id={summary_id}, author_user_id={author_user_id}'
     )

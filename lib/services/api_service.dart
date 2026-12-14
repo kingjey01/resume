@@ -1500,6 +1500,19 @@ class ApiService {
   /// transcription en cours ne se supprime pas sous les pieds du traitement, et
   /// un enregistrement déjà traité porte un résumé. Le refus revient sous forme
   /// de 400 avec un message explicite, que l'appelant affiche tel quel.
+  Future<Map<String, dynamic>> annulerSessionAudio(int sessionId) async {
+    try {
+      final response = await _dio.post('/courses/sessions/$sessionId/cancel/');
+      return response.data as Map<String, dynamic>;
+    } catch (e) {
+      throw ApiException(
+        getErrorMessage(e),
+        type: ApiExceptionType.unknown,
+        originalError: e,
+      );
+    }
+  }
+
   Future<void> supprimerSessionAudio(int sessionId) async {
     try {
       await _dio.delete('/sessions/$sessionId/supprimer-audio/');

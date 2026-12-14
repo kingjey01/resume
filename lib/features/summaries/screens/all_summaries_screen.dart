@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -31,7 +30,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(_onTabChanged);
     _searchDebouncer = SearchDebouncer(
       onSearch: (query) {
@@ -57,10 +56,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   String get _tabName {
     switch (_tabController.index) {
       case 1:
-        return 'free';
-      case 2:
         return 'paid';
-      case 3:
+      case 2:
         return 'recent';
       default:
         return 'all';
@@ -114,7 +111,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
         children: [
           // Header avec gradient bleu
           Container(
-            padding: EdgeInsets.only(top: topPadding + 16, left: 20, right: 20, bottom: 0),
+            padding: EdgeInsets.only(
+                top: topPadding + 16, left: 20, right: 20, bottom: 0),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -149,7 +147,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                         _reloadForTab();
                         ref.read(purchasedSummariesProvider.notifier).refresh();
                       },
-                      icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                      icon: const Icon(Icons.refresh_rounded,
+                          color: Colors.white),
                       tooltip: 'Rafraîchir',
                     ),
                   ],
@@ -167,14 +166,20 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                         ),
                         child: TextField(
                           controller: _searchController,
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 14),
                           decoration: InputDecoration(
                             hintText: 'Rechercher des résumés...',
-                            hintStyle: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14),
-                            prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.8)),
+                            hintStyle: TextStyle(
+                                color: Colors.white.withOpacity(0.7),
+                                fontSize: 14),
+                            prefixIcon: Icon(Icons.search_rounded,
+                                color: Colors.white.withOpacity(0.8)),
                             suffixIcon: _searchDraft.isNotEmpty
                                 ? IconButton(
-                                    icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 20),
+                                    icon: Icon(Icons.close_rounded,
+                                        color: Colors.white.withOpacity(0.8),
+                                        size: 20),
                                     onPressed: () {
                                       _searchController.clear();
                                       _searchDebouncer.clear();
@@ -188,7 +193,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
                             filled: false,
                           ),
                           onChanged: _onSearchChanged,
@@ -220,7 +226,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                   ],
                 ),
                 // Chips filtres actifs
-                if (_hasActiveFilters) ...[  
+                if (_hasActiveFilters) ...[
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 28,
@@ -262,11 +268,12 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                   indicatorSize: TabBarIndicatorSize.label,
                   dividerColor: Colors.transparent,
                   tabAlignment: TabAlignment.start,
-                  labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                  labelStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                  unselectedLabelStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w500),
                   tabs: const [
                     Tab(text: 'Tous'),
-                    Tab(text: 'Gratuits'),
                     Tab(text: 'Payants'),
                     Tab(text: 'Récents'),
                   ],
@@ -281,7 +288,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
               controller: _tabController,
               children: [
                 _buildAllSummariesTab(),
-                _buildFreeSummariesTab(),
                 _buildPaidSummariesTab(),
                 _buildRecentSummariesTab(),
               ],
@@ -293,7 +299,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   }
 
   Widget _buildAllSummariesTab() => _buildFeedTab('all');
-  Widget _buildFreeSummariesTab() => _buildFeedTab('free');
   Widget _buildPaidSummariesTab() => _buildFeedTab('paid');
   Widget _buildRecentSummariesTab() => _buildFeedTab('recent');
 
@@ -317,8 +322,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                   ? _emptyStateFor(tab)
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                      itemCount:
-                          state.items.length + (state.hasMore ? 1 : 0),
+                      itemCount: state.items.length + (state.hasMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == state.items.length) {
                           return _buildLoadMore(state);
@@ -338,12 +342,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
         _filterDateRange != null;
 
     switch (tab) {
-      case 'free':
-        return _buildEmptyState(
-          icon: Icons.free_breakfast,
-          title: 'Aucun résumé gratuit',
-          subtitle: 'Les résumés gratuits apparaîtront ici',
-        );
       case 'paid':
         return _buildEmptyState(
           icon: Icons.attach_money,
@@ -388,7 +386,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
     );
   }
 
-  bool get _hasActiveFilters => _filterProfessor.isNotEmpty || _filterDateRange != null;
+  bool get _hasActiveFilters =>
+      _filterProfessor.isNotEmpty || _filterDateRange != null;
 
   Widget _buildFilterChip({
     required String label,
@@ -407,11 +406,16 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
         children: [
           Icon(icon, size: 12, color: Colors.white),
           const SizedBox(width: 4),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+          Text(label,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600)),
           const SizedBox(width: 4),
           GestureDetector(
             onTap: onRemove,
-            child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+            child:
+                const Icon(Icons.close_rounded, size: 12, color: Colors.white),
           ),
         ],
       ),
@@ -431,7 +435,9 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Container(
           padding: EdgeInsets.only(
-            left: 20, right: 20, top: 20,
+            left: 20,
+            right: 20,
+            top: 20,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
           decoration: BoxDecoration(
@@ -445,7 +451,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
               // Poignée
               Center(
                 child: Container(
-                  width: 40, height: 4,
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
                     color: theme.colorScheme.onSurface.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(2),
@@ -455,35 +462,48 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
               const SizedBox(height: 16),
               Row(
                 children: [
-                  Text('Filtres avancés', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  Text('Filtres avancés',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
                   const Spacer(),
                   if (tempProfessor.isNotEmpty || tempDateRange != null)
                     TextButton(
                       onPressed: () {
-                        setSheetState(() { tempProfessor = ''; tempDateRange = null; profController.clear(); });
+                        setSheetState(() {
+                          tempProfessor = '';
+                          tempDateRange = null;
+                          profController.clear();
+                        });
                       },
-                      child: const Text('Effacer tout', style: TextStyle(fontSize: 12)),
+                      child: const Text('Effacer tout',
+                          style: TextStyle(fontSize: 12)),
                     ),
                 ],
               ),
               const SizedBox(height: 16),
               // Filtre professeur
-              Text('Professeur', style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
+              Text('Professeur',
+                  style: theme.textTheme.labelLarge
+                      ?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               TextField(
                 controller: profController,
                 decoration: InputDecoration(
                   hintText: 'Nom du professeur...',
                   prefixIcon: const Icon(Icons.school_rounded, size: 18),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   isDense: true,
                 ),
                 onChanged: (v) => setSheetState(() => tempProfessor = v),
               ),
               const SizedBox(height: 16),
               // Filtre date
-              Text('Période', style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
+              Text('Période',
+                  style: theme.textTheme.labelLarge
+                      ?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               GestureDetector(
                 onTap: () async {
@@ -494,22 +514,27 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                     initialDateRange: tempDateRange,
                     builder: (context, child) => Theme(
                       data: Theme.of(context).copyWith(
-                        colorScheme: Theme.of(context).colorScheme.copyWith(primary: AppTheme.primaryBlue),
+                        colorScheme: Theme.of(context)
+                            .colorScheme
+                            .copyWith(primary: AppTheme.primaryBlue),
                       ),
                       child: child!,
                     ),
                   );
-                  if (picked != null) setSheetState(() => tempDateRange = picked);
+                  if (picked != null)
+                    setSheetState(() => tempDateRange = picked);
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
                     border: Border.all(color: theme.colorScheme.outline),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.calendar_today_rounded, size: 18, color: AppTheme.primaryBlue),
+                      Icon(Icons.calendar_today_rounded,
+                          size: 18, color: AppTheme.primaryBlue),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -525,8 +550,12 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                       ),
                       if (tempDateRange != null)
                         GestureDetector(
-                          onTap: () => setSheetState(() => tempDateRange = null),
-                          child: Icon(Icons.close_rounded, size: 16, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                          onTap: () =>
+                              setSheetState(() => tempDateRange = null),
+                          child: Icon(Icons.close_rounded,
+                              size: 16,
+                              color:
+                                  theme.colorScheme.onSurface.withOpacity(0.5)),
                         ),
                     ],
                   ),
@@ -549,10 +578,12 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                     backgroundColor: AppTheme.primaryBlue,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
                   ),
-                  child: const Text('Appliquer les filtres', style: TextStyle(fontWeight: FontWeight.w600)),
+                  child: const Text('Appliquer les filtres',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
               ),
             ],

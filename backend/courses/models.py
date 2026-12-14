@@ -213,6 +213,7 @@ class Session(models.Model):
         ('processing', 'En cours de traitement'),
         ('transcribed', 'Transcrit'),
         ('summarized', 'Résumé disponible'),
+        ('cancelled', 'Annulé'),
         ('failed', 'Échec'),
     ]
     

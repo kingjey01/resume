@@ -1070,9 +1070,8 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                               _fetchedAuthor ?? widget.summary.authorName;
                           final dateText = DateFormat('dd/MM/yyyy')
                               .format(widget.summary.createdAt);
-                          final priceText = widget.summary.isFree
-                              ? 'Gratuit'
-                              : '${widget.summary.price.toStringAsFixed(0)} FC';
+                          final priceText =
+                              '${widget.summary.price.toStringAsFixed(0)} FC';
 
                           final authorChip = _buildInfoChip(
                             context,
@@ -1085,28 +1084,27 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                             Icons.calendar_today_rounded,
                             dateText,
                           );
-                          // Badge prix
-                          final priceBadge = Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: widget.summary.isFree
-                                  ? AppTheme.success.withOpacity(0.1)
-                                  : theme.colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              priceText,
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: widget.summary.isFree
-                                    ? AppTheme.success
-                                    : theme.colorScheme.primary,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          );
+                          // Plus de badge pour un résumé personnel gratuit :
+                          // l'accès dépend de l'abonnement.
+                          final priceBadge = widget.summary.isFree
+                              ? const SizedBox.shrink()
+                              : Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    priceText,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      color: theme.colorScheme.primary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                );
 
                           // Largeur nécessaire pour tout aligner sur une seule ligne.
                           const chipDecoration =
@@ -1118,14 +1116,17 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                               chipDecoration +
                               _measureTextWidth(
                                   context, dateText, _chipTextStyle(theme)) +
-                              12 +
-                              _measureTextWidth(
-                                context,
-                                priceText,
-                                const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w700),
-                              ) +
-                              24; // padding horizontal du badge
+                              (widget.summary.isFree
+                                  ? 0
+                                  : 12 +
+                                      _measureTextWidth(
+                                        context,
+                                        priceText,
+                                        const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700),
+                                      ) +
+                                      24);
 
                           // Espace horizontal insuffisant → disposition en colonne.
                           if (constraints.hasBoundedWidth &&
@@ -1144,8 +1145,10 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                priceBadge,
+                                if (!widget.summary.isFree) ...[
+                                  const SizedBox(width: 12),
+                                  priceBadge,
+                                ],
                               ],
                             );
                           }
@@ -1163,8 +1166,10 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              priceBadge,
+                              if (!widget.summary.isFree) ...[
+                                const SizedBox(width: 12),
+                                priceBadge,
+                              ],
                             ],
                           );
                         },
@@ -1570,7 +1575,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                   ),
                   label: Text(
                     widget.summary.isFree
-                        ? 'Télécharger gratuitement'
+                        ? 'Télécharger'
                         : 'Voir les abonnements',
                     style: TextStyle(
                       color: theme.colorScheme.onPrimary,
@@ -1589,8 +1594,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
                     if (widget.summary.isFree) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content:
-                              Text('Téléchargement gratuit bientôt disponible'),
+                          content: Text('Téléchargement bientôt disponible'),
                           backgroundColor: AppTheme.success,
                         ),
                       );
