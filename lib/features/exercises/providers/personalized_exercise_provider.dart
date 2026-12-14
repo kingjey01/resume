@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/personalized_exercise.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════════════
 ///  STATE POUR LES EXERCICES PERSONNALISÉS
@@ -9,12 +10,12 @@ import 'package:resume_plus_clean/services/api_service.dart';
 
 enum ExerciseGenerationStatus {
   idle,
-  checking,      // Vérification existence
+  checking, // Vérification existence
   selectingDifficulty, // Modal ouvert
-  generating,    // En cours de génération (avec progress)
-  ready,         // Questions prêtes
-  submitting,    // Soumission en cours
-  completed,     // Résultats affichés
+  generating, // En cours de génération (avec progress)
+  ready, // Questions prêtes
+  submitting, // Soumission en cours
+  completed, // Résultats affichés
   error,
 }
 
@@ -67,15 +68,21 @@ class PersonalizedExerciseState {
     );
   }
 
-  bool get canStartGeneration => status == ExerciseGenerationStatus.idle || status == ExerciseGenerationStatus.error;
+  bool get canStartGeneration =>
+      status == ExerciseGenerationStatus.idle ||
+      status == ExerciseGenerationStatus.error;
   bool get isGenerating => status == ExerciseGenerationStatus.generating;
   bool get isReady => status == ExerciseGenerationStatus.ready;
-  bool get showDifficultySelector => status == ExerciseGenerationStatus.selectingDifficulty;
-  bool get isQuizInProgress => status == ExerciseGenerationStatus.ready && questions != null;
-  bool get hasResult => status == ExerciseGenerationStatus.completed && attemptResult != null;
+  bool get showDifficultySelector =>
+      status == ExerciseGenerationStatus.selectingDifficulty;
+  bool get isQuizInProgress =>
+      status == ExerciseGenerationStatus.ready && questions != null;
+  bool get hasResult =>
+      status == ExerciseGenerationStatus.completed && attemptResult != null;
 
   double get progressPercentage {
-    if (!isQuizInProgress || questions == null || questions!.isEmpty) return 0.0;
+    if (!isQuizInProgress || questions == null || questions!.isEmpty)
+      return 0.0;
     return currentAnswers.length / questions!.length;
   }
 
@@ -89,7 +96,8 @@ class PersonalizedExerciseState {
 ///  NOTIFIER
 /// ═══════════════════════════════════════════════════════════════════════════════
 
-class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseState> {
+class PersonalizedExerciseNotifier
+    extends StateNotifier<PersonalizedExerciseState> {
   PersonalizedExerciseNotifier() : super(const PersonalizedExerciseState());
 
   final ApiService _api = ApiService();
@@ -102,8 +110,10 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
   /// Vérifie si un exercice existe déjà pour ce résumé.
   /// [difficulty] (optionnel) : ne vérifie QUE ce niveau — un exercice par
   /// combinaison Utilisateur + Résumé + Niveau.
-  Future<void> checkExistingExercise(int summaryId, {String? difficulty}) async {
-    state = state.copyWith(status: ExerciseGenerationStatus.checking, isLoading: true);
+  Future<void> checkExistingExercise(int summaryId,
+      {String? difficulty}) async {
+    state = state.copyWith(
+        status: ExerciseGenerationStatus.checking, isLoading: true);
 
     try {
       final data = await _api.checkPersonalizedExercise(
@@ -136,6 +146,17 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
           );
         }
       } else {
+        // Le serveur peut avoir purgé l'exercice après archivage local.
+        final local = await PersonalContentStore.findExerciseForSummary(
+            summaryId, difficulty);
+        if (local != null) {
+          final exercise = local['exercise'] as Map<String, dynamic>?;
+          final id = (exercise?['id'] as num?)?.toInt();
+          if (id != null) {
+            await _loadExercise(id);
+            return;
+          }
+        }
         // Pas d'exercice, montrer le sélecteur de difficulté
         state = state.copyWith(
           status: ExerciseGenerationStatus.selectingDifficulty,
@@ -143,6 +164,17 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
         );
       }
     } catch (e) {
+      // Hors connexion : un QCM déjà téléchargé reste utilisable.
+      final local = await PersonalContentStore.findExerciseForSummary(
+          summaryId, difficulty);
+      if (local != null) {
+        final exercise = local['exercise'] as Map<String, dynamic>?;
+        final id = (exercise?['id'] as num?)?.toInt();
+        if (id != null) {
+          await _loadExercise(id);
+          return;
+        }
+      }
       state = state.copyWith(
         status: ExerciseGenerationStatus.error,
         errorMessage: 'Erreur lors de la vérification: $e',
@@ -157,7 +189,8 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
 
   /// Affiche le modal de sélection de difficulté
   void showDifficultySelector() {
-    state = state.copyWith(status: ExerciseGenerationStatus.selectingDifficulty);
+    state =
+        state.copyWith(status: ExerciseGenerationStatus.selectingDifficulty);
   }
 
   /// Masque le sélecteur
@@ -255,6 +288,10 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
   Future<void> _loadExercise(int exerciseId) async {
     try {
       final data = await _api.getPersonalizedExercise(exerciseId);
+      // Télécharge aussi les réponses correctes pour la correction hors ligne.
+      try {
+        await _api.exportPersonalizedExercise(exerciseId);
+      } catch (_) {}
 
       final exerciseData = data['exercise'] as Map<String, dynamic>;
       final questionsList = data['questions'] as List<dynamic>? ?? [];
@@ -290,7 +327,8 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
   /// immédiatement les questions (évite de re-vérifier et de retomber sur le
   /// sélecteur de niveau).
   Future<void> loadGeneratedExercise(int exerciseId) {
-    state = state.copyWith(status: ExerciseGenerationStatus.checking, isLoading: true);
+    state = state.copyWith(
+        status: ExerciseGenerationStatus.checking, isLoading: true);
     return _loadExercise(exerciseId);
   }
 
@@ -312,20 +350,24 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
   void nextQuestion() {
     if (state.questions == null) return;
     if (state.currentQuestionIndex < state.questions!.length - 1) {
-      state = state.copyWith(currentQuestionIndex: state.currentQuestionIndex + 1);
+      state =
+          state.copyWith(currentQuestionIndex: state.currentQuestionIndex + 1);
     }
   }
 
   /// Revient à la question précédente
   void previousQuestion() {
     if (state.currentQuestionIndex > 0) {
-      state = state.copyWith(currentQuestionIndex: state.currentQuestionIndex - 1);
+      state =
+          state.copyWith(currentQuestionIndex: state.currentQuestionIndex - 1);
     }
   }
 
   /// Va directement à une question spécifique
   void goToQuestion(int index) {
-    if (state.questions != null && index >= 0 && index < state.questions!.length) {
+    if (state.questions != null &&
+        index >= 0 &&
+        index < state.questions!.length) {
       state = state.copyWith(currentQuestionIndex: index);
     }
   }
@@ -343,7 +385,8 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
   Future<void> submitQuiz({int? timeSpentSeconds}) async {
     if (!state.isQuizComplete || state.exercise == null) return;
 
-    state = state.copyWith(status: ExerciseGenerationStatus.submitting, isLoading: true);
+    state = state.copyWith(
+        status: ExerciseGenerationStatus.submitting, isLoading: true);
 
     try {
       // Convertir les réponses au format API
@@ -365,6 +408,20 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
         isLoading: false,
       );
     } catch (e) {
+      try {
+        final data = await PersonalContentStore.submitLocally(
+          exerciseId: state.exercise!.id,
+          answers: state.currentAnswers
+              .map((key, value) => MapEntry(key.toString(), value)),
+          timeSpentSeconds: timeSpentSeconds ?? 0,
+        );
+        state = state.copyWith(
+          status: ExerciseGenerationStatus.completed,
+          attemptResult: AttemptResult.fromJson(data),
+          isLoading: false,
+        );
+        return;
+      } catch (_) {}
       state = state.copyWith(
         status: ExerciseGenerationStatus.error,
         errorMessage: 'Erreur lors de la soumission: $e',
@@ -407,8 +464,8 @@ class PersonalizedExerciseNotifier extends StateNotifier<PersonalizedExerciseSta
 ///  PROVIDERS
 /// ═══════════════════════════════════════════════════════════════════════════════
 
-final personalizedExerciseProvider =
-    StateNotifierProvider<PersonalizedExerciseNotifier, PersonalizedExerciseState>(
+final personalizedExerciseProvider = StateNotifierProvider<
+    PersonalizedExerciseNotifier, PersonalizedExerciseState>(
   (ref) => PersonalizedExerciseNotifier(),
 );
 
@@ -416,9 +473,14 @@ final personalizedExerciseProvider =
 final personalizedExerciseAttemptsProvider =
     FutureProvider.autoDispose<List<ExerciseAttempt>>((ref) async {
   final api = ApiService();
-  final data = await api.getPersonalizedExerciseAttempts();
-  final attemptsList = data['attempts'] as List<dynamic>? ?? [];
-  return attemptsList
-      .map((a) => ExerciseAttempt.fromJson(a as Map<String, dynamic>))
-      .toList();
+  try {
+    final data = await api.getPersonalizedExerciseAttempts();
+    final attemptsList = data['attempts'] as List<dynamic>? ?? [];
+    return attemptsList
+        .map((a) => ExerciseAttempt.fromJson(a as Map<String, dynamic>))
+        .toList();
+  } catch (_) {
+    final locaux = await PersonalContentStore.listAttempts();
+    return locaux.map((a) => ExerciseAttempt.fromJson(a)).toList();
+  }
 });

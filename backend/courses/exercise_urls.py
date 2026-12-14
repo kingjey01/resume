@@ -29,6 +29,7 @@ urlpatterns = [
 
     # Soumettre réponses
     path('personalized-exercises/<int:exercise_id>/submit/', personalized_exercise_views.submit_personalized_exercise_view, name='submit-personalized-exercise'),
+    path('personalized-exercises/<int:exercise_id>/local-export/', personalized_exercise_views.export_personalized_exercise_view, name='export-personalized-exercise'),
 
     # Historique des tentatives
     path('personalized-exercises/attempts/', personalized_exercise_views.get_personalized_attempts_view, name='personalized-exercise-attempts'),

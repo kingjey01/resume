@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from courses.models import (
     Course, Exercise, Session, Summary, SummaryGenerationUsage, Transcription,
+    UserPersonalizedExercise, UserPersonalizedQuestion,
 )
 from users.models import UserProfile
 
@@ -62,3 +63,18 @@ class ConfirmLocalArchiveTests(TestCase):
         response = client.post(
             f'/api/courses/sessions/{self.session.id}/confirm-local/')
         self.assertEqual(response.status_code, 404)
+
+
+    def test_export_qcm_local_contient_les_reponses(self):
+        exercice = UserPersonalizedExercise.objects.create(
+            user=self.user, summary=self.summary, difficulty='medium',
+            seed=1, status='completed', generated_by_ai=True)
+        UserPersonalizedQuestion.objects.create(
+            personalized_exercise=exercice, question_text='Q1',
+            options={'A': 'a', 'B': 'b'}, correct_answer='B',
+            explanation='explication', order=0)
+        response = self.client.get(
+            f'/api/courses/personalized-exercises/{exercice.id}/local-export/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['questions'][0]['correct_answer'], 'B')
+        self.assertIn('explanation', response.data['questions'][0])

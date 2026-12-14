@@ -53,11 +53,10 @@ Date : 2026-12-14
 
 ## Limites restantes
 
-- Le client n'appelle pas encore automatiquement `confirm-local` : il faut
-  d'abord que le parcours QCM local soit complet pour ne pas supprimer le
-  résumé serveur avant une génération QCM.
-- Les écrans QCM et tentatives n'ont pas encore de parcours 100 % hors ligne
-  (la données est stockée, l'interface interroge encore l'API en priorité).
+- Le parcours QCM local est terminé : export avec réponses, ouverture hors
+  ligne, correction et score locaux, historique des tentatives local.
+- `confirm-local` est déclenché automatiquement après le téléchargement des
+  **trois niveaux** du QCM d'un résumé personnel.
 - Les formulaires d'université/filière/promotion libres ne sont pas branchés.
 - Les cours personnels sont toujours synchronisés vers Django comme avant.
 - Aucune purge périodique automatique n'est planifiée ; l'endpoint est
@@ -66,8 +65,8 @@ Date : 2026-12-14
 
 ## Tests et déploiement
 
-- Backend : **249/249 OK** (dont `courses.test_local_archive`).
-- Flutter : **168/168 OK**.
+- Backend : **250/250 OK** (dont 3 tests `courses.test_local_archive`).
+- Flutter : **170/170 OK** (dont 2 tests de correction QCM locale).
 - Migration `courses.0042` appliquée en production.
 - Sauvegardes : `db_pre_e2ee_20261214_091638.dump`,
   `backend_pre_e2ee_20261214_091638.tar.gz`,
@@ -77,3 +76,21 @@ Date : 2026-12-14
   SHA-256 : `265cd6d6e5586c365415c02de1cc111865ad8972dfbe82ca2f9f21851de60c1e`.
 - Le worker Celery doit être redémarré pour les changements de tâches de la
   tranche précédente.
+
+
+## Parcours QCM local terminé
+
+- `GET /api/courses/personalized-exercises/<id>/local-export/` : export
+  propriétaire avec `correct_answer` et `explanation`.
+- Le client télécharge cet export après chaque chargement de QCM ; les trois
+  niveaux sont conservés dans `personal_exercises`.
+- Ouverture hors ligne : un QCM local s'ouvre sans appel API, même si le
+  serveur a purgé le résumé.
+- Correction locale (`local_qcm_scoring.dart`) : score, réponses correctes,
+  explications et résultats détaillés, sans réseau.
+- Historique des tentatives : fallback local quand l'API est indisponible.
+- Après téléchargement des **easy + medium + hard**, le client appelle
+  automatiquement `confirm-local` : le résumé, les transcriptions, les QCM et
+  l'audio serveur sont supprimés ; le quota reste historisé.
+- Tests : 250 backend, 170 Flutter.
+- PWA 1.1.44+94 ; AAB à construire.

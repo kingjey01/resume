@@ -2738,6 +2738,30 @@ class ApiService {
   /// le chronomètre de l'écran de quiz. Elle doit être envoyée par le client :
   /// côté serveur la tentative est créée à la soumission même, donc la durée
   /// calculable y est nulle. Omise, le temps enregistré reste 0.
+  Future<Map<String, dynamic>> exportPersonalizedExercise(
+      int exerciseId) async {
+    final response = await _dio.get(
+      '/courses/personalized-exercises/$exerciseId/local-export/',
+    );
+    final data = response.data as Map<String, dynamic>;
+    await PersonalContentStore.saveExercise(data);
+    // Les trois niveaux sont locaux : le serveur peut purger le contenu
+    // personnel en toute sécurité (confirmation idempotente).
+    final summaryId =
+        await PersonalContentStore.summaryIdForExercise(exerciseId);
+    if (summaryId != null &&
+        await PersonalContentStore.allDifficultiesDownloaded(summaryId)) {
+      final sessionId =
+          await PersonalContentStore.sessionIdForSummary(summaryId);
+      if (sessionId != null) {
+        try {
+          await confirmLocalArchive(sessionId);
+        } catch (_) {}
+      }
+    }
+    return data;
+  }
+
   Future<Map<String, dynamic>> submitPersonalizedExercise({
     required int exerciseId,
     required Map<String, String> answers, // {"0": "A", "1": "B", ...}

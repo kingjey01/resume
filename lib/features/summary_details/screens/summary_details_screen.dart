@@ -14,6 +14,7 @@ import 'package:resume_plus_clean/features/subscriptions/screens/subscriptions_s
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/audio_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/widgets/secure_screen_wrapper.dart';
 import 'package:resume_plus_clean/widgets/audio_player_widget.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
@@ -49,6 +50,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
   String _userRole = 'ETUDIANT'; // Par défaut étudiant
   bool _isLoadingProfile = true;
   bool _hasExerciseSubscription = false;
+  bool _hasLocalExercise = false;
   bool _isGeneratingExercise = false;
   bool _isFetchingFullSummary = false;
   dynamic _error;
@@ -142,6 +144,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
       _isActuallyPurchased = true;
     }
     _loadUserProfile();
+    _checkLocalExercise();
     _secureScreen();
     // Charger le contenu réel si besoin :
     // 1) Le contenu est un placeholder spécial __FETCH_REQUIRED__
@@ -227,6 +230,14 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
     }
   }
 
+  Future<void> _checkLocalExercise() async {
+    final local = await PersonalContentStore.findExerciseForSummary(
+        widget.summary.id, null);
+    if (mounted && local != null) {
+      setState(() => _hasLocalExercise = true);
+    }
+  }
+
   Future<void> _checkExerciseSubscription() async {
     try {
       final data = await _apiService.checkExerciseSubscription();
@@ -279,6 +290,19 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
       _showPurchaseRequiredMessage();
       return;
     }
+    // Un QCM déjà téléchargé localement s'ouvre sans réseau, même si le
+    // serveur a purgé le résumé après l'archivage local.
+    final local = await PersonalContentStore.findExerciseForSummary(
+        widget.summary.id, difficulty);
+    if (local != null) {
+      final exercise = local['exercise'] as Map<String, dynamic>?;
+      final id = (exercise?['id'] as num?)?.toInt();
+      if (id != null) {
+        _navigateToPersonalizedQuiz(difficulty: difficulty, exerciseId: id);
+        return;
+      }
+    }
+
     setState(() {
       _isGeneratingExercise = true;
       _exerciseGenerationProgress = 0.1;
@@ -1706,7 +1730,7 @@ class _SummaryDetailsScreenState extends ConsumerState<SummaryDetailsScreen>
 
   Widget _buildExerciseButton() {
     final theme = Theme.of(context);
-    final hasAccess = _hasExerciseSubscription;
+    final hasAccess = _hasExerciseSubscription || _hasLocalExercise;
 
     return Container(
       width: double.infinity,

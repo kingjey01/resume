@@ -785,3 +785,47 @@ def has_exercise_subscription(user):
     except Exception as e:
         logger.error(f"❌ Erreur vérification abonnement: {e}")
         return False
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def export_personalized_exercise_view(request, exercise_id):
+    """Export local complet d'un QCM personnel (avec réponses et explications).
+
+    Réservé au propriétaire et aux résumés personnels : il permet au téléphone
+    de corriger une tentative hors ligne après l'archivage local.
+    """
+    try:
+        exercise = UserPersonalizedExercise.objects.get(
+            id=exercise_id, user=request.user,
+            summary__scope='personal', status='completed',
+        )
+    except UserPersonalizedExercise.DoesNotExist:
+        return Response({'error': 'Exercice introuvable'}, status=404)
+
+    questions = []
+    for idx, q in enumerate(exercise.questions.all().order_by('order')):
+        questions.append({
+            'index': idx,
+            'question_text': q.question_text,
+            'options': q.options,
+            'correct_answer': q.correct_answer,
+            'explanation': q.explanation or '',
+            'code_language': q.code_language,
+            'code_block': q.code_block,
+        })
+    return Response({
+        'status': 'completed',
+        'exercise': {
+            'id': exercise.id,
+            'summary_id': exercise.summary_id,
+            'summary_title': exercise.summary.titre,
+            'difficulty': exercise.difficulty,
+            'difficulty_label': _get_difficulty_label(exercise.difficulty),
+            'questions_count': len(questions),
+            'generated_by_ai': exercise.generated_by_ai,
+            'regenerated_count': exercise.regenerated_count,
+            'created_at': exercise.created_at.isoformat(),
+        },
+        'questions': questions,
+    })
