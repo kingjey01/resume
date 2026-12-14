@@ -66,6 +66,8 @@ Date : 2026-12-14
   individuel dans les quatre rubriques et le site (hors négations explicites
   « aucune autorisation CP requise »).
 - Rendu visuel mobile/ordinateur à vérifier après publication.
+- AAB 1.1.49 (99) signé, SHA-256 :
+  `f3c609ab1ac14702f6d8b48a8687b8459d0f9d1837d0498c17d330f2fc853e01`.
 
 ## Informations nécessitant validation juridique/commerciale
 
@@ -77,3 +79,13 @@ Date : 2026-12-14
   comme conservation possible, à faire valider par un juriste.
 - Les coordonnées institutionnelles existantes ont été conservées :
   jeyyeta01@gmail.com, 0996816806, www.resumeplus.org.
+
+
+## Déploiement en attente
+
+- PWA 1.1.49+99 construite, pas encore publiée (autorisation de déploiement requise).
+- Backend : endpoint `summary-quota` de la correction d'upload pas encore déployé.
+- Site vitrine : le fichier déployé `/home/resume/public_html/index.html` appartient
+  à l'utilisateur `resume` (le compte `deploy` ne peut pas l'écrire) et diffère
+  légèrement du fichier local. La mise en production doit être faite avec un
+  accès autorisé sur `/home/resume/public_html/index.html`.
