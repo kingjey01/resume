@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
+from payments.trials import attribuer_essai
 from rest_framework.test import APIClient
 
 from courses.models import (
@@ -43,17 +44,17 @@ class ConfirmLocalArchiveTests(TestCase):
         response = self.client.post(
             f'/api/courses/sessions/{self.session.id}/confirm-local/')
         self.assertEqual(response.status_code, 200, response.data)
-        self.session.refresh_from_db()
-        self.assertEqual(self.session.processing_status, 'local_archived')
+        self.assertFalse(Session.objects.filter(id=self.session.id).exists())
+        self.assertFalse(Course.objects.filter(id=self.course.id).exists())
         self.assertFalse(Summary.objects.filter(id=self.summary.id).exists())
-        self.assertFalse(Transcription.objects.filter(session=self.session).exists())
+        self.assertFalse(Transcription.objects.filter(session_id=self.session.id).exists())
         self.assertFalse(Exercise.objects.filter(summary_id=self.summary.id).exists())
         self.assertTrue(SummaryGenerationUsage.objects.filter(
-            id=self.usage.id).exists())
-        # Idempotent
+            id=self.usage.id, session__isnull=True).exists())
+        # Idempotent : la session n'existe plus, réponse 404 sans erreur
         again = self.client.post(
             f'/api/courses/sessions/{self.session.id}/confirm-local/')
-        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.status_code, 404)
 
     def test_autre_utilisateur_refuse(self):
         other = User.objects.create_user(username='arch2', password='x')
@@ -78,3 +79,23 @@ class ConfirmLocalArchiveTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['questions'][0]['correct_answer'], 'B')
         self.assertIn('explanation', response.data['questions'][0])
+
+
+    def test_upload_cours_local_cree_un_cours_temporaire(self):
+        attribuer_essai(self.user)
+        import uuid
+        cid = str(uuid.uuid4())
+        response = self.client.post(
+            '/api/courses/sessions/upload-audio/',
+            {
+                'local_course_client_id': cid,
+                'local_course_nom': 'Mon cours local',
+                'summary_title': 'Résumé local',
+                'summary_price': '0',
+                'audio_file': SimpleUploadedFile(
+                    'local.mp3', b'audio', content_type='audio/mpeg'),
+            }, format='multipart')
+        self.assertEqual(response.status_code, 201, response.data)
+        cours = Course.objects.get(client_id=cid)
+        self.assertEqual(cours.scope, 'personal')
+        self.assertEqual(cours.owner, self.user)

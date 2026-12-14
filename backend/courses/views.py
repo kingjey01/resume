@@ -1034,9 +1034,15 @@ def upload_audio_session(request):
         client_audio_duration = request.data.get('audio_duration', '0')
         audio_file = request.FILES.get('audio_file')
         
-        if not course_id:
+        local_course_client_id = (
+            request.data.get('local_course_client_id') or ''
+        ).strip()
+        local_course_nom = (
+            request.data.get('local_course_nom') or 'Cours personnel'
+        ).strip()
+        if not course_id and not local_course_client_id:
             return Response(
-                {'error': 'course_id est requis'}, 
+                {'error': 'course_id ou local_course_client_id est requis'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
@@ -1054,13 +1060,36 @@ def upload_audio_session(request):
         
         # Vérifier que le cours existe et que l'utilisateur peut y déposer
         # un audio : CP/ADMIN, ou propriétaire d'un cours personnel.
-        try:
-            course = Course.objects.get(id=course_id)
-        except Course.DoesNotExist:
-            return Response(
-                {'error': 'Cours introuvable'},
-                status=status.HTTP_404_NOT_FOUND
-            )
+        if course_id:
+            try:
+                course = Course.objects.get(id=course_id)
+            except Course.DoesNotExist:
+                return Response(
+                    {'error': 'Cours introuvable'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        else:
+            # Cours personnel local : le serveur ne crée qu'un cours
+            # temporaire, identifié par le client_id SQLite, supprimé après
+            # confirmation de l'archivage local.
+            import uuid as _uuid
+            try:
+                cid = _uuid.UUID(local_course_client_id)
+            except ValueError:
+                return Response(
+                    {'error': 'local_course_client_id invalide'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            course = Course.objects.filter(
+                client_id=cid, owner=request.user, scope='personal',
+            ).first()
+            if course is None:
+                course = Course.objects.create(
+                    nom=local_course_nom[:200] or 'Cours personnel',
+                    filiere='', university='',
+                    owner=request.user, scope='personal',
+                    client_id=cid,
+                )
 
         profil = request.user.profile
         est_proprietaire_personnel = (
@@ -3292,9 +3321,13 @@ def confirm_local_archive(request, session_id):
             except Exception:
                 pass
             session.audio_file = None
-        session.processing_status = 'local_archived'
-        session.error_message = 'Contenu enregistré localement.'
-        session.save(update_fields=[
-            'processing_status', 'error_message', 'audio_file'])
+        # Le contenu personnel vit désormais sur le téléphone : on supprime
+        # la session temporaire et, si c'était le dernier usage, le cours
+        # temporaire. L'historique de quota reste (session mise à NULL).
+        cours = session.course
+        session.delete()
+        if (cours.scope == 'personal' and cours.owner_id == request.user.id
+                and not cours.sessions.exists()):
+            cours.delete()
 
     return Response({'success': True, 'processing_status': 'local_archived'})

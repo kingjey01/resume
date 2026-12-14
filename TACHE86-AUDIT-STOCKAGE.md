@@ -96,3 +96,21 @@ Date : 2026-12-14
 - PWA 1.1.45+95 live.
 - AAB 1.1.45 (95) signé, SHA-256 :
   `384a8bb7e4608d45f83620a938264cf50febbb854e375b6f435cf1e5bde088ca`.
+
+
+## Cours personnels localement terminés
+
+- Création, modification et suppression d'un cours personnel : SQLite
+  uniquement, plus aucune opération de synchronisation n'est mise en file.
+- Les anciennes opérations `course` en attente sont purgées sans envoi.
+- Migration unique des cours personnels historiquement sur le serveur vers
+  SQLite (`migration_cours_serveur_v1`), sans suppression de la copie serveur.
+- Sélecteur de cours de l'enregistrement audio : cours locaux fusionnés avec
+  le catalogue partagé, utilisables sans réseau.
+- Upload audio d'un cours local : le serveur crée un cours temporaire
+  (`client_id` SQLite) uniquement pour le traitement.
+- `confirm-local` supprime la session temporaire, le cours temporaire, la
+  transcription, le résumé et les QCM ; l'historique de quota est conservé
+  (`SummaryGenerationUsage.session` nullable, migration `courses.0043`).
+- Tests : **251 backend**, **170 Flutter** OK.
+- PWA 1.1.46+96 ; AAB à construire.

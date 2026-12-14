@@ -13,6 +13,9 @@ class Course {
   final String? filiereNom;
   final int? promotionFk;
   final String? promotionNom;
+  final String? clientId;
+  final int? serverId;
+  final String scope;
 
   const Course({
     required this.id,
@@ -27,6 +30,9 @@ class Course {
     this.filiereNom,
     this.promotionFk,
     this.promotionNom,
+    this.clientId,
+    this.serverId,
+    this.scope = 'shared',
   });
 
   /// Nom de l'université via FK, sinon fallback sur le champ texte
@@ -52,6 +58,12 @@ class Course {
       filiereNom: json['filiere_nom'],
       promotionFk: json['promotion_fk'],
       promotionNom: json['promotion_nom'],
+      clientId: json['client_id']?.toString(),
+      serverId: json['server_id'] as int? ??
+          (json['scope']?.toString() == 'shared' || json['server_id'] == null
+              ? null
+              : json['id'] as int?),
+      scope: json['scope']?.toString() ?? 'shared',
     );
   }
 

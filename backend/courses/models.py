@@ -1051,7 +1051,8 @@ class SummaryGenerationUsage(models.Model):
         User, on_delete=models.CASCADE, related_name='summary_generations',
     )
     session = models.ForeignKey(
-        Session, on_delete=models.CASCADE, related_name='summary_generations',
+        Session, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='summary_generations',
     )
     summary = models.ForeignKey(
         Summary, on_delete=models.SET_NULL, null=True, blank=True,

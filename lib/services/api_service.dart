@@ -1391,8 +1391,16 @@ class ApiService {
             type: ApiExceptionType.unknown);
       }
 
-      formData.fields
-          .add(MapEntry('course_id', metadata['course_id']?.toString() ?? '1'));
+      if (metadata['course_id'] != null) {
+        formData.fields
+            .add(MapEntry('course_id', metadata['course_id'].toString()));
+      }
+      if (metadata['local_course_client_id'] != null) {
+        formData.fields.add(MapEntry('local_course_client_id',
+            metadata['local_course_client_id'].toString()));
+        formData.fields.add(MapEntry('local_course_nom',
+            (metadata['local_course_nom'] ?? 'Cours personnel').toString()));
+      }
       formData.fields
           .add(MapEntry('title', metadata['title'] ?? 'Enregistrement audio'));
 

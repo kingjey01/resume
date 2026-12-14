@@ -1299,8 +1299,13 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       print(
           '   - Statut durée: ${_recordDuration <= 10800 ? "✅ Valide" : "❌ Trop longue"}');
 
+      final estCoursLocal = _selectedCourse!.clientId != null &&
+          _selectedCourse!.serverId == null;
       final metadata = <String, dynamic>{
-        'course_id': _selectedCourse!.id,
+        if (!estCoursLocal)
+          'course_id': _selectedCourse!.serverId ?? _selectedCourse!.id,
+        if (estCoursLocal) 'local_course_client_id': _selectedCourse!.clientId,
+        if (estCoursLocal) 'local_course_nom': _selectedCourse!.nom,
         'title': 'Session ${_selectedCourse!.nom}',
         'description':
             'Enregistrement de session pour le cours ${_selectedCourse!.nom}',

@@ -22,7 +22,10 @@ class PersonalCourseService {
   static const _derniereSyncKey = 'last_sync_at';
 
   Future<List<Map<String, dynamic>>> listCourses() async {
-    await sync();
+    // Les cours personnels vivent uniquement dans SQLite : aucune
+    // synchronisation automatique vers Django. Migration unique des cours
+    // personnels historiquement enregistrés côté serveur.
+    await _migrerCoursServeurUneFois();
     final locaux = await listCoursesLocal();
     locaux.sort((a, b) => (b['updated_at'] ?? '')
         .toString()
@@ -31,6 +34,41 @@ class PersonalCourseService {
   }
 
   Future<List<Map<String, dynamic>>> listCoursesLocal() => local.listCourses();
+
+  Future<void> _migrerCoursServeurUneFois() async {
+    if (await local.getState('migration_cours_serveur_v1') == '1') return;
+    try {
+      final serveur = await _api.getCourses();
+      for (final item in serveur) {
+        if (item['scope']?.toString() != 'personal') continue;
+        final serverId = (item['id'] as num?)?.toInt();
+        if (serverId == null) continue;
+        final clientId = item['client_id']?.toString().isNotEmpty == true
+            ? item['client_id'].toString()
+            : 'legacy-$serverId';
+        final existants = await listCoursesLocal();
+        if (existants.any((c) =>
+            c['client_id'] == clientId ||
+            (c['server_id'] as num?)?.toInt() == serverId)) {
+          continue;
+        }
+        await local.upsertCourse({
+          'client_id': clientId,
+          'server_id': serverId,
+          'nom': item['nom'] ?? 'Cours personnel',
+          'description': item['description'] ?? '',
+          'scope': 'personal',
+          'updated_at':
+              item['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+          'dirty': 0,
+          'deleted': 0,
+        });
+      }
+      await local.setState('migration_cours_serveur_v1', '1');
+    } catch (_) {
+      // Hors ligne : nouvelle tentative au prochain lancement.
+    }
+  }
 
   Future<Map<String, dynamic>> createCourse({
     required String nom,
@@ -57,17 +95,6 @@ class PersonalCourseService {
       'deleted': 0,
     };
     await local.upsertCourse(cours);
-    await local.enqueue({
-      'idempotence_key': _uuid(),
-      'entity': 'course',
-      'action': 'create',
-      'client_id': clientId,
-      'payload': {'nom': cours['nom'], 'description': cours['description']},
-      'client_updated_at': maintenant,
-      'created_at': maintenant,
-      'attempts': 0,
-    });
-    unawaitedSync();
     return cours;
   }
 
@@ -84,41 +111,25 @@ class PersonalCourseService {
       );
     }
     final maintenant = DateTime.now().toUtc().toIso8601String();
+    final existants = await listCoursesLocal();
+    final ancien = existants.firstWhere(
+      (c) => c['client_id'] == clientId,
+      orElse: () => <String, dynamic>{'client_id': clientId},
+    );
     await local.upsertCourse({
+      ...ancien,
       'client_id': clientId,
       'nom': nom.trim(),
       'description': description.trim(),
       'updated_at': maintenant,
-      'dirty': 1,
+      'dirty': 0,
       'deleted': 0,
     });
-    await local.enqueue({
-      'idempotence_key': _uuid(),
-      'entity': 'course',
-      'action': 'update',
-      'client_id': clientId,
-      'payload': {'nom': nom.trim(), 'description': description.trim()},
-      'client_updated_at': maintenant,
-      'created_at': maintenant,
-      'attempts': 0,
-    });
-    unawaitedSync();
   }
 
   Future<void> deleteCourse(String clientId) async {
     final maintenant = DateTime.now().toUtc().toIso8601String();
     await local.deleteLocalCourse(clientId);
-    await local.enqueue({
-      'idempotence_key': _uuid(),
-      'entity': 'course',
-      'action': 'delete',
-      'client_id': clientId,
-      'payload': {},
-      'client_updated_at': maintenant,
-      'created_at': maintenant,
-      'attempts': 0,
-    });
-    unawaitedSync();
   }
 
   /// Détection locale, insensible à la casse, aux accents et aux espaces.
@@ -142,68 +153,14 @@ class PersonalCourseService {
     sync().catchError((_) {});
   }
 
+  /// Purge les anciennes opérations de synchronisation de cours : un cours
+  /// personnel ne doit jamais être recréé sur le serveur.
   Future<void> sync() async {
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      final operations = await local.pendingOperations();
-      if (operations.isNotEmpty) {
-        final reponse = await _api.syncPush(operations);
-        final resultats = (reponse['results'] as List?) ?? [];
-        for (var i = 0; i < resultats.length && i < operations.length; i++) {
-          final resultat = resultats[i] as Map<String, dynamic>;
-          final operation = operations[i];
-          if (resultat['status'] == 'applied' ||
-              resultat['status'] == 'conflict') {
-            final serveur = resultat['course'] as Map<String, dynamic>?;
-            if (serveur != null) {
-              await local.upsertCourse({
-                'client_id': operation['client_id'],
-                'server_id': serveur['id'],
-                'nom': serveur['nom'] ?? '',
-                'description': serveur['description'] ?? '',
-                'scope': 'personal',
-                'updated_at':
-                    serveur['updated_at'] ?? DateTime.now().toIso8601String(),
-                'dirty': 0,
-                'deleted': 0,
-              });
-            }
-            await local.removeOperation(operation['id'] as int);
-          } else {
-            await local.incrementAttempts(operation['id'] as int);
-          }
-        }
+    final operations = await local.pendingOperations();
+    for (final operation in operations) {
+      if (operation['entity'] == 'course') {
+        await local.removeOperation(operation['id'] as int);
       }
-
-      final depuis = await local.getState(_derniereSyncKey);
-      final pull = await _api.syncPull(since: depuis);
-      final cours = (pull['courses'] as List?) ?? [];
-      for (final item in cours) {
-        final serveur = item as Map<String, dynamic>;
-        await local.upsertCourse({
-          'client_id': serveur['client_id'],
-          'server_id': serveur['id'],
-          'nom': serveur['nom'] ?? '',
-          'description': serveur['description'] ?? '',
-          'scope': 'personal',
-          'updated_at':
-              serveur['updated_at'] ?? DateTime.now().toIso8601String(),
-          'dirty': 0,
-          'deleted': 0,
-        });
-      }
-      for (final id in (pull['deleted_course_ids'] as List?) ?? []) {
-        await local.deleteCourseByServerId(id as int);
-      }
-      final serverTime = pull['server_time']?.toString();
-      if (serverTime != null) {
-        await local.setState(_derniereSyncKey, serverTime);
-      }
-    } catch (_) {
-      // Hors ligne : la file reste intacte et sera rejouée plus tard.
-    } finally {
-      _syncing = false;
     }
   }
 
