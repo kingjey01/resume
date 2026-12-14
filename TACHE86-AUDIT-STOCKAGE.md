@@ -72,6 +72,8 @@ Date : 2026-12-14
 - Sauvegardes : `db_pre_e2ee_20261214_091638.dump`,
   `backend_pre_e2ee_20261214_091638.tar.gz`,
   `pwa_pre_localstore_20261214_091641.tar.gz`.
-- PWA **1.1.43+93** en cours de déploiement ; AAB à construire.
+- PWA **1.1.43+93** live.
+- AAB 1.1.43 (93) : construit, signature vérifiée.
+  SHA-256 : `265cd6d6e5586c365415c02de1cc111865ad8972dfbe82ca2f9f21851de60c1e`.
 - Le worker Celery doit être redémarré pour les changements de tâches de la
   tranche précédente.
