@@ -130,5 +130,11 @@ Date : 2026-12-14
   « Mes référentiels personnels » accessible depuis la modification du profil.
 - Sauvegarde E2EE v2 inclut déjà `personal_refs`.
 - Tests : **254 backend**, **170 Flutter** OK.
-- Déploiement : migration `users.0025` en attente d'autorisation (dépend de
-  `users.0024` présent localement mais absent du serveur).
+- PWA 1.1.47+97 live.
+- AAB 1.1.47 (97) signé, SHA-256 :
+  `9f128196b7f7c27f0e496c3dc82aae529ba7be48e00f2f06b849664019b3a24d`.
+- Déploiement backend : migration `users.0025` en attente d'autorisation
+  (dépend de `users.0024`, présent localement mais absent du serveur). Les
+  fichiers `users/models.py`, `views.py`, `serializers.py` ont déjà été copiés
+  sur le serveur ; le rechargement WSGI/migration doit être approuvé avant
+  tout redémarrage.
