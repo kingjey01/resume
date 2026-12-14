@@ -28,6 +28,7 @@ urlpatterns = [
     path('sessions/', views.SessionListCreateView.as_view(), name='session-list-create'),
     path('sessions/<int:pk>/', views.SessionDetailView.as_view(), name='session-detail'),
     path('sessions/upload-audio/', views.upload_audio_session, name='upload-audio-session'),
+    path('sessions/summary-quota/', views.summary_quota_status, name='summary_quota_status'),
     path('sessions/upload-token/', views.create_upload_token, name='create-upload-token'),
     
     # 🔥 NOUVELLES ROUTES AUDIO AVANCÉES

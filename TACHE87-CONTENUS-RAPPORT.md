@@ -83,8 +83,8 @@ Date : 2026-12-14
 
 ## Déploiement en attente
 
-- PWA 1.1.49+99 construite, pas encore publiée (autorisation de déploiement requise).
-- Backend : endpoint `summary-quota` de la correction d'upload pas encore déployé.
+- PWA 1.1.49+99 déployée et live.
+- Backend : endpoint `summary-quota` déployé ; route vérifiée (401 sans jeton), WSGI rechargé.
 - Site vitrine : le fichier déployé `/home/resume/public_html/index.html` appartient
   à l'utilisateur `resume` (le compte `deploy` ne peut pas l'écrire) et diffère
   légèrement du fichier local. La mise en production doit être faite avec un
