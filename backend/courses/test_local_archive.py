@@ -147,3 +147,11 @@ class ConfirmLocalArchiveTests(TestCase):
                       (403, 404))
         self.assertNotIn(self.course.id,
                          c.get('/api/courses/courses/personal/ownership/').data['ids'])
+
+
+    def test_liste_des_cours_inclut_le_cours_personnel_sans_cohorte(self):
+        r = self.client.get('/api/course-list/')
+        self.assertEqual(r.status_code, 200, r.data)
+        data = r.data['results'] if isinstance(r.data, dict) and 'results' in r.data else r.data
+        ids = [c['id'] for c in data]
+        self.assertIn(self.course.id, ids)

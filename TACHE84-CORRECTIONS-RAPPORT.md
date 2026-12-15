@@ -48,3 +48,20 @@ Date : 2026-12-15
 - Backend : `courses.test_audio_cancel` **8/8 OK** (file persistante incluse) ;
   suite complète à relancer après build.
 - Flutter : analyse OK ; tests complets à relancer.
+
+
+## Cause majeure retrouvée sur le serveur
+
+Le fichier `courses/permissions.py` **déployé en production était l'ancienne
+version** : `HasUniversityAccess.has_permission` exigeait
+`universite + promotion + filiere` (FK Django). Avec les référentiels libres,
+tous les étudiants sans ces FK recevaient 403 sur :
+- `/api/course-list/` → « Parcourir les cours » vide ;
+- `/api/summaries/<id>/` → « Vous n'avez pas la permission… » même pour le
+  propriétaire ;
+- `/api/courses/sessions/<id>/`.
+
+Le fichier local corrigé (données personnelles accessibles sans cohorte,
+partagé filtré par cohorte) n'avait jamais été copié sur le VPS.
+Test ajouté : `/api/course-list/` renvoie 200 et contient le cours personnel
+du compte sans cohorte. Backend local : 16/16 tests concernés OK.
