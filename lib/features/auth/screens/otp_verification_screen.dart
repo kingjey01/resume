@@ -5,6 +5,8 @@ import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/services/auto_login_service.dart';
 import 'package:resume_plus_clean/services/otp_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
+import 'package:resume_plus_clean/models/user.dart';
 import 'package:resume_plus_clean/services/fcm_service.dart';
 import 'package:resume_plus_clean/services/badge_service.dart';
 import 'package:resume_plus_clean/services/apple_iap/apple_iap_service_stub.dart'
@@ -129,6 +131,45 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     }
   }
 
+  Future<void> _tachesPostConnexion() async {
+    if (!kIsWeb) {
+      try {
+        final fcmSuccess = await FcmService()
+            .registerCurrentUserToken()
+            .timeout(const Duration(seconds: 8));
+        print(
+            '🔔 [OTP] FCM token registration: ${fcmSuccess ? "✅ OK" : "❌ FAILED"}');
+      } catch (e) {
+        print('⚠️ [OTP] FCM token registration error: $e');
+      }
+      try {
+        await BadgeService().refresh().timeout(const Duration(seconds: 5));
+        print('🔴 [OTP] Badge d\'icône synchronisé');
+      } catch (e) {
+        print('⚠️ [OTP] Badge sync error: $e');
+      }
+      try {
+        await AppleIapService.instance
+            .initialize()
+            .timeout(const Duration(seconds: 8));
+      } catch (e) {
+        print('⚠️ [OTP] Apple IAP init (non bloquant): $e');
+      }
+    } else {
+      // Web : enregistrer le jeton seulement si la permission est déjà
+      // accordée ; délai borné pour ne jamais figer l'écran.
+      try {
+        final fcmSuccess = await FcmService()
+            .registerWebTokenIfAlreadyGranted()
+            .timeout(const Duration(seconds: 6));
+        print('🔔 [OTP Web] FCM token (permission déjà accordée): '
+            '${fcmSuccess ? "✅ OK" : "ignoré"}');
+      } catch (e) {
+        print('⚠️ [OTP Web] FCM token registration error: $e');
+      }
+    }
+  }
+
   Future<void> _verifyOtp() async {
     if (_isLoading) return;
 
@@ -176,46 +217,20 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         // NON bloquant : la navigation ne doit pas attendre ce rechargement
         // réseau (évitait un blocage à la vérification OTP si le serveur était
         // lent — le flux restait figé sans erreur).
+        // Lier immédiatement le compte actif (base SQLite locale) avant la
+        // navigation, sans attendre un aller-retour réseau.
+        try {
+          if (result['user'] is Map) {
+            await AccountScope.bind(User.fromJson(
+                Map<String, dynamic>.from(result['user'] as Map)));
+          }
+        } catch (_) {}
         unawaited(ref.read(authProvider.notifier).refreshUser());
 
-        // Enregistrer le token FCM maintenant que l'utilisateur est authentifié
-        if (!kIsWeb) {
-          try {
-            final fcmSuccess = await FcmService().registerCurrentUserToken();
-            print(
-                '🔔 [OTP] FCM token registration: ${fcmSuccess ? "✅ OK" : "❌ FAILED"}');
-          } catch (e) {
-            print('⚠️ [OTP] FCM token registration error: $e');
-          }
-          // Synchroniser le badge d'icône avec le compteur de non lues
-          try {
-            await BadgeService().refresh();
-            print('🔴 [OTP] Badge d\'icône synchronisé');
-          } catch (e) {
-            print('⚠️ [OTP] Badge sync error: $e');
-          }
-
-          // Tâche 71 : transactions Apple en attente (iOS uniquement).
-          try {
-            await AppleIapService.instance.initialize();
-          } catch (e) {
-            print('⚠️ [OTP] Apple IAP init (non bloquant): $e');
-          }
-        }
-
-        // Tâche 73 — Web : enregistrer le jeton seulement si l'utilisateur a
-        // déjà accordé les notifications. Le prompt n'est jamais déclenché
-        // ici (pas de geste utilisateur) ; il l'est depuis les paramètres.
-        if (kIsWeb) {
-          try {
-            final fcmSuccess =
-                await FcmService().registerWebTokenIfAlreadyGranted();
-            print('🔔 [OTP Web] FCM token (permission déjà accordée): '
-                '${fcmSuccess ? "✅ OK" : "ignoré"}');
-          } catch (e) {
-            print('⚠️ [OTP Web] FCM token registration error: $e');
-          }
-        }
+        // Tâches post-connexion NON bloquantes : FCM, badge, Apple IAP.
+        // Sans cela, l'initialisation Firebase/getToken (iOS PWA) pouvait
+        // bloquer la navigation indéfiniment après un OTP valide.
+        unawaited(_tachesPostConnexion());
 
         // Utiliser le flag profile_complete du backend pour décider de la redirection
         // profile_complete = true → profil complet → dashboard
