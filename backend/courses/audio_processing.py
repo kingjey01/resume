@@ -434,7 +434,12 @@ class AudioProcessor:
                 if result['success']:
                     summary_text = result['summary']
                     generated_by_ai = True
-                    logger.info(f"✅ Résumé DeepSeek généré avec succès")
+                    logger.info(
+                        "✅ Résumé DeepSeek généré (format_valide=%s%s)",
+                        result.get('format_valid'),
+                        "" if result.get('format_valid')
+                        else f", erreurs={result.get('format_errors')}",
+                    )
                     # Rendre visible une éventuelle coupure à la génération :
                     # sans ce log, un résumé incomplet passait inaperçu.
                     if result.get('truncated'):

@@ -23,9 +23,9 @@ class PersonalContentStore {
 
   static String _clientId(String prefix, int serverId) => '$prefix-$serverId';
 
-  static Future<void> saveSummary(Map<String, dynamic> json) async {
+  static Future<bool> saveSummary(Map<String, dynamic> json) async {
     final id = (json['id'] as num?)?.toInt();
-    if (id == null) return;
+    if (id == null) return false;
     final sessionId =
         json['session'] is num ? (json['session'] as num).toInt() : null;
     await _safe(() => local_db.upsertPersonalSummary({
@@ -39,6 +39,12 @@ class PersonalContentStore {
           'dirty': 0,
           'deleted': 0,
         }));
+    // Confirmation fiable : relire la ligne réellement stockée avant de
+    // permettre au serveur de supprimer ses données temporaires.
+    final relu = await _safe(() => local_db.findPersonalSummary(id));
+    return relu != null &&
+        (relu['deleted'] as int? ?? 0) == 0 &&
+        (relu['payload'] as String? ?? '').contains('"id"');
   }
 
   /// Un résumé personnel n'est visible que si la charge serveur désigne

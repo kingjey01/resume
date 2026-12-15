@@ -738,7 +738,16 @@ class ApiService {
       if (response.statusCode == 200) {
         final json = response.data as Map<String, dynamic>;
         if (json['scope'] == 'personal') {
-          await PersonalContentStore.saveSummary(json);
+          final sauvegarde = await PersonalContentStore.saveSummary(json);
+          final sessionId =
+              json['session'] is num ? (json['session'] as num).toInt() : null;
+          if (sauvegarde && sessionId != null) {
+            // Le résumé est durablement dans SQLite : le serveur peut purger
+            // la session temporaire (audio, transcription, résumé, QCM).
+            try {
+              await confirmLocalArchive(sessionId);
+            } catch (_) {}
+          }
         }
         return model.Summary.fromJson(json);
       }

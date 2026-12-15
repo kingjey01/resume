@@ -106,26 +106,59 @@ class DeepSeekService:
         )
 
         try:
-            response = self._call_api_jusqua_complet(
-                prompt, self.SUMMARY_TOKEN_BUDGETS, label='Resume'
-            )
-            if not response['success']:
-                return {'success': False, 'error': response['error']}
+            premier = self._generer_resume_une_fois(prompt, label='Resume')
+            if not premier.get('success'):
+                return {'success': False, 'error': premier.get('error')}
 
-            cleaned_summary = self._clean_text(response['content'])
-            tronque = bool(response.get('truncated'))
+            meilleur = premier
+            if not premier['validation']['valid'] or premier.get('truncated'):
+                logger.warning(
+                    "⚠️ Format pédagogique incomplet au 1er essai: %s",
+                    premier['validation']['errors'][:8],
+                )
+                # Correction ciblée : on redemande au modèle de réparer
+                # uniquement les manques constatés, sans jamais écraser un
+                # résultat valide par un moins bon.
+                correction = dict(prompt)
+                correction['user'] = prompt['user'] + (
+                    "\n\nCORRECTION OBLIGATOIRE DE LA STRUCTURE :\n"
+                    + '\n'.join('- ' + e for e in premier['validation']['errors'][:15])
+                    + "\nRéécris le résumé COMPLET en respectant exactement la structure "
+                    "demandée (## Introduction simple, ## Idée principale du cours, "
+                    "## Notion N : titre, ## Petit résumé final, ## Mini-glossaire ; "
+                    "les six sous-parties complètes pour chaque notion).\n"
+                )
+                second = self._generer_resume_une_fois(
+                    correction, label='Resume (correction)'
+                )
+                if second.get('success'):
+                    s_valid = second['validation']['valid'] and not second.get('truncated')
+                    p_valid = premier['validation']['valid'] and not premier.get('truncated')
+                    if s_valid or (
+                        not p_valid and
+                        second['validation']['score'] >= premier['validation']['score'] and
+                        not second.get('truncated')
+                    ):
+                        meilleur = second
 
-            if tronque:
+            controle = meilleur['validation']
+            if not controle['valid']:
+                logger.error(
+                    "❌ Résumé enregistré avec un format incomplet: %s",
+                    controle['errors'][:10],
+                )
+            if meilleur.get('truncated'):
                 logger.error(
                     "❌ Le resume est enregistre malgre une coupure persistante : "
                     "il doit etre verifie avant validation."
                 )
-
             return {
                 'success': True,
-                'summary': cleaned_summary,
-                'truncated': tronque,
-                'finish_reason': response.get('finish_reason'),
+                'summary': meilleur['summary'],
+                'truncated': meilleur.get('truncated'),
+                'finish_reason': meilleur.get('finish_reason'),
+                'format_valid': controle['valid'],
+                'format_errors': controle['errors'],
             }
         except Exception as e:
             logger.error(f"Erreur DeepSeek: {e}")
@@ -166,6 +199,107 @@ class DeepSeekService:
             text = text.replace(f'__TABLE_BLOCK_{i}__', block)
 
         return text.strip()
+
+    @staticmethod
+    def _norm_heading(txt):
+        import unicodedata
+        txt = unicodedata.normalize('NFD', txt or '')
+        txt = ''.join(c for c in txt if unicodedata.category(c) != 'Mn')
+        return ' '.join(txt.lower().replace('’', "'").split())
+
+    def validate_summary_format(self, text):
+        """Contrôle structurel du résumé pédagogique (sections + 6 sous-parties)."""
+        import re
+        errors = []
+        if not text or not text.strip():
+            return {'valid': False, 'score': 0, 'errors': ['Résumé vide']}
+
+        lines = text.splitlines()
+        headings = []  # (line_index, normalized_title)
+        for i, line in enumerate(lines):
+            m = re.match(r'^##\s+(.+?)\s*$', line)
+            if m:
+                headings.append((i, self._norm_heading(m.group(1))))
+
+        def section_body(index):
+            start = headings[index][0] + 1
+            end = headings[index + 1][0] if index + 1 < len(headings) else len(lines)
+            return '\n'.join(lines[start:end]).strip()
+
+        titles = [h[1] for h in headings]
+        required = {
+            'introduction simple': 'Introduction simple',
+            'idee principale du cours': 'Idée principale du cours',
+            'petit resume final': 'Petit résumé final',
+            'mini-glossaire': 'Mini-glossaire',
+        }
+        for key, label in required.items():
+            idx = next((j for j, t in enumerate(titles) if t == key), None)
+            if idx is None:
+                errors.append(f'Section manquante : ## {label}')
+            elif len(section_body(idx)) < 15:
+                errors.append(f'Section vide : ## {label}')
+
+        notions = [j for j, t in enumerate(titles) if t.startswith('notion')]
+        if not notions:
+            errors.append('Aucune section ## Notion … trouvée')
+
+        labels = [
+            ('definition simple', 'Définition simple'),
+            ('explication facile', 'Explication facile'),
+            ('analogie', 'Analogie'),
+            ('exemple concret', 'Exemple concret'),
+            ("pourquoi c'est important", "Pourquoi c'est important"),
+            ('a retenir', 'À retenir'),
+        ]
+        for j in notions:
+            body = section_body(j)
+            norm_body = self._norm_heading(body)
+            positions = []
+            for key, label in labels:
+                # label présent en gras, avec ou sans tiret, suivi de ':'
+                m = re.search(r'\*\*\s*' + re.escape(key) + r'\s*\*\*\s*:?', norm_body)
+                if m is None:
+                    errors.append(f'{titles[j]} : sous-partie manquante « {label} »')
+                    positions.append(None)
+                else:
+                    positions.append(m.start())
+            for k, (key, label) in enumerate(labels):
+                if positions[k] is None:
+                    continue
+                start = positions[k]
+                suivants = [p for p in positions if p is not None and p > start]
+                end = min(suivants) if suivants else len(norm_body)
+                contenu = norm_body[start:end]
+                # Retirer le libellé lui-même pour juger le contenu réel.
+                contenu = re.sub(r'\*\*\s*' + re.escape(key) + r'\s*\*\*\s*:?', '', contenu, count=1).strip(' :\n-')
+                if len(contenu) < 20:
+                    errors.append(f'{titles[j]} : « {label} » trop vide ou générique')
+
+        if re.search(r'^\s*(I{1,3}|IV|V)\.\s', text, re.M):
+            errors.append('Numérotation académique I., II., III. interdite')
+        if text.count('```') % 2 != 0:
+            errors.append('Bloc de code Markdown non fermé')
+
+        total = len(required) + 1 + max(1, len(notions)) * len(labels)
+        score = max(0, total - len(errors))
+        return {'valid': not errors, 'score': score, 'errors': errors}
+
+    def _generer_resume_une_fois(self, prompt, label='Resume'):
+        response = self._call_api_jusqua_complet(
+            prompt, self.SUMMARY_TOKEN_BUDGETS, label=label
+        )
+        if not response['success']:
+            return {'success': False, 'error': response['error']}
+        cleaned = self._clean_text(response['content'])
+        controle = self.validate_summary_format(cleaned)
+        return {
+            'success': True,
+            'summary': cleaned,
+            'truncated': bool(response.get('truncated')),
+            'finish_reason': response.get('finish_reason'),
+            'validation': controle,
+        }
 
     def _build_summary_prompt(self, transcription, course_name, professor, date):
         system_prompt = """Tu es un assistant pedagogique expert en creation de resumes de cours tres simples, clairs et faciles a comprendre.
@@ -252,7 +386,8 @@ REGLES DE FORMATAGE STRICTES:
    * N'utilise pas I., II., III. pour les titres.
    * N'utilise pas de longues phrases compliquees.
    * N'ecris jamais un resume sous forme de cours academique classique.
-   * N'utilise jamais des titres comme Introduction, Conclusion, I., II., III.
+   * N'utilise jamais les titres academiques numerotes I., II., III. ni un titre isole « Conclusion ».
+   * Les titres obligatoires ## Introduction simple, ## Idée principale du cours, ## Petit résumé final et ## Mini-glossaire sont autorises et attendus.
    * Chaque titre principal doit commencer par ##.
    * Chaque notion importante doit obligatoirement suivre le format demande:
       **Definition simple**
@@ -314,13 +449,13 @@ L’héritage sert à réutiliser du code déjà existant.
 FORMAT DE SORTIE ATTENDU:
 Le resume doit etre en Markdown structure, en francais, pret a etre affiche dans un lecteur Markdown.
 
-Structure recommandee:
+Structure OBLIGATOIRE (chaque section doit contenir un vrai contenu, jamais vide):
 
 ## Introduction simple
 
 Explique le sujet du cours en quelques phrases faciles.
 
-## Idee principale du cours
+## Idée principale du cours
 
 Explique l'idee centrale du cours simplement.
 
@@ -335,15 +470,22 @@ Explique l'idee centrale du cours simplement.
 
 ## Notion 2 : titre clair
 
-Meme structure.
+- **Définition simple** : ...
+- **Explication facile** : ...
+- **Analogie** : ...
+- **Exemple concret** : ...
+- **Pourquoi c'est important** : ...
+- **À retenir** : ...
 
-## Petit resume final
+## Petit résumé final
 
 Liste les grandes idees a retenir.
 
 ## Mini-glossaire
 
-Definis simplement les mots techniques importants.
+- **Mot technique** : définition simple et exemple.
+
+RAPPEL FINAL : chaque notion importante doit comporter les six sous-parties avec des explications complètes (pas de phrase générique) ; aucun titre ## ne doit être vide.
 """
 
         user_prompt = f"""Voici un texte de cours deja transcrit que tu dois resumer:
@@ -387,7 +529,7 @@ Tres important:
 
 ATTENTION:
 Ne résume pas sous forme de cours académique.
-Ne fais pas de titres comme Introduction, Conclusion, I., II., III.
+N'utilise pas de titre isolé « Conclusion » ni la numérotation I., II., III. ; conserve les titres obligatoires ## Introduction simple et ## Petit résumé final.
 Respecte exactement le modèle demandé pour chaque notion.
 Commence directement par:
 
