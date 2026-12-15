@@ -1043,7 +1043,8 @@ class SummaryQuotaConfig(models.Model):
 class SummaryGenerationUsage(models.Model):
     """Historique des générations de résumés et de leur consommation."""
     SOURCES = [('free', 'Gratuit'), ('trial', 'Période d’essai'),
-               ('subscription', 'Abonnement'), ('admin', 'Administrateur')]
+               ('subscription', 'Abonnement'), ('admin', 'Administrateur'),
+               ('referral_bonus', 'Bonus de parrainage')]
     STATUS = [('reserved', 'Réservé'), ('completed', 'Terminé'),
               ('failed', 'Échoué'), ('refunded', 'Remboursé')]
 

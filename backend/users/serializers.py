@@ -14,6 +14,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
     filiere = serializers.PrimaryKeyRelatedField(queryset=Filiere.objects.all(), required=False, allow_null=True)
     has_active_subscription = serializers.BooleanField(read_only=True)
     trial = serializers.SerializerMethodField()
+    referral_code = serializers.CharField(source='public_id', read_only=True)
+    referred_by_code = serializers.SerializerMethodField()
+
+    def get_referred_by_code(self, obj):
+        parrain = obj.referred_by
+        return parrain.public_id if parrain is not None else None
 
     def get_trial(self, obj):
         try:
@@ -24,7 +30,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = UserProfile
-        fields = ['groupe', 'cp_onboarding_completed', 'phone', 'profile_picture', 'universite', 'promotion', 'filiere', 'academic_year', 'profile_update_required', 'public_id', 'preferred_language', 'points', 'has_active_subscription', 'trial', 'universite_libre', 'filiere_libre', 'promotion_libre']
+        fields = ['groupe', 'cp_onboarding_completed', 'phone', 'profile_picture', 'universite', 'promotion', 'filiere', 'academic_year', 'profile_update_required', 'public_id', 'preferred_language', 'points', 'has_active_subscription', 'trial', 'universite_libre', 'filiere_libre', 'promotion_libre', 'referral_code', 'referred_by_code', 'summary_bonus_credits']
 
 
 class UserSerializer(serializers.ModelSerializer):

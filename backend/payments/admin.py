@@ -71,6 +71,7 @@ class ServiceAdmin(admin.ModelAdmin):
                     'allow_summary_generation', 'allow_qcm_generation',
                     'quota_resumes_mensuel', 'plafond_resumes_journalier',
                     'quota_qcm_mensuel', 'plafond_qcm_journalier',
+                    'referral_bonus_generations',
                     'is_active', 'created_at']
     list_filter = ['type', 'currency', 'is_active', 'created_at']
     search_fields = ['nom', 'description']
@@ -122,3 +123,22 @@ class UserTrialAdmin(admin.ModelAdmin):
     search_fields = ['user__username']
     readonly_fields = ['start_at', 'end_at', 'total_used', 'day_used',
                        'day_date', 'created_at']
+
+
+from .models import ReferralConfig, ReferralBonus
+
+
+@admin.register(ReferralConfig)
+class ReferralConfigAdmin(admin.ModelAdmin):
+    list_display = ['id', 'enabled', 'updated_at']
+    list_display_links = ['id']
+
+
+@admin.register(ReferralBonus)
+class ReferralBonusAdmin(admin.ModelAdmin):
+    list_display = ['id', 'parrain', 'filleul', 'abonnement',
+                    'generations', 'created_at']
+    list_filter = ['generations', 'created_at']
+    search_fields = ['parrain__username', 'filleul__username']
+    readonly_fields = ['parrain', 'filleul', 'abonnement', 'generations',
+                       'created_at', 'note']

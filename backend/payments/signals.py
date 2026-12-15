@@ -21,6 +21,15 @@ def on_abonnement_created_or_updated(sender, instance, created, **kwargs):
     - Check if expired → notify expired
     """
     try:
+        # Parrainage : bonus uniquement sur abonnement actif et éligible,
+        # idempotent par abonnement (webhooks/Celery rejoués sans effet).
+        if instance.status == 'active':
+            from .referrals import attribuer_bonus_parrainage
+            attribuer_bonus_parrainage(instance)
+    except Exception as e:
+        logger.error(f'❌ [Signal] Erreur bonus parrainage: {e}')
+
+    try:
         from notifications.tasks import (
             notify_subscription_paid,
             notify_subscription_expiring_soon,

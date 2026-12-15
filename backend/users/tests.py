@@ -279,7 +279,7 @@ class PublicIdAndOnboardingTest(APITestCase):
         self.client.force_authenticate(user=self.user)
 
     def test_public_id_genere_et_permanent(self):
-        self.assertRegex(self.profil.public_id, r'^XS[A-Z0-9]{4}$')
+        self.assertRegex(self.profil.public_id, r'^[A-Z0-9]{5}$')
         identifiant = self.profil.public_id
 
         self.profil.phone = '+243900000002'

@@ -857,7 +857,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              // Information parrainage (discrète, au-dessus de la recherche)
+              Text(
+                'Parrainez vos proches ! Lorsqu\'une personne crée son compte avec votre identifiant et souscrit à un abonnement éligible, vous recevez des générations de résumés gratuites.',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.85),
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 12),
               // Search bar (85%) + notification bell (15%)
               Row(
                 children: [

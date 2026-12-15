@@ -628,6 +628,12 @@ def request_otp_view(request):
     from .utils import normalize_phone, is_test_phone
 
     phone = request.data.get('phone')
+    code_parrain = (
+        request.data.get('referral_code')
+        or request.data.get('parrain_id')
+        or request.data.get('code_parrain')
+        or ''
+    ).strip().upper()
 
     if not phone:
         return Response(
@@ -675,6 +681,21 @@ def request_otp_view(request):
                 groupe='ETUDIANT'  # Par défaut
             )
             user_exists = False
+
+            # Parrainage facultatif : validation de l'identifiant AVANT l'OTP,
+            # conservation en attente ; l'association définitive n'est posée
+            # qu'après validation du code OTP (verify_otp_view).
+            if code_parrain:
+                from payments.referrals import trouver_parrain, peut_etre_parraine
+                parrain_profil = trouver_parrain(code_parrain)
+                ok_parrain, erreur_parrain = peut_etre_parraine(
+                    parrain_profil, futur_user=user)
+                if not ok_parrain:
+                    user.delete()
+                    return Response({'error': erreur_parrain},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                profile.referral_pending_code = parrain_profil.public_id
+                profile.save(update_fields=['referral_pending_code'])
         
         # Générer le code OTP
         otp_code = profile.generate_otp()
@@ -801,6 +822,17 @@ def verify_otp_view(request):
         
         # Vérifier le code OTP
         if profile.verify_otp(otp_code):
+            # Finaliser le parrainage en attente, une seule fois, après OTP.
+            if profile.referral_pending_code and not profile.referred_by_id:
+                from payments.referrals import trouver_parrain
+                parrain_profil = trouver_parrain(profile.referral_pending_code)
+                if (parrain_profil is not None
+                        and parrain_profil.user_id != user.id):
+                    profile.referred_by = parrain_profil
+                    profile.referral_locked = True
+                profile.referral_pending_code = ''
+                profile.save(update_fields=[
+                    'referred_by', 'referral_locked', 'referral_pending_code'])
             # Générer les tokens JWT
             refresh = RefreshToken.for_user(user)
 

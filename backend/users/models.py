@@ -71,6 +71,25 @@ class UserProfile(models.Model):
     recovery_code_created_at = models.DateTimeField(null=True, blank=True)
     
     points = models.IntegerField(default=0)  # Gamification
+
+    # ─── Parrainage ───────────────────────────────────────────────────────
+    # Relation définitive après validation OTP : jamais modifiable par le client.
+    referred_by = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='referrals',
+        help_text="Compte parrain (identifiant public saisi à l'inscription).",
+    )
+    referral_pending_code = models.CharField(
+        max_length=16, blank=True, default='',
+        help_text="Code parrain saisi avant validation OTP (en attente).",
+    )
+    referral_locked = models.BooleanField(
+        default=False,
+        help_text="Le parrainage est définitif après validation OTP.",
+    )
+    # Crédits de générations de résumés gagnés par parrainage. S'ajoutent aux
+    # quotas d'abonnement/essai sans les remplacer ni les réduire.
+    summary_bonus_credits = models.PositiveIntegerField(default=0)
     
     # Champs pour la réinitialisation de mot de passe
     reset_code = models.CharField(max_length=6, blank=True, null=True)
@@ -94,15 +113,14 @@ class UserProfile(models.Model):
 
     @classmethod
     def generer_public_id(cls):
-        """Génère un identifiant public unique de la forme XS45.
+        """Identifiant public court et lisible (ex. 0001A, 00DB, 008C).
 
-        Deux lettres fixes + quatre caractères alphanumériques : lisible,
-        court, sans lien avec le numéro de téléphone. La contrainte unique en
-        base reste l'arbitre final ; on réessaie en cas de collision.
+        Alphanumérique majuscule, sans lien avec le téléphone ; la contrainte
+        unique en base reste l'arbitre final, on réessaie en cas de collision.
         """
-        alphabet = string.ascii_uppercase + string.digits
-        for _ in range(50):
-            code = 'XS' + ''.join(secrets.choice(alphabet) for _ in range(4))
+        alphabet = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+        for _ in range(200):
+            code = ''.join(secrets.choice(alphabet) for _ in range(5))
             if not cls.objects.filter(public_id=code).exists():
                 return code
         raise RuntimeError("Impossible de générer un identifiant public unique")

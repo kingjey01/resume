@@ -18,6 +18,7 @@ class PhoneLoginScreen extends StatefulWidget {
 class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
+  final _referralController = TextEditingController();
   bool _isLoading = false;
   late OtpService _otpService;
 
@@ -33,6 +34,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   @override
   void dispose() {
     _phoneController.dispose();
+    _referralController.dispose();
     super.dispose();
   }
 
@@ -66,7 +68,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         String formattedPhone =
             _formatPhoneNumber(_phoneController.text.trim());
 
-        final result = await _otpService.requestOtp(formattedPhone);
+        final result = await _otpService.requestOtp(
+          formattedPhone,
+          referralCode: _referralController.text.trim(),
+        );
 
         if (result['success']) {
           if (mounted) {
@@ -220,6 +225,23 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
                           return null;
                         },
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _referralController,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: InputDecoration(
+                          hintText: 'Ex. 0001A (facultatif)',
+                          labelText: 'Identifiant du parrain',
+                          prefixIcon: const Icon(Icons.card_giftcard_rounded),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                          helperText:
+                              'Si une personne vous a recommandé Muhtasari+, saisissez son identifiant.',
+                          helperMaxLines: 2,
+                          helperStyle: const TextStyle(fontSize: 12),
+                        ),
+                        textInputAction: TextInputAction.done,
                       ),
                       const SizedBox(height: 24),
 

@@ -11,6 +11,13 @@ from .qcm_quota import _debut_periode
 PERIODE_JOURS = 30
 
 
+def _bonus_credits(user):
+    try:
+        return int(user.profile.summary_bonus_credits or 0)
+    except Exception:
+        return 0
+
+
 def get_active_summary_subscription(user, now=None):
     now = now or timezone.now()
     return Abonnement.objects.filter(
@@ -55,7 +62,8 @@ def quota_snapshot(user, now=None):
     sub = get_active_summary_subscription(user, now)
 
     if sub is None:
-        peut = essai['active'] and essai['remaining_today'] > 0
+        bonus = _bonus_credits(user)
+        peut = (essai['active'] and essai['remaining_today'] > 0) or bonus > 0
         raison = None
         message = None
         if not peut:
@@ -86,6 +94,7 @@ def quota_snapshot(user, now=None):
             'trial_active': essai['active'],
             'trial_remaining_today': essai['remaining_today'],
             'trial_remaining_total': essai['remaining_total'],
+            'bonus_remaining': bonus,
             'free_quota': 0,
             'free_used': 0,
             'free_remaining': 0,
@@ -114,14 +123,16 @@ def quota_snapshot(user, now=None):
     elif plafond > 0 and conso_jour >= plafond:
         raison, message = 'daily_quota_exhausted', 'Plafond journalier atteint.'
 
+    bonus = _bonus_credits(user)
     peut_essai = essai['active'] and essai['remaining_today'] > 0
     peut_abo = actif and raison is None and (quota == 0 or conso < quota)
-    peut = peut_essai or peut_abo
+    peut = peut_essai or peut_abo or bonus > 0
     return {
         'trial': essai,
         'trial_active': essai['active'],
         'trial_remaining_today': essai['remaining_today'],
         'trial_remaining_total': essai['remaining_total'],
+        'bonus_remaining': bonus,
         'free_quota': 0,
         'free_used': 0,
         'free_remaining': 0,
@@ -173,34 +184,48 @@ def reserver_generation(user, session, now=None):
                 essai.save(update_fields=['day_date', 'day_used'])
 
         sub = get_active_summary_subscription(user, now)
-        if sub is None:
-            return False, quota_snapshot(user, now), None
-
-        verrou = Abonnement.objects.select_for_update().get(pk=sub.pk)
-        champs, periode, conso, conso_jour = _normaliser(verrou, now)
-        quota = verrou.quota_resumes_mensuel or 0
-        plafond = _plafond_journalier(verrou)
-        if quota > 0 and conso >= quota:
-            if champs:
+        consomme_abo = False
+        if sub is not None:
+            verrou = Abonnement.objects.select_for_update().get(pk=sub.pk)
+            champs, periode, conso, conso_jour = _normaliser(verrou, now)
+            quota = verrou.quota_resumes_mensuel or 0
+            plafond = _plafond_journalier(verrou)
+            quota_ok = not (quota > 0 and conso >= quota)
+            jour_ok = not (plafond > 0 and conso_jour >= plafond)
+            if quota_ok and jour_ok:
+                verrou.quota_resumes_consomme = conso + 1
+                verrou.quota_resumes_jour_consomme = conso_jour + 1
+                verrou.quota_resumes_periode_debut = periode
+                verrou.quota_resumes_jour = now.date()
+                verrou.save(update_fields=[
+                    'quota_resumes_consomme', 'quota_resumes_jour_consomme',
+                    'quota_resumes_periode_debut', 'quota_resumes_jour',
+                ])
+                usage = SummaryGenerationUsage.objects.create(
+                    user=user, session=session, abonnement=verrou,
+                    source='subscription', status='reserved',
+                    period_start=periode,
+                )
+                consomme_abo = True
+            elif champs:
                 verrou.save(update_fields=list(set(champs)))
-            return False, quota_snapshot(user, now), None
-        if plafond > 0 and conso_jour >= plafond:
-            if champs:
-                verrou.save(update_fields=list(set(champs)))
-            return False, quota_snapshot(user, now), None
 
-        verrou.quota_resumes_consomme = conso + 1
-        verrou.quota_resumes_jour_consomme = conso_jour + 1
-        verrou.quota_resumes_periode_debut = periode
-        verrou.quota_resumes_jour = now.date()
-        verrou.save(update_fields=[
-            'quota_resumes_consomme', 'quota_resumes_jour_consomme',
-            'quota_resumes_periode_debut', 'quota_resumes_jour',
-        ])
-        usage = SummaryGenerationUsage.objects.create(
-            user=user, session=session, abonnement=verrou,
-            source='subscription', status='reserved', period_start=periode,
-        )
+        if consomme_abo:
+            pass
+        else:
+            # Bonus de parrainage : s'ajoute aux quotas, consommé seulement
+            # quand l'abonnement/l'essai n'a plus de génération disponible.
+            from users.models import UserProfile
+            profil = UserProfile.objects.select_for_update().filter(
+                user=user).first()
+            if profil is None or (profil.summary_bonus_credits or 0) <= 0:
+                return False, quota_snapshot(user, now), None
+            profil.summary_bonus_credits -= 1
+            profil.save(update_fields=['summary_bonus_credits'])
+            usage = SummaryGenerationUsage.objects.create(
+                user=user, session=session,
+                source='referral_bonus', status='reserved', period_start=now,
+            )
     return True, quota_snapshot(user, now), usage.id
 
 
@@ -251,6 +276,14 @@ def rembourser_generation(usage_id, raison=''):
                     champs.append('quota_resumes_jour_consomme')
                 if champs:
                     sub.save(update_fields=champs)
+        if usage.source == 'referral_bonus':
+            from users.models import UserProfile
+            profil = UserProfile.objects.select_for_update().filter(
+                user_id=usage.user_id).first()
+            if profil is not None:
+                profil.summary_bonus_credits = (
+                    profil.summary_bonus_credits or 0) + 1
+                profil.save(update_fields=['summary_bonus_credits'])
         usage.status = 'refunded'
         usage.failure_reason = (raison or '')[:255]
         usage.save(update_fields=['status', 'failure_reason'])

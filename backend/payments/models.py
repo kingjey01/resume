@@ -52,6 +52,12 @@ class Service(models.Model):
         default=True,
         help_text="La formule autorise la génération de QCM",
     )
+    # Parrainage : nombre de générations de résumés offertes au parrain
+    # lorsqu'un filleul souscrit cette formule (0 = formule non éligible).
+    referral_bonus_generations = models.PositiveIntegerField(
+        default=0,
+        help_text="Générations de résumés offertes au parrain pour cette formule (0 = non éligible)",
+    )
     # Quota de générations de RÉSUMÉS (une unité = un résumé réussi).
     quota_resumes_mensuel = models.PositiveIntegerField(
         default=0,
@@ -503,3 +509,38 @@ class UserTrial(models.Model):
 
     def __str__(self):
         return f"{self.user_id} — essai {self.status} ({self.total_used}/{self.total_limit})"
+
+
+class ReferralConfig(models.Model):
+    """Paramètres administrables du programme de parrainage."""
+    enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Configuration parrainage"
+        verbose_name_plural = "Configuration parrainage"
+
+    @classmethod
+    def get_solo(cls):
+        obj = cls.objects.order_by('id').first()
+        if obj is None:
+            obj = cls.objects.create()
+        return obj
+
+
+class ReferralBonus(models.Model):
+    """Historique des bonus attribués (un seul par abonnement filleul)."""
+    parrain = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='referral_bonuses_given')
+    filleul = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='referral_bonuses_received')
+    abonnement = models.OneToOneField(
+        Abonnement, on_delete=models.CASCADE, related_name='referral_bonus')
+    generations = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Bonus de parrainage"
+        verbose_name_plural = "Bonus de parrainage"
