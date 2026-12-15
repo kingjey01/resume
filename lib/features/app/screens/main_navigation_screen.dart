@@ -348,7 +348,7 @@ class _MainNavigationScreenState extends ConsumerState<MainNavigationScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Bienvenue sur Mutasari Plus !'),
+        title: const Text('Bienvenue sur Muhtasari+ !'),
         content: Text(
           "Vous bénéficiez d'une période d'essai gratuite de $jours jours. "
           "Pendant cette période, vous pouvez générer jusqu'à $quotidien "

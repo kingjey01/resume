@@ -57,7 +57,7 @@ class TermsOfServiceScreen extends StatelessWidget {
                   textColor: theme.colorScheme.onSurface,
                   title: '1. Acceptation des Conditions',
                   content: '''
-En utilisant Mutasari Plus, vous acceptez les présentes conditions d'utilisation. Si vous ne les acceptez pas, n'utilisez pas l'application. Ces conditions s'appliquent à tous les utilisateurs.
+En utilisant Muhtasari+, vous acceptez les présentes conditions d'utilisation. Si vous ne les acceptez pas, n'utilisez pas l'application. Ces conditions s'appliquent à tous les utilisateurs.
                   ''',
                 ),
 
@@ -65,7 +65,7 @@ En utilisant Mutasari Plus, vous acceptez les présentes conditions d'utilisatio
                   textColor: theme.colorScheme.onSurface,
                   title: '2. Description du Service',
                   content: '''
-Mutasari Plus est un espace personnel d'apprentissage. Chaque utilisateur peut créer librement ses propres cours, enregistrer ou importer des fichiers audio, lancer leur transcription automatique, générer des résumés et des QCM, puis consulter et organiser ses contenus. Aucune autorisation d'un Chef de Promotion ni appartenance à une université partenaire n'est requise pour créer ses cours personnels.
+Muhtasari+ est un espace personnel d'apprentissage. Chaque utilisateur peut créer librement ses propres cours, enregistrer ou importer des fichiers audio, lancer leur transcription automatique, générer des résumés et des QCM, puis consulter et organiser ses contenus. Aucune autorisation d'un Chef de Promotion ni appartenance à une université partenaire n'est requise pour créer ses cours personnels.
                   ''',
                 ),
 
@@ -73,7 +73,7 @@ Mutasari Plus est un espace personnel d'apprentissage. Chaque utilisateur peut c
                   textColor: theme.colorScheme.onSurface,
                   title: '3. Compte Utilisateur',
                   content: '''
-Pour utiliser Mutasari Plus, vous devez créer un compte avec des informations exactes, maintenir vos informations à jour et ne pas partager votre compte. Vous êtes responsable des activités effectuées depuis votre compte.
+Pour utiliser Muhtasari+, vous devez créer un compte avec des informations exactes, maintenir vos informations à jour et ne pas partager votre compte. Vous êtes responsable des activités effectuées depuis votre compte.
                   ''',
                 ),
 
@@ -129,7 +129,7 @@ Le service dépend de prestataires tiers (transcription, intelligence artificiel
                   textColor: theme.colorScheme.onSurface,
                   title: '10. Limitation de Responsabilité',
                   content: '''
-Mutasari Plus est fourni en l'état. Nous ne garantissons pas l'exactitude de tous les contenus générés, l'absence d'erreurs ni la compatibilité avec tous les appareils. Dans les limites permises par la loi, notre responsabilité est limitée au montant payé pour le service concerné.
+Muhtasari+ est fourni en l'état. Nous ne garantissons pas l'exactitude de tous les contenus générés, l'absence d'erreurs ni la compatibilité avec tous les appareils. Dans les limites permises par la loi, notre responsabilité est limitée au montant payé pour le service concerné.
                   ''',
                 ),
 
@@ -164,7 +164,7 @@ Ces conditions sont régies par le droit congolais. Tout litige sera soumis aux 
 Pour toute question concernant ces conditions :
 • E-mail : jeyyeta01@gmail.com
 • Téléphone : 0996816806
-• Site web : mutasari.com
+• Site web : muhtasari.com
                   ''',
                 ),
 

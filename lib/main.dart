@@ -142,7 +142,7 @@ class MyApp extends ConsumerWidget {
     });
 
     return MaterialApp(
-      title: 'Mutasari Plus',
+      title: 'Muhtasari+',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,

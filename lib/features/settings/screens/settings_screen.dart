@@ -731,7 +731,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       (
         '10. Contacter le support',
-        "E-mail : jeyyeta01@gmail.com\nWhatsApp : 0996816806\nSite : mutasari.com\n"
+        "E-mail : jeyyeta01@gmail.com\nWhatsApp : 0996816806\nSite : muhtasari.com\n"
             "Disponibilité : lundi–vendredi 8h–17h, samedi 9h–13h."
       ),
     ];

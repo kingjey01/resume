@@ -36,7 +36,7 @@ class AudioDraft {
   /// Taille du fichier audio (octets), pour le suivi de transfert.
   int? fileSize;
 
-  /// Téléphone du compte propriétaire (le compte Mutasari Plus est identifié par
+  /// Téléphone du compte propriétaire (le compte Muhtasari+ est identifié par
   /// son numéro). Empêche un autre compte du même navigateur de voir les
   /// brouillons du précédent.
   String? ownerPhone;

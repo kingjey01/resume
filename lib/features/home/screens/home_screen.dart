@@ -751,7 +751,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Mutasari Plus',
+                          'Muhtasari+',
                           style: Theme.of(context)
                               .textTheme
                               .headlineMedium
