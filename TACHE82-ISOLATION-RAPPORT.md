@@ -66,6 +66,7 @@ Date : 2026-12-15
 
 ## Builds
 
-- PWA **1.1.59+109** construite (déploiement en attente d'autorisation).
+- PWA **1.1.59+109** déployée et live.
+- Backend déployé (`courses/views.py`, `courses/urls.py`), WSGI rechargé (`health 200`), endpoint ownership actif (`401` sans jeton).
 - AAB **1.1.59 (109)** signé, SHA-256 :
   `66eaa8f900267f577f18f97778811c34348e91cbdd1e14b569fe34c22fa638d2`.
