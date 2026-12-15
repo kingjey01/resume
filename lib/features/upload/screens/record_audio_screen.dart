@@ -24,6 +24,7 @@ import 'package:resume_plus_clean/models/course.dart';
 import 'package:resume_plus_clean/models/professeur.dart';
 import 'package:resume_plus_clean/features/upload/screens/course_selection_screen.dart';
 import '../../../services/mobile_audio_recorder.dart';
+import '../../../services/wake_lock_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 /// Classe pour gérer les enregistrements sauvegardés
@@ -266,6 +267,17 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       _envoiPasseEnArrierePlan = true;
     }
     if (state != AppLifecycleState.resumed) return;
+    if (kIsWeb &&
+        _recordingState == RecordingState.recording &&
+        !_audioRecorder.isCaptureActive) {
+      // Le navigateur a interrompu le micro pendant la suspension : on
+      // finalise les chunks déjà reçus sans redémarrer automatiquement.
+      SnackbarService.show(
+        'Capture interrompue par le navigateur. Les données déjà reçues sont conservées.',
+        isError: true,
+      );
+      _stopRecording();
+    }
     _reconcilerEnvois();
     // Tâche 79 §12 — sur PWA, aucun moteur ne garantit la poursuite après
     // fermeture ; réappeler l'envoi au retour annulerait une Background Fetch
@@ -1060,6 +1072,100 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
     });
   }
 
+  Future<bool> _avertissementEnregistrementWeb() async {
+    final wakeLockSupporte = WakeLockService.instance.isSupported;
+    final choix = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+            'Gardez votre téléphone éveillé pendant l\'enregistrement'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Pour éviter toute interruption ou perte de votre audio, votre écran '
+                'doit rester allumé et l\'application ouverte pendant toute la durée '
+                'de l\'enregistrement.\n\n'
+                'Si vous verrouillez votre téléphone ou quittez l\'application, votre '
+                'enregistrement risque de s\'interrompre. Nous vous recommandons de '
+                'garder votre téléphone déverrouillé jusqu\'à la fin.',
+              ),
+              if (!wakeLockSupporte) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Votre navigateur ne prend pas en charge le maintien automatique '
+                  'de l\'écran allumé (Wake Lock). Pensez à désactiver la veille '
+                  'automatique ou à garder l\'écran actif manuellement.',
+                  style: TextStyle(fontSize: 12.5, color: Colors.deepOrange),
+                ),
+              ],
+              const SizedBox(height: 16),
+              const Text(
+                'Vous souhaitez verrouiller votre téléphone ?',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Utilisez l\'application d\'enregistrement audio de votre téléphone. '
+                'Vous pourrez ensuite revenir dans Muhtasari+ et importer le fichier '
+                'audio pour lancer sa transcription et la génération du résumé.',
+                style: TextStyle(fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('annuler'),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('alternative'),
+            child: const Text('Utiliser le microphone de mon téléphone'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop('ok'),
+            child: const Text('OK, commencer l\'enregistrement'),
+          ),
+        ],
+      ),
+    );
+    if (choix == 'alternative') {
+      if (!mounted) return false;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Enregistrer avec votre téléphone'),
+          content: const Text(
+            'Ouvrez l\'application d\'enregistrement audio de votre appareil, '
+            'enregistrez votre cours, puis revenez ici. Appuyez sur « Importer un '
+            'fichier audio » pour choisir l\'enregistrement : il suivra le traitement '
+            'habituel (transcription, résumé, QCM).',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Fermer'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _pickAudioFile();
+              },
+              icon: const Icon(Icons.audio_file_rounded),
+              label: const Text('Importer un fichier audio'),
+            ),
+          ],
+        ),
+      );
+      return false;
+    }
+    return choix == 'ok';
+  }
+
   Future<void> _startRecording() async {
     if (_selectedCourse == null) {
       SnackbarService.show('⚠️ Veuillez d\'abord sélectionner un cours',
@@ -1078,6 +1184,11 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         isError: true,
       );
       return;
+    }
+
+    if (kIsWeb) {
+      final confirme = await _avertissementEnregistrementWeb();
+      if (!confirme) return;
     }
 
     // Le service de premier plan est démarré AVANT le micro : Android 14+
@@ -2393,7 +2504,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
   }
 
   Widget _buildRecordingControls() {
-    return Row(
+    final controles = Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         if (_recordingState == RecordingState.idle ||
@@ -2454,6 +2565,37 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
                   borderRadius: BorderRadius.circular(14)),
             ),
           ),
+      ],
+    );
+    if (!kIsWeb ||
+        (_recordingState != RecordingState.recording &&
+            _recordingState != RecordingState.paused)) {
+      return controles;
+    }
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: Colors.orange.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.lightbulb_outline, size: 16, color: Colors.deepOrange),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Gardez l\'écran allumé et l\'application ouverte pendant l\'enregistrement.',
+                  style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                ),
+              ),
+            ],
+          ),
+        ),
+        controles,
       ],
     );
   }

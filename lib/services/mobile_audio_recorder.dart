@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'web_blob_reader_stub.dart'
     if (dart.library.js_interop) 'web_blob_reader_web.dart';
+import 'wake_lock_service.dart';
 import 'web_recording_stub.dart'
     if (dart.library.js_interop) 'web_recording_web.dart' as web_rec;
 
@@ -269,6 +270,13 @@ class MobileAudioRecorder {
       if (_webSession.isActive) {
         await _webSession.stop();
       }
+      // Wake Lock avant le micro : l'écran reste allumé si le navigateur
+      // l'autorise. En cas de refus, la capture démarre quand même, mais
+      // l'utilisateur en est informé par le modal.
+      final wakeLockOk = await WakeLockService.instance.request();
+      onDebug?.call(wakeLockOk
+          ? '💡 Wake Lock actif (écran maintenu allumé)'
+          : '⚠️ Wake Lock indisponible/refusé : ${WakeLockService.instance.lastError ?? "non supporté"}');
       await _webSession.start();
       _webMimeType =
           _webSession.mimeType.isEmpty ? 'audio/webm' : _webSession.mimeType;
@@ -277,6 +285,7 @@ class MobileAudioRecorder {
       _isPaused = false;
       _recordingStartTime = DateTime.now();
       if (!_isRecording) {
+        await WakeLockService.instance.release();
         onError?.call('Le navigateur n\'a pas démarré l\'enregistrement.');
         return false;
       }
@@ -284,6 +293,7 @@ class MobileAudioRecorder {
       onStart?.call();
       return true;
     } catch (e) {
+      await WakeLockService.instance.release();
       onError?.call('Impossible de démarrer l\'enregistrement: $e');
       return false;
     }
@@ -316,6 +326,7 @@ class MobileAudioRecorder {
                 'Le navigateur a peut-être interrompu le micro pendant le verrouillage.',
       );
     }
+    await WakeLockService.instance.release();
     onStop?.call();
   }
 
@@ -444,6 +455,9 @@ class MobileAudioRecorder {
   /// Vérifier si un enregistrement est en cours
   bool get isRecording => _isRecording;
 
+  /// Vrai si le MediaRecorder Web capture encore réellement.
+  bool get isCaptureActive => kIsWeb ? _webSession.captureActive : _isRecording;
+
   /// Vérifier si l'enregistrement est en pause
   bool get isPaused => _isPaused;
 
@@ -452,7 +466,10 @@ class MobileAudioRecorder {
 
   /// Réinitialiser l'état sans détruire le recorder (pour réutilisation)
   void reset() {
-    if (kIsWeb) _webSession.dispose();
+    if (kIsWeb) {
+      _webSession.dispose();
+      unawaited(WakeLockService.instance.release());
+    }
     _isRecording = false;
     _isPaused = false;
     _currentPath = null;

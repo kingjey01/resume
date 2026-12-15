@@ -22,6 +22,12 @@ class WebRecordingSession {
   String? _lastError;
 
   bool get isActive => _active;
+  bool get captureActive {
+    final r = _recorder;
+    return _active &&
+        r != null &&
+        (r.state == 'recording' || r.state == 'paused');
+  }
   bool get isPaused => _paused;
   String get mimeType => _mime;
   int get chunksCount => _chunks.length;
