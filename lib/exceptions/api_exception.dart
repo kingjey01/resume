@@ -68,7 +68,10 @@ class ApiException implements Exception {
           message = "La ressource demandée est introuvable.";
           type = ApiExceptionType.notFound;
         } else if (statusCode != null && statusCode >= 500) {
-          message = "Erreur interne du serveur. Veuillez réessayer plus tard.";
+          final data = error.response?.data;
+          message = (data is Map && (data['error'] ?? data['detail']) != null)
+              ? (data['error'] ?? data['detail']).toString()
+              : "Erreur interne du serveur. Veuillez réessayer plus tard.";
         } else if (error.response?.data is Map &&
             error.response?.data['error'] != null) {
           message = error.response?.data['error'].toString() ?? message;

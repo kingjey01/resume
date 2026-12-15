@@ -1371,6 +1371,7 @@ def upload_audio_session(request):
         # au lieu de les transformer en erreur 500.
         raise
     except Exception as e:
+        logger.exception("❌ [Upload] Exception inattendue: %s", e)
         return Response(
             {'error': f'Erreur lors de l\'upload: {str(e)}'},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
