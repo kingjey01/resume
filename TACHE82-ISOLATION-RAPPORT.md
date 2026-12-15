@@ -62,3 +62,10 @@ Date : 2026-12-15
 - Flutter : **175/175 OK**.
 - Tests multi-comptes réels PWA/Android/iOS : à refaire sur appareil (scénarios
   A–E de la demande) — non automatisables ici.
+
+
+## Builds
+
+- PWA **1.1.59+109** construite (déploiement en attente d'autorisation).
+- AAB **1.1.59 (109)** signé, SHA-256 :
+  `66eaa8f900267f577f18f97778811c34348e91cbdd1e14b569fe34c22fa638d2`.
