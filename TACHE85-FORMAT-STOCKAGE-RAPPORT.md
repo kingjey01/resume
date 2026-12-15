@@ -72,3 +72,12 @@ Date : 2026-12-15
   depuis un contenu local (évolution ultérieure à prévoir).
 - Tests : backend `courses.test_deepseek_format` 6/6 ; `local_archive` couvre
   la purge et l’isolation ; Flutter 175/175.
+
+
+## Déploiement
+
+- Backend : `courses/deepseek_service.py` et `courses/audio_processing.py`
+  copiés, WSGI rechargé, `/api/health/` 200.
+- PWA **1.1.62+112** live (`version.json` vérifié, accueil 200).
+- Notifications : volontairement conservées côté serveur (aucune purge locale
+  demandée).
