@@ -13,6 +13,7 @@ import 'package:resume_plus_clean/features/upload/screens/upload_choice_screen.d
 import 'package:resume_plus_clean/features/upload/screens/audio_sessions_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/settings_screen.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_course_service.dart';
 import 'package:resume_plus_clean/features/auth/screens/profile_completion_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/features/notifications/providers/notification_provider.dart';
@@ -435,6 +436,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   Future<void> _loadCourses() async {
+    // Cours personnels du compte actif (SQLite) + catalogue partagé serveur.
+    final cours = <Map<String, dynamic>>[];
+    try {
+      final locaux = await PersonalCourseService().listCourses();
+      for (final row in locaux) {
+        cours.add({
+          'id': row['server_id'] ?? row['local_id'] ?? 0,
+          'title': row['nom'] ?? 'Cours sans nom',
+          'filiere': 'Personnel',
+          'personal': true,
+        });
+      }
+    } catch (_) {}
+    try {
+      final coursesData = await _apiService.getCourses();
+      for (final c in coursesData) {
+        if (c['scope']?.toString() == 'personal') continue;
+        cours.add({
+          'id': c['id'] ?? 0,
+          'title': c['nom'] ?? 'Cours sans nom',
+          'filiere': c['filiere_nom'] ?? c['filiere'] ?? 'Non définie',
+          'personal': false,
+        });
+      }
+    } catch (e) {
+      print('⚠️ Catalogue partagé indisponible: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _courses = cours;
+      _isLoadingCourses = false;
+    });
+  }
+
+  Future<void> _loadCoursesOld() async {
     try {
       print('🔄 Chargement des cours...');
       final coursesData = await _apiService.getCourses();

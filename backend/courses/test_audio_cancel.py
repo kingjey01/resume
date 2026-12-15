@@ -84,3 +84,15 @@ class AudioCancelDeleteTests(TestCase):
         response = client.delete(
             f'/api/courses/sessions/{self.session.id}/supprimer-audio/')
         self.assertEqual(response.status_code, 404)
+
+
+    def test_file_audio_garde_les_sessions_terminees_sans_audio(self):
+        # Après traitement, le fichier audio est purgé ; la session doit rester
+        # dans la file « Terminé ».
+        self.session.processing_status = 'summarized'
+        self.session.audio_file = None
+        self.session.save(update_fields=['processing_status', 'audio_file'])
+        response = self.client.get('/api/courses/sessions/audio/')
+        self.assertEqual(response.status_code, 200)
+        ids = [s['id'] for s in response.json()['sessions']]
+        self.assertIn(self.session.id, ids)

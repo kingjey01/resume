@@ -64,7 +64,13 @@ class CanAccessSummary(permissions.BasePermission):
         
         # Résumé de l'espace personnel : seul son propriétaire y accède.
         if getattr(obj, 'scope', 'shared') == 'personal':
-            return getattr(obj.course, 'owner_id', None) == request.user.id
+            owner_id = getattr(obj.course, 'owner_id', None)
+            if owner_id != request.user.id:
+                import logging
+                logging.getLogger(__name__).warning(
+                    "Résumé personnel refusé: summary=%s user=%s owner=%s",
+                    obj.id, request.user.id, owner_id)
+            return owner_id == request.user.id
 
         # CP et ADMIN ont accès gratuit à tous les résumés
         if user_profile.has_free_access():

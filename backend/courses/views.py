@@ -95,9 +95,14 @@ def _sessions_audio_visibles(user):
     Avant, `get_audio_sessions` renvoyait TOUTES les sessions à tout utilisateur
     authentifié : les audios et leurs URLs n'étaient pas isolés par cohorte.
     """
+    # Inclure aussi les sessions dont l'audio a été purgé après traitement :
+    # sinon elles disparaissent de la file dès que le résumé est généré.
     queryset = Session.objects.filter(
-        audio_file__isnull=False
-    ).exclude(audio_file='')
+        Q(audio_file__isnull=False) & ~Q(audio_file='')
+        | Q(processing_status__in=[
+            'summarized', 'transcribed', 'failed', 'cancelled'])
+        | Q(summaries__isnull=False)
+    ).distinct()
 
     if not user.is_authenticated or not hasattr(user, 'profile'):
         return Session.objects.none()
