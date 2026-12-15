@@ -24,6 +24,7 @@ import 'package:resume_plus_clean/models/course.dart';
 import 'package:resume_plus_clean/models/professeur.dart';
 import 'package:resume_plus_clean/features/upload/screens/course_selection_screen.dart';
 import '../../../services/mobile_audio_recorder.dart';
+import '../../../services/personal_course_service.dart';
 import '../../../services/wake_lock_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
@@ -1438,12 +1439,35 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       print(
           '   - Statut durée: ${_recordDuration <= 10800 ? "✅ Valide" : "❌ Trop longue"}');
 
-      final estCoursLocal = _selectedCourse!.clientId != null &&
-          _selectedCourse!.serverId == null;
+      // Identifier le cours LOCAL (SQLite) : un brouillon restauré ou un
+      // ancien cours ne porte pas toujours clientId/serverId en mémoire.
+      // Sans cela, l'id SQLite était envoyé comme course_id Django → 403
+      // « Vous n'avez pas accès à ce cours ».
+      String? localClientId = _selectedCourse!.clientId;
+      int? serverCourseId = _selectedCourse!.serverId;
+      if (localClientId == null && _selectedCourse!.scope != 'shared') {
+        try {
+          final rows = await PersonalCourseService().listCoursesLocal();
+          for (final row in rows) {
+            final lid = (row['local_id'] as num?)?.toInt();
+            final sid = (row['server_id'] as num?)?.toInt();
+            if (lid == _selectedCourse!.id ||
+                (sid != null && sid == _selectedCourse!.serverId) ||
+                row['nom']?.toString() == _selectedCourse!.nom) {
+              localClientId = row['client_id']?.toString();
+              serverCourseId ??= sid;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      final estCoursLocal = localClientId != null && localClientId.isNotEmpty;
       final metadata = <String, dynamic>{
         if (!estCoursLocal)
-          'course_id': _selectedCourse!.serverId ?? _selectedCourse!.id,
-        if (estCoursLocal) 'local_course_client_id': _selectedCourse!.clientId,
+          'course_id': serverCourseId ??
+              _selectedCourse!.serverId ??
+              _selectedCourse!.id,
+        if (estCoursLocal) 'local_course_client_id': localClientId,
         if (estCoursLocal) 'local_course_nom': _selectedCourse!.nom,
         'title': 'Session ${_selectedCourse!.nom}',
         'description':

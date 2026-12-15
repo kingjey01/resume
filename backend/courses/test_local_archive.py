@@ -90,6 +90,7 @@ class ConfirmLocalArchiveTests(TestCase):
             {
                 'local_course_client_id': cid,
                 'local_course_nom': 'Mon cours local',
+                'course_id': '999999',
                 'summary_title': 'Résumé local',
                 'summary_price': '0',
                 'audio_file': SimpleUploadedFile(
@@ -99,3 +100,4 @@ class ConfirmLocalArchiveTests(TestCase):
         cours = Course.objects.get(client_id=cid)
         self.assertEqual(cours.scope, 'personal')
         self.assertEqual(cours.owner, self.user)
+        self.assertEqual(Session.objects.filter(course=cours, uploaded_by=self.user).count(), 1)

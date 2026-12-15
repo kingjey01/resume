@@ -1060,18 +1060,12 @@ def upload_audio_session(request):
         
         # Vérifier que le cours existe et que l'utilisateur peut y déposer
         # un audio : CP/ADMIN, ou propriétaire d'un cours personnel.
-        if course_id:
-            try:
-                course = Course.objects.get(id=course_id)
-            except Course.DoesNotExist:
-                return Response(
-                    {'error': 'Cours introuvable'},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-        else:
+        if local_course_client_id:
             # Cours personnel local : le serveur ne crée qu'un cours
             # temporaire, identifié par le client_id SQLite, supprimé après
-            # confirmation de l'archivage local.
+            # confirmation de l'archivage local. Prioritaire sur un éventuel
+            # course_id (id SQLite d'un brouillon) qui ne désigne pas un cours
+            # Django du compte.
             import uuid as _uuid
             try:
                 cid = _uuid.UUID(local_course_client_id)
@@ -1090,6 +1084,19 @@ def upload_audio_session(request):
                     owner=request.user, scope='personal',
                     client_id=cid,
                 )
+        elif course_id:
+            try:
+                course = Course.objects.get(id=course_id)
+            except Course.DoesNotExist:
+                return Response(
+                    {'error': 'Cours introuvable'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        else:
+            return Response(
+                {'error': 'course_id ou local_course_client_id est requis'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         profil = request.user.profile
         est_proprietaire_personnel = (

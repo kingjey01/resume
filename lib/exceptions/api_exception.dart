@@ -44,11 +44,13 @@ class ApiException implements Exception {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        message = "Le délai de connexion a expiré. Veuillez vérifier votre connexion internet.";
+        message =
+            "Le délai de connexion a expiré. Veuillez vérifier votre connexion internet.";
         type = ApiExceptionType.timeout;
         break;
       case DioExceptionType.connectionError:
-        message = "Impossible de se connecter au serveur. Vérifiez votre connexion internet.";
+        message =
+            "Impossible de se connecter au serveur. Vérifiez votre connexion internet.";
         type = ApiExceptionType.network;
         break;
       case DioExceptionType.badResponse:
@@ -57,17 +59,22 @@ class ApiException implements Exception {
           message = "Votre session a expiré. Veuillez vous reconnecter.";
           type = ApiExceptionType.unauthorized;
         } else if (statusCode == 403) {
-          message = "Vous n'avez pas l'autorisation d'accéder à cette ressource.";
+          final data = error.response?.data;
+          message = (data is Map && (data['error'] ?? data['detail']) != null)
+              ? (data['error'] ?? data['detail']).toString()
+              : "Vous n'avez pas l'autorisation d'accéder à cette ressource.";
           type = ApiExceptionType.forbidden;
         } else if (statusCode == 404) {
           message = "La ressource demandée est introuvable.";
           type = ApiExceptionType.notFound;
         } else if (statusCode != null && statusCode >= 500) {
           message = "Erreur interne du serveur. Veuillez réessayer plus tard.";
-        } else if (error.response?.data is Map && error.response?.data['error'] != null) {
+        } else if (error.response?.data is Map &&
+            error.response?.data['error'] != null) {
           message = error.response?.data['error'].toString() ?? message;
           type = ApiExceptionType.validation;
-        } else if (error.response?.data is Map && error.response?.data['message'] != null) {
+        } else if (error.response?.data is Map &&
+            error.response?.data['message'] != null) {
           message = error.response?.data['message'].toString() ?? message;
         }
         break;
@@ -86,7 +93,7 @@ class ApiException implements Exception {
       originalError: error,
     );
   }
-  
+
   @override
   String toString() {
     return message;
