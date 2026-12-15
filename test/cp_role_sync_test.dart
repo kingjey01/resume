@@ -94,8 +94,8 @@ _MockHttpHeaders _jsonHeaders() {
   when(() => headers[any()])
       .thenReturn(const ['application/json; charset=utf-8']);
   when(() => headers.forEach(any())).thenAnswer((invocation) {
-    final action = invocation.positionalArguments[0]
-        as void Function(String name, List<String> values);
+    final action = invocation.positionalArguments[0] as void Function(
+        String name, List<String> values);
     action('content-type', const ['application/json; charset=utf-8']);
   });
   return headers;
@@ -305,7 +305,9 @@ void main() {
       expect(container.read(currentUserRoleProvider), 'ETUDIANT');
     });
 
-    test("les fournisseurs dérivés ne lancent pas d'exception en chargement ou en erreur", () {
+    test(
+        "les fournisseurs dérivés ne lancent pas d'exception en chargement ou en erreur",
+        () {
       final notifier = _TestAuthNotifier(_loadingStorage());
       final container = containerAvec(notifier);
 
@@ -347,7 +349,8 @@ void main() {
         'CP déjà validé, profil global encore en chargement : bouton « + » '
         'visible et aucune bannière de demande CP', (tester) async {
       _installFakeHttp(_routes(groupe: 'CP'));
-      final notifier = _TestAuthNotifier(_loadingStorage()); // rôle global inconnu
+      final notifier =
+          _TestAuthNotifier(_loadingStorage()); // rôle global inconnu
       await _avecHome(tester, notifier, () async {
         expect(_fabPlus(), findsOneWidget);
         expect(_banniereCP(), findsNothing);
@@ -374,7 +377,8 @@ void main() {
       });
     });
 
-    testWidgets('CP connu de l\'état global : bouton « + » visible sans profil local',
+    testWidgets(
+        'CP connu de l\'état global : bouton « + » visible sans profil local',
         (tester) async {
       _installFakeHttp(const {}); // le profil local échoue (404)
       final notifier = _TestAuthNotifier(_loadingStorage())
@@ -385,14 +389,29 @@ void main() {
       });
     });
 
-    testWidgets('utilisateur non CP : pas de bannière CP et bouton « + » personnel',
+    testWidgets(
+        'utilisateur non CP : pas de bannière CP et bouton « + » personnel',
         (tester) async {
       _installFakeHttp(_routes(groupe: 'ETUDIANT'));
       final notifier = _TestAuthNotifier(_loadingStorage());
       await _avecHome(tester, notifier, () async {
         expect(_banniereCP(), findsNothing);
         expect(_fabPlus(), findsOneWidget);
-        expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+        // Actions regroupées dans le menu Options (plus de micro/engrenage
+        // directement visibles sur l'accueil).
+        expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.mic_rounded), findsNothing);
+        expect(find.byIcon(Icons.settings_rounded), findsNothing);
+
+        await tester.tap(find.byIcon(Icons.more_vert_rounded));
+        await tester.pumpAndSettle();
+        expect(find.text('Notifications'), findsOneWidget);
+        expect(find.text("File d'attente"), findsOneWidget);
+        expect(find.text('Paramètres'), findsOneWidget);
+        // Fermeture du menu par un tap à l'extérieur.
+        await tester.tapAt(const Offset(10, 400));
+        await tester.pumpAndSettle();
+        expect(find.text("File d'attente"), findsNothing);
       });
     });
 

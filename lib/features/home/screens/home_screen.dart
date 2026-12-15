@@ -838,19 +838,92 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         isLoading: _isRefreshing,
                       ),
                       const SizedBox(width: 8),
-                      _buildHeaderIconButton(
-                        Icons.mic_rounded,
-                        () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) => const AudioSessionsScreen()),
+                      PopupMenuButton<String>(
+                        tooltip: 'Options',
+                        offset: const Offset(0, 48),
+                        color: Colors.white,
+                        surfaceTintColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _buildHeaderIconButton(
-                        Icons.settings_rounded,
-                        () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) => const SettingsScreen()),
+                        onSelected: (choix) {
+                          switch (choix) {
+                            case 'notifications':
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const NotificationsScreen(),
+                                ),
+                              );
+                              break;
+                            case 'queue':
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const AudioSessionsScreen(),
+                                ),
+                              );
+                              break;
+                            case 'settings':
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const SettingsScreen(),
+                                ),
+                              );
+                              break;
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem<String>(
+                            value: 'notifications',
+                            child: Row(
+                              children: const [
+                                Icon(Icons.notifications_rounded,
+                                    color: AppTheme.primaryBlue, size: 20),
+                                SizedBox(width: 12),
+                                Text('Notifications',
+                                    style: TextStyle(
+                                        color: Colors.black87,
+                                        fontWeight: FontWeight.w500)),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'queue',
+                            child: Row(
+                              children: const [
+                                Icon(Icons.mic_rounded,
+                                    color: AppTheme.primaryBlue, size: 20),
+                                SizedBox(width: 12),
+                                Text('File d\'attente',
+                                    style: TextStyle(
+                                        color: Colors.black87,
+                                        fontWeight: FontWeight.w500)),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'settings',
+                            child: Row(
+                              children: const [
+                                Icon(Icons.settings_rounded,
+                                    color: AppTheme.primaryBlue, size: 20),
+                                SizedBox(width: 12),
+                                Text('Paramètres',
+                                    style: TextStyle(
+                                        color: Colors.black87,
+                                        fontWeight: FontWeight.w500)),
+                              ],
+                            ),
+                          ),
+                        ],
+                        child: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.more_vert_rounded,
+                              color: Colors.white, size: 22),
                         ),
                       ),
                     ],
@@ -868,65 +941,59 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
               ),
               const SizedBox(height: 12),
-              // Search bar (85%) + notification bell (15%)
-              Row(
-                children: [
-                  Expanded(
-                    flex: 85,
-                    child: Container(
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(25),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.primaryBlueDark.withOpacity(0.15),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        focusNode: _searchFocusNode,
-                        onChanged: _onSearchChanged,
-                        style: const TextStyle(color: Colors.black87),
-                        decoration: InputDecoration(
-                          hintText: 'Rechercher un résumé...',
-                          hintStyle: const TextStyle(color: Colors.black54),
-                          prefixIcon: const Icon(Icons.search_rounded,
-                              color: Colors.black54),
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.close_rounded,
-                                      color: Colors.black54, size: 20),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    _searchDebouncer.clear();
-                                    ref
-                                        .read(searchQueryProvider.notifier)
-                                        .state = '';
-                                    setState(() => _searchDraft = '');
-                                    _searchFocusNode.requestFocus();
-                                  },
-                                )
-                              : null,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 14),
-                          filled: false,
+              // Champ de recherche élargi et centré (actions regroupées
+              // dans le menu Options en haut de l'écran).
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Container(
+                    width: double.infinity,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(25),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primaryBlueDark.withOpacity(0.15),
+                          blurRadius: 20,
+                          offset: const Offset(0, 8),
                         ),
+                      ],
+                    ),
+                    child: TextField(
+                      controller: _searchController,
+                      focusNode: _searchFocusNode,
+                      onChanged: _onSearchChanged,
+                      style: const TextStyle(color: Colors.black87),
+                      decoration: InputDecoration(
+                        hintText: 'Rechercher un résumé...',
+                        hintStyle: const TextStyle(color: Colors.black54),
+                        prefixIcon: const Icon(Icons.search_rounded,
+                            color: Colors.black54),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded,
+                                    color: Colors.black54, size: 20),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _searchDebouncer.clear();
+                                  ref.read(searchQueryProvider.notifier).state =
+                                      '';
+                                  setState(() => _searchDraft = '');
+                                  _searchFocusNode.requestFocus();
+                                },
+                              )
+                            : null,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 14),
+                        filled: false,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 15,
-                    child: _buildSearchRowNotificationButton(context),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
