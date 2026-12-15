@@ -10,7 +10,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from django.http import HttpResponse, Http404, FileResponse
 from django.shortcuts import get_object_or_404
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q, Q
 from django.utils.encoding import smart_str
 import os
@@ -1074,16 +1074,45 @@ def upload_audio_session(request):
                     {'error': 'local_course_client_id invalide'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            course = Course.objects.filter(
-                client_id=cid, owner=request.user, scope='personal',
-            ).first()
-            if course is None:
-                course = Course.objects.create(
-                    nom=local_course_nom[:200] or 'Cours personnel',
-                    filiere='', university='',
-                    owner=request.user, scope='personal',
-                    client_id=cid,
-                )
+            # Le client_id peut déjà exister côté serveur pour un AUTRE
+            # compte (ancienne donnée locale partagée avant cloisonnement).
+            # On ne réutilise jamais le cours d'autrui et on ne provoque pas
+            # d'IntegrityError : on crée/réutilise un cours temporaire propre
+            # au compte, sans client_id (supprimé après confirm-local).
+            existant = Course.objects.filter(client_id=cid).first()
+            if existant is not None and existant.owner_id == request.user.id:
+                course = existant
+            elif existant is not None:
+                nom_local = local_course_nom[:200] or 'Cours personnel'
+                course = Course.objects.filter(
+                    owner=request.user, scope='personal', nom=nom_local,
+                    client_id__isnull=True,
+                ).first()
+                if course is None:
+                    course = Course.objects.create(
+                        nom=nom_local, filiere='', university='',
+                        owner=request.user, scope='personal',
+                    )
+            else:
+                try:
+                    course = Course.objects.create(
+                        nom=local_course_nom[:200] or 'Cours personnel',
+                        filiere='', university='',
+                        owner=request.user, scope='personal',
+                        client_id=cid,
+                    )
+                except IntegrityError:
+                    # Course créé concurremment : relire uniquement s'il
+                    # appartient au compte, sinon cours temporaire sans id.
+                    course = Course.objects.filter(
+                        client_id=cid, owner=request.user,
+                        scope='personal').first()
+                    if course is None:
+                        course = Course.objects.create(
+                            nom=local_course_nom[:200] or 'Cours personnel',
+                            filiere='', university='',
+                            owner=request.user, scope='personal',
+                        )
         elif course_id:
             try:
                 course = Course.objects.get(id=course_id)

@@ -101,3 +101,28 @@ class ConfirmLocalArchiveTests(TestCase):
         self.assertEqual(cours.scope, 'personal')
         self.assertEqual(cours.owner, self.user)
         self.assertEqual(Session.objects.filter(course=cours, uploaded_by=self.user).count(), 1)
+
+
+    def test_upload_cours_local_dont_client_id_appartient_a_un_autre(self):
+        import uuid
+        cid = uuid.uuid4()
+        autre = User.objects.create_user(username='autre_local', password='x')
+        UserProfile.objects.create(user=autre, groupe='ETUDIANT')
+        Course.objects.create(
+            nom='Cours autre', filiere='', university='',
+            owner=autre, scope='personal', client_id=cid)
+        attribuer_essai(self.user)
+        response = self.client.post(
+            '/api/courses/sessions/upload-audio/',
+            {
+                'local_course_client_id': str(cid),
+                'local_course_nom': 'Mon cours local',
+                'summary_title': 'Résumé local',
+                'summary_price': '0',
+                'audio_file': SimpleUploadedFile(
+                    'local.mp3', b'audio', content_type='audio/mpeg'),
+            }, format='multipart')
+        self.assertEqual(response.status_code, 201, response.data)
+        session = Session.objects.filter(uploaded_by=self.user).order_by('-id').first()
+        self.assertEqual(session.course.owner, self.user)
+        self.assertNotEqual(session.course.client_id, cid)

@@ -14,7 +14,10 @@ Future<void> setOwnerId(String? ownerId) async {
   if (nouveau == null) return;
   // Reprend une seule fois les anciennes clés non cloisonnées.
   final prefs = await SharedPreferences.getInstance();
-  if (prefs.getBool('muhtasari_legacy_claimed_$nouveau') == true) return;
+  // Les anciennes clés non cloisonnées ne doivent être reprises qu'UNE fois
+  // globalement, par le premier compte : sinon chaque nouveau compte hérite
+  // des cours du précédent (et envoie leur client_id sous une autre identité).
+  if (prefs.getBool('muhtasari_legacy_claimed_global') == true) return;
   for (final cle in const [
     'muhtasari_local_courses',
     'muhtasari_sync_queue',
@@ -30,7 +33,7 @@ Future<void> setOwnerId(String? ownerId) async {
       await prefs.setString(_prefixer(cle), ancien);
     }
   }
-  await prefs.setBool('muhtasari_legacy_claimed_$nouveau', true);
+  await prefs.setBool('muhtasari_legacy_claimed_global', true);
 }
 
 String _prefixer(String cle) =>
