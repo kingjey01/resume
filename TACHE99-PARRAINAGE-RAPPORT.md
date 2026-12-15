@@ -69,3 +69,18 @@ Date : 2026-12-15
   caractères).
 - Flutter : **177/177 OK**.
 - Tests PWA/Android/iOS réels : à dérouler sur appareils.
+
+
+## Déploiement production
+
+- Sauvegardes : `backend_pre_e2ee_20261215_212557.tar.gz`,
+  `db_pre_e2ee_20261215_212557.dump`.
+- Migrations appliquées : `courses.0044`, `payments.0017`, `payments.0018`,
+  `users.0026`, `users.0027` ; WSGI rechargé, `/api/health/` 200.
+- `ReferralConfig` actif ; identifiants publics existants migrés
+  (`3U95G`, `U2Q93`, `E3G6D`, `CR4ML`).
+- PWA **1.1.64+114** live.
+- Les bonus par formule sont à 0 par défaut (`Service.referral_bonus_generations`)
+  : à renseigner dans l'admin Django pour chaque formule éligible.
+- Redémarrer `celery.service` pour charger le nouveau code du signal dans le
+  worker.
