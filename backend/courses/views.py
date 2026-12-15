@@ -1103,6 +1103,12 @@ def upload_audio_session(request):
             course.scope == 'personal' and course.owner_id == request.user.id
         )
         if not profil.can_create_summary() and not est_proprietaire_personnel:
+            logger.warning(
+                "Upload 403 user=%s course_id=%s scope=%s owner=%s "
+                "local_client_id=%s",
+                request.user.id, course.id, course.scope,
+                course.owner_id, local_course_client_id,
+            )
             return Response({
                 'error': "Vous n'avez pas accès à ce cours."
             }, status=status.HTTP_403_FORBIDDEN)

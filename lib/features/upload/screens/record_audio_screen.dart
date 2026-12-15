@@ -414,6 +414,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
         filiere: draft.filiereNom ?? '',
         description: '',
         university: draft.universiteNom ?? '',
+        scope: 'personal',
         createdAt: DateTime.now(),
         universiteFk: draft.universiteFk,
         universiteNom: draft.universiteNom,
@@ -1445,7 +1446,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       // « Vous n'avez pas accès à ce cours ».
       String? localClientId = _selectedCourse!.clientId;
       int? serverCourseId = _selectedCourse!.serverId;
-      if (localClientId == null && _selectedCourse!.scope != 'shared') {
+      if (localClientId == null) {
         try {
           final rows = await PersonalCourseService().listCoursesLocal();
           for (final row in rows) {
