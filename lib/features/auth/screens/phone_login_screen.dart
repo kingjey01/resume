@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/services/otp_service.dart';
 import 'package:resume_plus_clean/features/auth/screens/otp_verification_screen.dart';
-import 'package:resume_plus_clean/features/auth/screens/account_recovery_screen.dart';
 import 'package:dio/dio.dart';
 
 class PhoneLoginScreen extends StatefulWidget {
@@ -312,18 +311,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                       fontWeight: FontWeight.w600)),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AccountRecoveryScreen(),
-                          ),
-                        ),
-                        child: const Text(
-                          'Récupérer mon compte sur un nouveau téléphone',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                      // Lien « Récupérer mon compte sur un nouveau téléphone »
+                      // masqué temporairement (écran et route conservés).
                     ],
                   ),
                 ),
