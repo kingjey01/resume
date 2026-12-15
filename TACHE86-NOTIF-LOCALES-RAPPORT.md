@@ -62,3 +62,9 @@ test/local_notifications_isolation_test.dart (nouveau)
   référence), sans doublon.
 - La synchronisation de suppression serveur n’est pas applicable : aucun
   endpoint de suppression n’existe aujourd’hui.
+
+
+## Déploiement
+
+- PWA **1.1.63+113** publiée et vérifiée (`version.json`, accueil 200).
+- Backend inchangé pour cette tâche.
