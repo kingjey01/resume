@@ -35,7 +35,7 @@ Future<Database> _open() async {
   final chemin = '${await getDatabasesPath()}/muhtasari_local$suffixe.db';
   _db = await openDatabase(
     chemin,
-    version: 4,
+    version: 5,
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE courses (
@@ -45,6 +45,7 @@ Future<Database> _open() async {
           nom TEXT NOT NULL,
           description TEXT NOT NULL DEFAULT '',
           scope TEXT NOT NULL DEFAULT 'personal',
+          owner_id TEXT,
           updated_at TEXT NOT NULL,
           dirty INTEGER NOT NULL DEFAULT 1,
           deleted INTEGER NOT NULL DEFAULT 0
@@ -156,6 +157,11 @@ Future<Database> _open() async {
             created_at TEXT NOT NULL
           )
         ''');
+      }
+      if (ancienne < 5) {
+        try {
+          await db.execute('ALTER TABLE courses ADD COLUMN owner_id TEXT');
+        } catch (_) {}
       }
       if (ancienne < 4) {
         await db.execute('''
@@ -393,3 +399,5 @@ Future<void> deletePersonalRef(String clientId) async {
   await db.update('personal_refs', {'deleted': 1},
       where: 'client_id = ?', whereArgs: [clientId]);
 }
+
+Future<List<Map<String, dynamic>>> listAllCoursesRaw() => listCourses();

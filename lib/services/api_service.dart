@@ -1525,6 +1525,12 @@ class ApiService {
   /// transcription en cours ne se supprime pas sous les pieds du traitement, et
   /// un enregistrement déjà traité porte un résumé. Le refus revient sous forme
   /// de 400 avec un message explicite, que l'appelant affiche tel quel.
+  Future<Set<int>> getMyPersonalCourseIds() async {
+    final response = await _dio.get('/courses/courses/personal/ownership/');
+    final ids = (response.data['ids'] as List?) ?? const [];
+    return ids.map((e) => (e as num).toInt()).toSet();
+  }
+
   Future<Map<String, dynamic>> getSummaryQuota() async {
     final response = await _dio.get('/courses/sessions/summary-quota/');
     return Map<String, dynamic>.from(response.data as Map);

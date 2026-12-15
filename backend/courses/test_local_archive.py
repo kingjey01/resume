@@ -126,3 +126,24 @@ class ConfirmLocalArchiveTests(TestCase):
         session = Session.objects.filter(uploaded_by=self.user).order_by('-id').first()
         self.assertEqual(session.course.owner, self.user)
         self.assertNotEqual(session.course.client_id, cid)
+
+
+    def test_proprietaire_sans_cohorte_accede_a_son_resume_et_session(self):
+        r1 = self.client.get(f'/api/summaries/{self.summary.id}/')
+        self.assertEqual(r1.status_code, 200, r1.data)
+        r2 = self.client.get(f'/api/courses/sessions/{self.session.id}/')
+        self.assertEqual(r2.status_code, 200, r2.data)
+        autres = self.client.get('/api/courses/courses/personal/ownership/')
+        self.assertEqual(autres.status_code, 200, autres.data)
+        self.assertIn(self.course.id, autres.data['ids'])
+
+    def test_autre_compte_ne_voit_ni_resume_ni_session_personnels(self):
+        autre = User.objects.create_user(username='intrus', password='x')
+        UserProfile.objects.create(user=autre, groupe='ETUDIANT')
+        c = APIClient(); c.force_authenticate(user=autre)
+        self.assertIn(c.get(f'/api/summaries/{self.summary.id}/').status_code,
+                      (403, 404))
+        self.assertIn(c.get(f'/api/courses/sessions/{self.session.id}/').status_code,
+                      (403, 404))
+        self.assertNotIn(self.course.id,
+                         c.get('/api/courses/courses/personal/ownership/').data['ids'])

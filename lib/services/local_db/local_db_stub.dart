@@ -199,3 +199,6 @@ Future<void> deletePersonalRef(String clientId) async {
     if (e['client_id'] == clientId) e['deleted'] = 1;
   }
 }
+
+Future<List<Map<String, dynamic>>> listAllCoursesRaw() async =>
+    _courses.where((c) => c['deleted'] != 1).toList();

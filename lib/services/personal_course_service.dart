@@ -1,6 +1,8 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:resume_plus_clean/exceptions/api_exception.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/local_db/local_db_stub.dart'
     if (dart.library.io) 'package:resume_plus_clean/services/local_db/local_db_io.dart'
@@ -26,7 +28,7 @@ class PersonalCourseService {
     // synchronisation automatique vers Django. Migration unique des cours
     // personnels historiquement enregistrés côté serveur.
     await _migrerCoursServeurUneFois();
-    final locaux = await listCoursesLocal();
+    final locaux = await _coursAutorises();
     locaux.sort((a, b) => (b['updated_at'] ?? '')
         .toString()
         .compareTo((a['updated_at'] ?? '').toString()));
@@ -34,6 +36,50 @@ class PersonalCourseService {
   }
 
   Future<List<Map<String, dynamic>>> listCoursesLocal() => local.listCourses();
+
+  /// Ne retourne que les cours dont le compte actif est réellement
+  /// propriétaire. Les anciennes copies locales d'un autre compte (héritées
+  /// avant le cloisonnement Web) sont conservées mais masquées.
+  Future<List<Map<String, dynamic>>> _coursAutorises() async {
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return [];
+    final rows = await local.listAllCoursesRaw();
+    Set<int>? idsServeur;
+    final autorises = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final rowOwner = row['owner_id']?.toString();
+      final serverId = (row['server_id'] as num?)?.toInt();
+      if (rowOwner == owner) {
+        autorises.add(row);
+        continue;
+      }
+      if (serverId != null && !kIsWeb) {
+        // Mobile : fichier SQLite déjà propre au compte.
+        final copie = {...row, 'owner_id': owner};
+        await local.upsertCourse(copie);
+        autorises.add(copie);
+        continue;
+      }
+      if (serverId != null) {
+        // Web : vérifier la propriété réelle côté serveur avant d'afficher.
+        try {
+          idsServeur ??= await _api.getMyPersonalCourseIds();
+          if (idsServeur.contains(serverId)) {
+            final copie = {...row, 'owner_id': owner};
+            await local.upsertCourse(copie);
+            autorises.add(copie);
+          } else {
+            await local.upsertCourse({...row, 'owner_id': 'foreign'});
+          }
+        } catch (_) {
+          // Hors ligne : sans preuve, on n'expose pas une donnée incertaine.
+        }
+      }
+      // Cours local-only sans owner_id : propriétaire incertain (ancienne
+      // donnée Web non cloisonnée). Conservé dans SQLite, non affiché.
+    }
+    return autorises;
+  }
 
   Future<void> _migrerCoursServeurUneFois() async {
     if (await local.getState('migration_cours_serveur_v1') == '1') return;
@@ -90,6 +136,7 @@ class PersonalCourseService {
       'nom': nom.trim(),
       'description': description.trim(),
       'scope': 'personal',
+      'owner_id': AccountScope.currentOwnerId,
       'updated_at': maintenant,
       'dirty': 1,
       'deleted': 0,
@@ -121,6 +168,7 @@ class PersonalCourseService {
       'client_id': clientId,
       'nom': nom.trim(),
       'description': description.trim(),
+      'owner_id': ancien['owner_id'] ?? AccountScope.currentOwnerId,
       'updated_at': maintenant,
       'dirty': 0,
       'deleted': 0,

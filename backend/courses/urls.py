@@ -15,6 +15,8 @@ urlpatterns = [
     path('sync/pull/', sync_views.pull_changes, name='sync-pull'),
     path('courses/check-duplicate/', sync_views.check_duplicate,
          name='course-check-duplicate'),
+    path('courses/personal/ownership/', views.my_personal_course_ids,
+         name='my-personal-course-ids'),
 
     # Inclure les URLs du routeur
     path('', include(router.urls)),

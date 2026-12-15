@@ -49,7 +49,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
     // Les cours personnels sont lus dans SQLite, sans serveur.
     final locaux = <Course>[];
     try {
-      final rows = await PersonalCourseService().listCoursesLocal();
+      final rows = await PersonalCourseService().listCourses();
       for (final row in rows) {
         locaux.add(Course(
           id: (row['server_id'] as num?)?.toInt() ??

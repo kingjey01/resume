@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:resume_plus_clean/models/summary.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/services/local_qcm_scoring.dart';
 
 import 'local_db/local_db_io.dart'
@@ -40,13 +41,25 @@ class PersonalContentStore {
         }));
   }
 
+  /// Un résumé personnel n'est visible que si la charge serveur désigne
+  /// bien le compte actif (protection contre les anciennes copies locales
+  /// héritées d'un autre compte avant le cloisonnement Web).
+  static bool _resumeAppartientAuCompte(Map<String, dynamic> payload) {
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return false;
+    final auteur = payload['author_user'];
+    if (auteur == null) return false;
+    return auteur.toString() == owner;
+  }
+
   static Future<List<Summary>> listSummaries() async {
     final rows = await _safe(() => local_db.listPersonalSummaries()) ?? [];
     final result = <Summary>[];
     for (final row in rows) {
       try {
         final payload = jsonDecode(row['payload'] as String);
-        if (payload is Map) {
+        if (payload is Map &&
+            _resumeAppartientAuCompte(Map<String, dynamic>.from(payload))) {
           result.add(Summary.fromJson(Map<String, dynamic>.from(payload)));
         }
       } catch (_) {}
@@ -59,7 +72,8 @@ class PersonalContentStore {
     if (row == null) return null;
     try {
       final payload = jsonDecode(row['payload'] as String);
-      if (payload is Map) {
+      if (payload is Map &&
+          _resumeAppartientAuCompte(Map<String, dynamic>.from(payload))) {
         return Summary.fromJson(Map<String, dynamic>.from(payload));
       }
     } catch (_) {}

@@ -491,15 +491,19 @@ class SessionDetailView(generics.RetrieveUpdateDestroyAPIView):
         if profile.is_admin:
             return _sessions_optimisees(Session.objects.all())
         
+        personnel = Q(course__scope='personal', course__owner=self.request.user)
         if not profile.universite or not profile.promotion or not profile.filiere:
-            return Session.objects.none()
-        
-        return _sessions_optimisees(Session.objects.filter(
+            return _sessions_optimisees(
+                Session.objects.filter(personnel)).distinct()
+        partage = Q(
+            course__scope='shared',
             course__universites=profile.universite,
             course__promotions=profile.promotion,
             course__filieres=profile.filiere,
             course__is_archived=False,
-        )).distinct()
+        )
+        return _sessions_optimisees(
+            Session.objects.filter(personnel | partage)).distinct()
 
 
 class SummaryFilter(django_filters.FilterSet):
@@ -629,9 +633,6 @@ class SummaryDetailView(SummaryPurchasedIdsMixin, generics.RetrieveUpdateDestroy
         
         if profile.is_admin:
             return _summaries_optimises()
-
-        if not profile.universite or not profile.promotion or not profile.filiere:
-            return Summary.objects.none()
 
         personnel = Q(course__scope='personal', course__owner=self.request.user)
         if not profile.universite or not profile.promotion or not profile.filiere:
@@ -3382,3 +3383,20 @@ def summary_quota_status(request):
     """Droit de génération de résumé et quotas restants (essai/abonnement)."""
     from .summary_quota import quota_snapshot
     return Response(quota_snapshot(request.user))
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def my_personal_course_ids(request):
+    """Identifiants des cours personnels réellement possédés par le compte.
+
+    Permet au client de masquer d'anciennes copies locales héritées d'un autre
+    compte avant le cloisonnement, sans supprimer ces données.
+    """
+    cours = Course.objects.filter(
+        owner=request.user, scope='personal',
+    ).values_list('id', 'client_id')
+    return Response({
+        'ids': [c[0] for c in cours],
+        'client_ids': [str(c[1]) for c in cours if c[1]],
+    })
