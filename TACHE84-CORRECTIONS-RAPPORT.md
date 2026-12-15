@@ -65,3 +65,10 @@ Le fichier local corrigé (données personnelles accessibles sans cohorte,
 partagé filtré par cohorte) n'avait jamais été copié sur le VPS.
 Test ajouté : `/api/course-list/` renvoie 200 et contient le cours personnel
 du compte sans cohorte. Backend local : 16/16 tests concernés OK.
+
+
+## Déploiement effectué
+
+- `courses/permissions.py` et `courses/views.py` copiés (md5 vérifié), WSGI
+  rechargé, `/api/health/` 200.
+- PWA **1.1.61+111** live (`version.json` vérifié, accueil 200).
