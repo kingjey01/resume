@@ -12,7 +12,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
@@ -23,7 +24,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   // Tous les types « résumé » sont regroupés sous UN seul filtre,
   // sinon deux chips identiques « Résumés » apparaissent dans la barre de filtres.
   // Le backend (list_notifications) accepte plusieurs types séparés par des virgules.
-  static const String _summaryTypesFilter = 'summary_validated,summary_created,new_summary';
+  static const String _summaryTypesFilter =
+      'summary_validated,summary_created,new_summary';
 
   static const _typeLabels = {
     '': 'Tout',
@@ -44,7 +46,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(notificationsProvider.notifier).load(refresh: true);
+      ref.read(notificationsProvider.notifier).load();
     });
     _scrollController.addListener(_onScroll);
     // Une notification reçue pendant que la liste est ouverte doit y apparaître
@@ -67,7 +69,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 200) {
       ref.read(notificationsProvider.notifier).loadMore();
     }
   }
@@ -95,7 +98,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, double topPadding, NotificationsState state) {
+  Widget _buildHeader(
+      BuildContext context, double topPadding, NotificationsState state) {
     final theme = Theme.of(context);
     return Container(
       height: 260 + topPadding,
@@ -103,7 +107,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+          colors: [
+            AppTheme.primaryBlueDark,
+            AppTheme.primaryBlue,
+            AppTheme.primaryBlueLight
+          ],
         ),
         borderRadius: BorderRadius.only(
           bottomLeft: Radius.circular(24),
@@ -143,7 +151,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           color: Colors.white.withOpacity(0.2),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
+                        child: const Icon(Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white, size: 18),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -158,11 +167,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     ),
                     if (state.unreadCount > 0)
                       TextButton.icon(
-                        onPressed: () => ref.read(notificationsProvider.notifier).markAllRead(),
-                        icon: const Icon(Icons.done_all_rounded, color: Colors.white70, size: 18),
+                        onPressed: () => ref
+                            .read(notificationsProvider.notifier)
+                            .markAllRead(),
+                        icon: const Icon(Icons.done_all_rounded,
+                            color: Colors.white70, size: 18),
                         label: Text(
                           'Tout lire',
-                          style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: Colors.white70),
                         ),
                       ),
                   ],
@@ -180,11 +193,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: 'Rechercher une notification...',
-                      hintStyle: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14),
-                      prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.8), size: 20),
+                      hintStyle: TextStyle(
+                          color: Colors.white.withOpacity(0.7), fontSize: 14),
+                      prefixIcon: Icon(Icons.search_rounded,
+                          color: Colors.white.withOpacity(0.8), size: 20),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
-                              icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 18),
+                              icon: Icon(Icons.close_rounded,
+                                  color: Colors.white.withOpacity(0.8),
+                                  size: 18),
                               onPressed: () {
                                 _searchController.clear();
                                 _searchDebouncer.clear();
@@ -195,7 +212,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
                       filled: false,
                     ),
                   ),
@@ -223,13 +241,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             child: FilterChip(
               label: const Text('Non lues'),
               selected: state.unreadOnly,
-              onSelected: (_) => ref.read(notificationsProvider.notifier).toggleUnreadOnly(),
+              onSelected: (_) =>
+                  ref.read(notificationsProvider.notifier).toggleUnreadOnly(),
               selectedColor: AppTheme.primaryBlue.withOpacity(0.15),
               checkmarkColor: AppTheme.primaryBlue,
               labelStyle: TextStyle(
-                color: state.unreadOnly ? AppTheme.primaryBlue : theme.colorScheme.onSurface,
+                color: state.unreadOnly
+                    ? AppTheme.primaryBlue
+                    : theme.colorScheme.onSurface,
                 fontSize: 12,
-                fontWeight: state.unreadOnly ? FontWeight.w600 : FontWeight.normal,
+                fontWeight:
+                    state.unreadOnly ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
           ),
@@ -241,12 +263,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               child: FilterChip(
                 label: Text(entry.value),
                 selected: selected,
-                onSelected: (_) =>
-                    ref.read(notificationsProvider.notifier).setTypeFilter(entry.key),
+                onSelected: (_) => ref
+                    .read(notificationsProvider.notifier)
+                    .setTypeFilter(entry.key),
                 selectedColor: AppTheme.primaryBlue.withOpacity(0.15),
                 checkmarkColor: AppTheme.primaryBlue,
                 labelStyle: TextStyle(
-                  color: selected ? AppTheme.primaryBlue : theme.colorScheme.onSurface,
+                  color: selected
+                      ? AppTheme.primaryBlue
+                      : theme.colorScheme.onSurface,
                   fontSize: 12,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
                 ),
@@ -258,9 +283,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
-  Widget _buildBody(BuildContext context, ThemeData theme, NotificationsState state) {
+  Widget _buildBody(
+      BuildContext context, ThemeData theme, NotificationsState state) {
     if (state.isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue));
+      return const Center(
+          child: CircularProgressIndicator(color: AppTheme.primaryBlue));
     }
 
     if (state.error != null && state.items.isEmpty) {
@@ -282,7 +309,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           if (index == state.items.length) {
             return const Padding(
               padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
+              child: Center(
+                  child:
+                      CircularProgressIndicator(color: AppTheme.primaryBlue)),
             );
           }
           return _NotificationTile(
@@ -300,7 +329,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => NotificationDetailScreen(userNotificationId: notif.id)),
+      MaterialPageRoute(
+          builder: (_) =>
+              NotificationDetailScreen(userNotificationId: notif.id)),
     );
   }
 
@@ -319,12 +350,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 color: AppTheme.primaryBlue.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.notifications_none_rounded, size: 44, color: AppTheme.primaryBlue),
+              child: const Icon(Icons.notifications_none_rounded,
+                  size: 44, color: AppTheme.primaryBlue),
             ),
             const SizedBox(height: 20),
             Text(
               'Aucune notification',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Text(
@@ -348,12 +381,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline_rounded, size: 48, color: AppTheme.error),
+            const Icon(Icons.error_outline_rounded,
+                size: 48, color: AppTheme.error),
             const SizedBox(height: 16),
-            Text(error, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            Text(error,
+                textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: () => ref.read(notificationsProvider.notifier).refresh(),
+              onPressed: () =>
+                  ref.read(notificationsProvider.notifier).refresh(),
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Réessayer'),
             ),
@@ -383,7 +419,8 @@ class _NotificationTile extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         color: isUnread
-            ? AppTheme.primaryBlue.withOpacity(theme.brightness == Brightness.dark ? 0.08 : 0.04)
+            ? AppTheme.primaryBlue
+                .withOpacity(theme.brightness == Brightness.dark ? 0.08 : 0.04)
             : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
@@ -415,7 +452,8 @@ class _NotificationTile extends StatelessWidget {
                         child: Text(
                           n.title,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight:
+                                isUnread ? FontWeight.w700 : FontWeight.w500,
                             color: theme.colorScheme.onSurface,
                           ),
                           maxLines: 1,
@@ -436,7 +474,8 @@ class _NotificationTile extends StatelessWidget {
                   Text(
                     n.body,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withOpacity(isUnread ? 0.75 : 0.55),
+                      color: theme.colorScheme.onSurface
+                          .withOpacity(isUnread ? 0.75 : 0.55),
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

@@ -202,3 +202,68 @@ Future<void> deletePersonalRef(String clientId) async {
 
 Future<List<Map<String, dynamic>>> listAllCoursesRaw() async =>
     _courses.where((c) => c['deleted'] != 1).toList();
+
+final Map<String, List<Map<String, dynamic>>> _allLocalNotifications = {};
+List<Map<String, dynamic>> get _localNotifications =>
+    _allLocalNotifications.putIfAbsent(_scope, () => []);
+
+Future<void> upsertLocalNotification(Map<String, dynamic> row) async {
+  final i =
+      _localNotifications.indexWhere((e) => e['server_id'] == row['server_id']);
+  if (i >= 0) {
+    _localNotifications[i] = row;
+  } else {
+    _localNotifications.add(row);
+  }
+}
+
+Future<List<Map<String, dynamic>>> listLocalNotifications() async =>
+    _localNotifications.where((e) => e['deleted'] != 1).toList()
+      ..sort((a, b) => (b['created_at']?.toString() ?? '')
+          .compareTo(a['created_at']?.toString() ?? ''));
+
+Future<Map<String, dynamic>?> findLocalNotification(int serverId) async {
+  for (final e in _localNotifications) {
+    if (e['server_id'] == serverId && e['deleted'] != 1) return e;
+  }
+  return null;
+}
+
+Future<void> markLocalNotificationRead(int serverId, String readAt,
+    {bool pending = true}) async {
+  for (final e in _localNotifications) {
+    if (e['server_id'] == serverId) {
+      e['is_read'] = 1;
+      e['pending_read'] = pending ? 1 : 0;
+      e['read_at'] = readAt;
+    }
+  }
+}
+
+Future<void> clearLocalNotificationPending(int serverId) async {
+  for (final e in _localNotifications) {
+    if (e['server_id'] == serverId) e['pending_read'] = 0;
+  }
+}
+
+Future<void> markAllLocalNotificationsRead(String readAt) async {
+  for (final e in _localNotifications) {
+    if (e['deleted'] != 1) {
+      e['is_read'] = 1;
+      e['pending_read'] = 1;
+      e['read_at'] = readAt;
+    }
+  }
+}
+
+Future<void> clearAllLocalNotificationsPending() async {
+  for (final e in _localNotifications) {
+    e['pending_read'] = 0;
+  }
+}
+
+Future<void> deleteLocalNotification(int serverId) async {
+  for (final e in _localNotifications) {
+    if (e['server_id'] == serverId) e['deleted'] = 1;
+  }
+}

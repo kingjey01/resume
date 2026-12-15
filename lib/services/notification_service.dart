@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/notification_store.dart';
 import 'package:resume_plus_clean/utils/logger.dart';
 
 /// Polls the backend periodically to update the unread notification count
@@ -31,7 +32,8 @@ class NotificationService {
     _isRunning = true;
     _poll(); // immediate first check
     _pollingTimer = Timer.periodic(interval, (_) => _poll());
-    AppLogger.info('🔔 NotificationService: polling démarré (${interval.inSeconds}s)');
+    AppLogger.info(
+        '🔔 NotificationService: polling démarré (${interval.inSeconds}s)');
   }
 
   void stopPolling() {
@@ -70,7 +72,9 @@ class NotificationService {
   Future<void> refresh() => _poll();
 
   Future<int> fetchUnreadCount() async {
-    final count = await _api.getUnreadNotificationCount();
+    // Lecture locale d'abord ; synchronisation serveur limitée (2 min).
+    await NotificationStore.instance.syncFromServer();
+    final count = await NotificationStore.unreadCount();
     _updateCount(count);
     return count;
   }
@@ -86,7 +90,8 @@ class NotificationService {
 
   Future<void> _poll() async {
     try {
-      final count = await _api.getUnreadNotificationCount();
+      await NotificationStore.instance.syncFromServer();
+      final count = await NotificationStore.unreadCount();
       _updateCount(count);
     } catch (e) {
       if (kDebugMode) print('⚠️ NotificationService poll error: $e');

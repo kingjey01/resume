@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:resume_plus_clean/models/app_notification.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/notification_store.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
 class NotificationDetailScreen extends StatefulWidget {
@@ -10,7 +11,8 @@ class NotificationDetailScreen extends StatefulWidget {
   const NotificationDetailScreen({super.key, required this.userNotificationId});
 
   @override
-  State<NotificationDetailScreen> createState() => _NotificationDetailScreenState();
+  State<NotificationDetailScreen> createState() =>
+      _NotificationDetailScreenState();
 }
 
 class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
@@ -27,7 +29,17 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
 
   Future<void> _load() async {
     try {
+      final local = await NotificationStore.find(widget.userNotificationId);
+      if (local != null) {
+        setState(() {
+          _notif = local;
+          _isLoading = false;
+        });
+        await NotificationStore.markRead(widget.userNotificationId);
+        return;
+      }
       final data = await _api.getNotificationDetail(widget.userNotificationId);
+      await NotificationStore.saveFromApiList([data]);
       setState(() {
         _notif = UserNotification.fromJson(data);
         _isLoading = false;
@@ -47,7 +59,8 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryBlue))
           : _error != null
               ? _buildError(context)
               : _buildContent(context),
@@ -59,7 +72,8 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.error_outline_rounded, size: 48, color: AppTheme.error),
+          const Icon(Icons.error_outline_rounded,
+              size: 48, color: AppTheme.error),
           const SizedBox(height: 16),
           Text(_error!, style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 12),
@@ -92,7 +106,8 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                 color: Colors.white.withOpacity(0.2),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
+              child: const Icon(Icons.arrow_back_ios_new_rounded,
+                  color: Colors.white, size: 18),
             ),
           ),
           shape: const RoundedRectangleBorder(
@@ -107,7 +122,11 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                  colors: [
+                    AppTheme.primaryBlueDark,
+                    AppTheme.primaryBlue,
+                    AppTheme.primaryBlueLight
+                  ],
                 ),
                 borderRadius: BorderRadius.only(
                   bottomLeft: Radius.circular(24),
@@ -140,7 +159,8 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
                                 color: Colors.white.withOpacity(0.2),
                                 borderRadius: BorderRadius.circular(20),
@@ -183,10 +203,12 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
               // Date chip
               Row(
                 children: [
-                  const Icon(Icons.access_time_rounded, size: 16, color: AppTheme.primaryBlue),
+                  const Icon(Icons.access_time_rounded,
+                      size: 16, color: AppTheme.primaryBlue),
                   const SizedBox(width: 6),
                   Text(
-                    DateFormat('dd MMMM yyyy à HH:mm', 'fr_FR').format(n.createdAt.toLocal()),
+                    DateFormat('dd MMMM yyyy à HH:mm', 'fr_FR')
+                        .format(n.createdAt.toLocal()),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface.withOpacity(0.6),
                     ),
@@ -206,7 +228,8 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.2 : 0.05),
+                      color: Colors.black.withOpacity(
+                          theme.brightness == Brightness.dark ? 0.2 : 0.05),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),

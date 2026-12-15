@@ -35,7 +35,7 @@ Future<Database> _open() async {
   final chemin = '${await getDatabasesPath()}/muhtasari_local$suffixe.db';
   _db = await openDatabase(
     chemin,
-    version: 5,
+    version: 6,
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE courses (
@@ -123,6 +123,17 @@ Future<Database> _open() async {
         )
       ''');
       await db.execute('''
+        CREATE TABLE local_notifications (
+          server_id INTEGER PRIMARY KEY,
+          payload TEXT NOT NULL,
+          is_read INTEGER NOT NULL DEFAULT 0,
+          pending_read INTEGER NOT NULL DEFAULT 0,
+          read_at TEXT,
+          created_at TEXT NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
         CREATE TABLE personal_refs (
           client_id TEXT PRIMARY KEY,
           type TEXT NOT NULL,
@@ -155,6 +166,19 @@ Future<Database> _open() async {
             local_blob TEXT NOT NULL,
             server_blob TEXT NOT NULL,
             created_at TEXT NOT NULL
+          )
+        ''');
+      }
+      if (ancienne < 6) {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS local_notifications (
+            server_id INTEGER PRIMARY KEY,
+            payload TEXT NOT NULL,
+            is_read INTEGER NOT NULL DEFAULT 0,
+            pending_read INTEGER NOT NULL DEFAULT 0,
+            read_at TEXT,
+            created_at TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
           )
         ''');
       }
@@ -401,3 +425,62 @@ Future<void> deletePersonalRef(String clientId) async {
 }
 
 Future<List<Map<String, dynamic>>> listAllCoursesRaw() => listCourses();
+
+// ─── Notifications locales (copie de consultation par compte) ──────────────
+
+Future<void> upsertLocalNotification(Map<String, dynamic> row) async {
+  final db = await _open();
+  await db.insert('local_notifications', row,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<List<Map<String, dynamic>>> listLocalNotifications() async {
+  final db = await _open();
+  return db.query('local_notifications',
+      where: 'deleted = 0', orderBy: 'created_at DESC');
+}
+
+Future<Map<String, dynamic>?> findLocalNotification(int serverId) async {
+  final db = await _open();
+  final rows = await db.query('local_notifications',
+      where: 'server_id = ? AND deleted = 0', whereArgs: [serverId], limit: 1);
+  return rows.isEmpty ? null : rows.first;
+}
+
+Future<void> markLocalNotificationRead(int serverId, String readAt,
+    {bool pending = true}) async {
+  final db = await _open();
+  await db.update(
+      'local_notifications',
+      {
+        'is_read': 1,
+        'pending_read': pending ? 1 : 0,
+        'read_at': readAt,
+      },
+      where: 'server_id = ?',
+      whereArgs: [serverId]);
+}
+
+Future<void> clearLocalNotificationPending(int serverId) async {
+  final db = await _open();
+  await db.update('local_notifications', {'pending_read': 0},
+      where: 'server_id = ?', whereArgs: [serverId]);
+}
+
+Future<void> markAllLocalNotificationsRead(String readAt) async {
+  final db = await _open();
+  await db.update('local_notifications',
+      {'is_read': 1, 'pending_read': 1, 'read_at': readAt},
+      where: 'deleted = 0');
+}
+
+Future<void> clearAllLocalNotificationsPending() async {
+  final db = await _open();
+  await db.update('local_notifications', {'pending_read': 0});
+}
+
+Future<void> deleteLocalNotification(int serverId) async {
+  final db = await _open();
+  await db.update('local_notifications', {'deleted': 1},
+      where: 'server_id = ?', whereArgs: [serverId]);
+}

@@ -336,3 +336,86 @@ Future<List<Map<String, dynamic>>> listAllCoursesRaw() async {
       .where((c) => c['deleted'] != 1)
       .toList();
 }
+
+// ─── Notifications locales ─────────────────────────────────────────────────
+const _notificationsKey = 'muhtasari_local_notifications';
+
+Future<void> upsertLocalNotification(Map<String, dynamic> row) async {
+  final valeurs = await _lireListe(_notificationsKey);
+  final index =
+      valeurs.indexWhere((e) => e is Map && e['server_id'] == row['server_id']);
+  if (index >= 0) {
+    valeurs[index] = row;
+  } else {
+    valeurs.add(row);
+  }
+  await _ecrireListe(_notificationsKey, valeurs);
+}
+
+Future<List<Map<String, dynamic>>> listLocalNotifications() async {
+  final valeurs = await _lireListe(_notificationsKey);
+  final out = valeurs
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((e) => e['deleted'] != 1)
+      .toList();
+  out.sort((a, b) => (b['created_at']?.toString() ?? '')
+      .compareTo(a['created_at']?.toString() ?? ''));
+  return out;
+}
+
+Future<Map<String, dynamic>?> findLocalNotification(int serverId) async {
+  for (final e in await listLocalNotifications()) {
+    if (e['server_id'] == serverId) return e;
+  }
+  return null;
+}
+
+Future<void> markLocalNotificationRead(int serverId, String readAt,
+    {bool pending = true}) async {
+  final valeurs = await _lireListe(_notificationsKey);
+  for (final e in valeurs) {
+    if (e is Map && e['server_id'] == serverId) {
+      e['is_read'] = 1;
+      e['pending_read'] = pending ? 1 : 0;
+      e['read_at'] = readAt;
+    }
+  }
+  await _ecrireListe(_notificationsKey, valeurs);
+}
+
+Future<void> clearLocalNotificationPending(int serverId) async {
+  final valeurs = await _lireListe(_notificationsKey);
+  for (final e in valeurs) {
+    if (e is Map && e['server_id'] == serverId) e['pending_read'] = 0;
+  }
+  await _ecrireListe(_notificationsKey, valeurs);
+}
+
+Future<void> markAllLocalNotificationsRead(String readAt) async {
+  final valeurs = await _lireListe(_notificationsKey);
+  for (final e in valeurs) {
+    if (e is Map && e['deleted'] != 1) {
+      e['is_read'] = 1;
+      e['pending_read'] = 1;
+      e['read_at'] = readAt;
+    }
+  }
+  await _ecrireListe(_notificationsKey, valeurs);
+}
+
+Future<void> clearAllLocalNotificationsPending() async {
+  final valeurs = await _lireListe(_notificationsKey);
+  for (final e in valeurs) {
+    if (e is Map) e['pending_read'] = 0;
+  }
+  await _ecrireListe(_notificationsKey, valeurs);
+}
+
+Future<void> deleteLocalNotification(int serverId) async {
+  final valeurs = await _lireListe(_notificationsKey);
+  for (final e in valeurs) {
+    if (e is Map && e['server_id'] == serverId) e['deleted'] = 1;
+  }
+  await _ecrireListe(_notificationsKey, valeurs);
+}

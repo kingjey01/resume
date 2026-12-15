@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
+import 'package:resume_plus_clean/services/notification_store.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 // Configuration Firebase Web (lue depuis web/firebase-config.js).
 import 'fcm_web_settings_stub.dart'
@@ -162,20 +163,22 @@ class FcmService {
     // comprend pourquoi on la lui demande.
 
     // Message reçu application ouverte : rafraîchir le badge / la liste.
-    FirebaseMessaging.onMessage.listen((message) {
-      final badgeCount = int.tryParse(message.data['badge_count'] ?? '');
-      if (badgeCount != null) {
-        NotificationService().setUnreadCount(badgeCount);
-      } else {
-        NotificationService().refresh();
-      }
-
-      // Tâche 74 — affichage au premier plan. En arrière-plan, c'est
-      // firebase-messaging-sw.js qui affiche la notification système.
+    FirebaseMessaging.onMessage.listen((message) async {
       final title =
           message.notification?.title ?? message.data['title']?.toString();
       final body =
           message.notification?.body ?? message.data['body']?.toString();
+      // Copie locale immédiate (sans GET) puis badge depuis SQLite.
+      await NotificationStore.saveFromFcm(
+        Map<String, dynamic>.from(message.data),
+        title: title,
+        body: body,
+      );
+      NotificationService()
+          .setUnreadCount(await NotificationStore.unreadCount());
+
+      // Tâche 74 — affichage au premier plan. En arrière-plan, c'est
+      // firebase-messaging-sw.js qui affiche la notification système.
       if (title != null && title.isNotEmpty) {
         SnackbarService.show(
           body != null && body.isNotEmpty ? '$title\n$body' : title,
@@ -184,9 +187,11 @@ class FcmService {
       }
     });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+    FirebaseMessaging.onMessageOpenedApp.listen((message) async {
       debugPrint('🖱️ [FCM Web] Notification ouverte: ${message.data}');
-      NotificationService().refresh();
+      await NotificationStore.instance.syncFromServer(force: true);
+      NotificationService()
+          .setUnreadCount(await NotificationStore.unreadCount());
     });
 
     _messaging.onTokenRefresh.listen((newToken) async {
@@ -500,6 +505,11 @@ class FcmService {
     // Foreground : afficher notification locale + mettre à jour badge
     FirebaseMessaging.onMessage.listen((message) async {
       debugPrint('📩 [FCM FG] Message reçu: ${message.notification?.title}');
+      await NotificationStore.saveFromFcm(
+        Map<String, dynamic>.from(message.data),
+        title: message.notification?.title ?? message.data['title']?.toString(),
+        body: message.notification?.body ?? message.data['body']?.toString(),
+      );
       await _showLocalNotification(message);
       // Mettre à jour le badge immédiatement avec le compteur envoyé par le backend
       final badgeCount = int.tryParse(message.data['badge_count'] ?? '');
@@ -512,14 +522,17 @@ class FcmService {
     });
 
     // App en arrière-plan → tap sur notification
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+    FirebaseMessaging.onMessageOpenedApp.listen((message) async {
       debugPrint('🖱️ [FCM BG→FG] Tap sur notification: ${message.data}');
-      NotificationService().refresh();
+      await NotificationStore.instance.syncFromServer(force: true);
+      NotificationService()
+          .setUnreadCount(await NotificationStore.unreadCount());
       _handleNotificationPayload(_buildPayload(message.data));
     });
 
     // App terminée → tap sur notification
-    _messaging.getInitialMessage().then((message) {
+    _messaging.getInitialMessage().then((message) async {
+      await NotificationService().refresh();
       if (message != null) {
         debugPrint(
             '🚀 [FCM TERMINATED] App ouverte via notification: ${message.data}');

@@ -2243,19 +2243,23 @@ class ApiService {
     }
   }
 
-  Future<void> markNotificationRead(int userNotificationId) async {
+  Future<bool> markNotificationRead(int userNotificationId) async {
     try {
       await _dio.post('/notifications/$userNotificationId/read/');
+      return true;
     } catch (e) {
       AppLogger.error('markNotificationRead error (non bloquant)', e);
+      return false;
     }
   }
 
-  Future<void> markAllNotificationsRead() async {
+  Future<bool> markAllNotificationsRead() async {
     try {
       await _dio.post('/notifications/mark-all-read/');
+      return true;
     } catch (e) {
       AppLogger.error('markAllNotificationsRead error (non bloquant)', e);
+      return false;
     }
   }
 

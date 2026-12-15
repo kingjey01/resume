@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/app_notification.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
+import 'package:resume_plus_clean/services/notification_store.dart';
 import 'package:resume_plus_clean/utils/unique_append.dart';
 
 // ─── Unread count (live, updated by NotificationService) ────────────────────
@@ -100,76 +103,66 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   int _generation = 0;
 
   Future<void> load({bool refresh = false}) async {
-    // Une nouvelle recherche peut remplacer une requête déjà en cours ;
-    // sa génération neutralise la réponse précédente.
-    if (state.isLoading && !refresh) return;
-    final generation = ++_generation;
-
-    final page = refresh ? 1 : state.currentPage;
-
+    // Affichage immédiat depuis SQLite, sans GET serveur pour la liste.
     state = state.copyWith(
-      isLoading: refresh || page == 1,
-      isLoadingMore: !refresh && page > 1,
+      isLoading: true,
+      isLoadingMore: false,
       clearError: true,
     );
+    await _lireLocal();
+    if (!mounted) return;
+    state = state.copyWith(isLoading: false);
+    // Synchronisation des manques en arrière-plan (limitée à 1 fois/2 min).
+    unawaited(NotificationStore.instance.syncFromServer(force: false).then((_) {
+      if (mounted) _lireLocal();
+    }));
+  }
 
-    try {
-      final data = await _api.getNotifications(
-        page: page,
-        search: state.search,
-        type: state.typeFilter,
-        unreadOnly: state.unreadOnly,
-      );
-      if (!mounted || generation != _generation) return;
-      final parsed = NotificationsPage.fromJson(data);
-
-      state = state.copyWith(
-        items: refresh || page == 1
-            ? parsed.results
-            : appendUnique(state.items, parsed.results, (n) => n.id),
-        currentPage: parsed.page,
-        totalPages: parsed.totalPages,
-        unreadCount: parsed.unreadCount,
-        isLoading: false,
-        isLoadingMore: false,
-      );
-    } catch (e) {
-      if (!mounted || generation != _generation) return;
-      state = state.copyWith(
-        isLoading: false,
-        isLoadingMore: false,
-        error: 'Erreur de chargement des notifications',
-      );
-    }
+  Future<void> _lireLocal() async {
+    final items = await NotificationStore.list(
+      search: state.search,
+      type: state.typeFilter,
+      unreadOnly: state.unreadOnly,
+    );
+    final unread = await NotificationStore.unreadCount();
+    if (!mounted) return;
+    state = state.copyWith(
+      items: items,
+      unreadCount: unread,
+      currentPage: 1,
+      totalPages: 1,
+      isLoading: false,
+      isLoadingMore: false,
+    );
   }
 
   Future<void> loadMore() async {
-    // Ne jamais empiler une page pendant qu'une recherche/actualisation est
-    // en cours : sinon la page suivante serait ajoutée aux anciens résultats.
-    if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
-    state = state.copyWith(currentPage: state.currentPage + 1);
-    await load();
+    // Toutes les notifications locales sont déjà chargées.
   }
 
-  Future<void> refresh() => load(refresh: true);
+  Future<void> refresh() async {
+    // Pull-to-refresh explicite : synchronisation serveur forcée.
+    await NotificationStore.instance.syncFromServer(force: true);
+    await _lireLocal();
+    NotificationService().setUnreadCount(await NotificationStore.unreadCount());
+  }
 
   void setSearch(String q) {
     state = state.copyWith(search: q, currentPage: 1);
-    load(refresh: true);
+    _lireLocal();
   }
 
   void setTypeFilter(String type) {
     state = state.copyWith(typeFilter: type, currentPage: 1);
-    load(refresh: true);
+    _lireLocal();
   }
 
   void toggleUnreadOnly() {
     state = state.copyWith(unreadOnly: !state.unreadOnly, currentPage: 1);
-    load(refresh: true);
+    _lireLocal();
   }
 
   Future<void> markRead(int userNotificationId) async {
-    await _api.markNotificationRead(userNotificationId);
     state = state.copyWith(
       items: state.items.map((n) {
         if (n.id == userNotificationId) return n.copyWith(isRead: true);
@@ -177,15 +170,16 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
       }).toList(),
       unreadCount: (state.unreadCount - 1).clamp(0, state.unreadCount),
     );
+    await NotificationStore.markRead(userNotificationId);
     NotificationService().decrementUnread();
   }
 
   Future<void> markAllRead() async {
-    await _api.markAllNotificationsRead();
     state = state.copyWith(
       items: state.items.map((n) => n.copyWith(isRead: true)).toList(),
       unreadCount: 0,
     );
+    await NotificationStore.markAllRead();
     NotificationService().resetUnread();
   }
 }
