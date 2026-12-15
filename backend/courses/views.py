@@ -3296,8 +3296,14 @@ def cancel_audio_session(request, session_id):
                 course__filieres=profile.filiere,
                 course__is_archived=False,
             )
-        session = Session.objects.select_for_update().filter(
-            Q(id=session_id) & acces).distinct().first()
+        # PostgreSQL interdit FOR UPDATE avec DISTINCT (jointures M2M de la
+        # cohorte). On résout d'abord l'identifiant accessible, puis on pose
+        # le verrou sur la seule ligne Session.
+        sid = Session.objects.filter(
+            Q(id=session_id) & acces).values_list('id', flat=True).distinct().first()
+        if sid is None:
+            return Response({'error': 'Enregistrement introuvable.'}, status=404)
+        session = Session.objects.select_for_update().filter(pk=sid).first()
         if session is None:
             return Response({'error': 'Enregistrement introuvable.'}, status=404)
         if session.processing_status == 'cancelled':

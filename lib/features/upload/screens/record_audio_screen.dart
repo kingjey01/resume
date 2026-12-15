@@ -24,6 +24,7 @@ import 'package:resume_plus_clean/models/course.dart';
 import 'package:resume_plus_clean/models/professeur.dart';
 import 'package:resume_plus_clean/features/upload/screens/course_selection_screen.dart';
 import '../../../services/mobile_audio_recorder.dart';
+import '../../../services/account_scope.dart';
 import '../../../services/personal_course_service.dart';
 import '../../../services/wake_lock_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
@@ -723,6 +724,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           base?.professeurId,
       fileSize: bytes.length,
       ownerPhone: _ownerPhone ?? base?.ownerPhone,
+      ownerId: AccountScope.currentOwnerId ?? base?.ownerId,
       createdAt: createdAt ?? DateTime.now(),
       // Nouvelle piste = nouvelle clé ; simple sauvegarde = même clé.
       idempotenceKey: idempotenceKey ?? base?.idempotenceKey,

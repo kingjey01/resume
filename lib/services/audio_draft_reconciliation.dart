@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'api_service.dart';
+import 'account_scope.dart';
 import 'audio_draft_service.dart';
 import 'background_upload_stub.dart'
     if (dart.library.io) 'background_upload_io.dart'
@@ -31,8 +32,8 @@ class AudioDraftReconciliationService {
     _dejaLance = true;
 
     try {
-      final phone = await StorageService().getRegisteredPhone();
-      if (phone == null || phone.isEmpty) {
+      final ownerId = AccountScope.currentOwnerId;
+      if (ownerId == null || ownerId.isEmpty) {
         // Compte pas encore résolu : ne pas bloquer une tentative ultérieure.
         _dejaLance = false;
         return;
@@ -40,7 +41,7 @@ class AudioDraftReconciliationService {
 
       final service = AudioDraftService();
       final drafts = (await service.listPendingUploads())
-          .where((d) => d.ownerPhone == phone)
+          .where((d) => d.ownerId == ownerId)
           .toList();
       if (drafts.isEmpty) return;
 

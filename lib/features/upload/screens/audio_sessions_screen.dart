@@ -13,6 +13,7 @@ import 'package:resume_plus_clean/services/background_upload_stub.dart'
     if (dart.library.js_interop) 'package:resume_plus_clean/services/background_upload_web.dart'
     as background_upload;
 import 'package:resume_plus_clean/services/audio_draft_service.dart';
+import 'package:resume_plus_clean/features/summary_details/screens/summary_details_screen.dart';
 import 'package:resume_plus_clean/services/audio_upload_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
@@ -626,12 +627,23 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
 
   /// Ouvrir la page de validation des résumés (onglet Validation dans la nav principale)
   /// [summaryId] - ID du résumé spécifique à afficher (optionnel)
-  void _openValidationScreen({int? summaryId}) {
-    // Revenir à la navigation principale
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    // Basculer vers l'onglet Validation (index 2 pour CP) avec l'ID du résumé
-    MainNavigationScreen.navKey.currentState
-        ?.switchToTab(2, summaryId: summaryId);
+  Future<void> _openValidationScreen({int? summaryId}) async {
+    if (summaryId == null) return;
+    try {
+      // Ouvrir directement le résumé de l'utilisateur : l'onglet Validation
+      // est réservé aux CP (/summaries/validation/ → 403 pour un étudiant).
+      final resume = await _apiService.getSummaryById(summaryId);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+            builder: (_) => SummaryDetailsScreen(summary: resume)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      MainNavigationScreen.navKey.currentState
+          ?.switchToTab(2, summaryId: summaryId);
+    }
   }
 
   /// Tâche 76 — rafraîchissement adaptatif.

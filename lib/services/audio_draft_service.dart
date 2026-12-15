@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'audio_draft_storage_stub.dart'
     if (dart.library.io) 'audio_draft_storage_io.dart'
     if (dart.library.js_interop) 'audio_draft_storage_web.dart';
@@ -40,6 +41,9 @@ class AudioDraft {
   /// son numéro). Empêche un autre compte du même navigateur de voir les
   /// brouillons du précédent.
   String? ownerPhone;
+
+  /// Identifiant permanent du compte propriétaire (User.id).
+  String? ownerId;
 
   // ── ENVOI EN ARRIÈRE-PLAN / REPRISE (tâche 58) ────────────────────────
   //
@@ -80,6 +84,7 @@ class AudioDraft {
     this.professeurId,
     this.fileSize,
     this.ownerPhone,
+    this.ownerId,
     this.idempotenceKey,
     this.uploadState,
     this.sessionId,
@@ -108,6 +113,7 @@ class AudioDraft {
         'professeurId': professeurId,
         'fileSize': fileSize,
         'ownerPhone': ownerPhone,
+        'ownerId': ownerId,
         'idempotenceKey': idempotenceKey,
         'uploadState': uploadState,
         'sessionId': sessionId,
@@ -138,6 +144,7 @@ class AudioDraft {
         professeurId: json['professeurId'] as int?,
         fileSize: json['fileSize'] as int?,
         ownerPhone: json['ownerPhone'] as String?,
+        ownerId: json['ownerId']?.toString(),
         idempotenceKey: json['idempotenceKey'] as String?,
         uploadState: json['uploadState'] as String?,
         sessionId: json['sessionId'] as int?,
@@ -216,9 +223,13 @@ class AudioDraftService {
   /// Les brouillons sans propriétaire (créés avant la tâche 76) ne sont pas
   /// exposés ici : cela évite qu'un autre compte du même navigateur les voie.
   Future<List<AudioDraft>> listDraftsForOwner(String? ownerPhone) async {
-    if (ownerPhone == null || ownerPhone.isEmpty) return [];
+    // Cloisonnement par identifiant permanent du compte (User.id), jamais par
+    // le numéro de téléphone. Les anciens brouillons sans ownerId restent en
+    // stockage mais ne sont exposés à aucun compte (propriétaire incertain).
+    final ownerId = AccountScope.currentOwnerId;
+    if (ownerId == null || ownerId.isEmpty) return [];
     final drafts = await listDrafts();
-    return drafts.where((d) => d.ownerPhone == ownerPhone).toList();
+    return drafts.where((d) => d.ownerId == ownerId).toList();
   }
 
   /// Ajoute un brouillon. Retourne `true` si succès, `false` si limite atteinte
