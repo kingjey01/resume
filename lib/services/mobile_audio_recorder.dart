@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import 'web_blob_reader_stub.dart'
     if (dart.library.js_interop) 'web_blob_reader_web.dart';
+import 'web_recording_stub.dart'
+    if (dart.library.js_interop) 'web_recording_web.dart' as web_rec;
 
 /// Service d'enregistrement audio universel (Mobile + Web)
 /// Utilise le package 'record' version 5.x
@@ -16,6 +18,7 @@ class MobileAudioRecorder {
   MobileAudioRecorder._internal();
 
   final AudioRecorder _recorder = AudioRecorder();
+  final web_rec.WebRecordingSession _webSession = web_rec.WebRecordingSession();
   bool _isRecording = false;
   bool _isPaused = false;
   String? _currentPath;
@@ -79,7 +82,8 @@ class MobileAudioRecorder {
       // `AVAudioApplication.requestRecordPermission`. Et c'est de toute façon
       // LUI qui enregistrera : c'est donc à lui de demander l'accès.
       try {
-        onDebug?.call('📱 Recours : demande d\'accès par le greffon d\'enregistrement');
+        onDebug?.call(
+            '📱 Recours : demande d\'accès par le greffon d\'enregistrement');
         if (await _recorder.hasPermission()) {
           onDebug?.call('📱 Accès accordé par le greffon d\'enregistrement');
           return true;
@@ -90,7 +94,7 @@ class MobileAudioRecorder {
 
       onError?.call(status.isPermanentlyDenied
           ? 'Accès au microphone refusé. Autorisez-le dans Réglages → '
-            'Muhtasari+ → Microphone.'
+              'Muhtasari+ → Microphone.'
           : 'Permission microphone non accordée.');
       return false;
     } catch (e) {
@@ -102,11 +106,11 @@ class MobileAudioRecorder {
   /// Obtenir le chemin du fichier d'enregistrement
   Future<String> _getRecordingPath() async {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
-    
+
     if (kIsWeb) {
       return 'recording_$timestamp.wav';
     }
-    
+
     // LES DOCUMENTS, PAS LE TEMPORAIRE (tâche 40, §4).
     //
     // L'enregistrement allait dans le dossier TEMPORAIRE, que le système peut
@@ -148,13 +152,13 @@ class MobileAudioRecorder {
           }
         } catch (_) {}
       }
-      
+
       diagnosis['supportedEncoders'] = supportedEncoders;
       diagnosis['success'] = true;
       diagnosis['canRecord'] = hasPermission && supportedEncoders.isNotEmpty;
 
-      onDebug?.call('✅ Diagnostic terminé: canRecord=${diagnosis['canRecord']}, encoders=$supportedEncoders');
-
+      onDebug?.call(
+          '✅ Diagnostic terminé: canRecord=${diagnosis['canRecord']}, encoders=$supportedEncoders');
     } catch (e) {
       diagnosis['success'] = false;
       diagnosis['error'] = e.toString();
@@ -167,6 +171,7 @@ class MobileAudioRecorder {
 
   /// Démarrer l'enregistrement
   Future<bool> startRecording() async {
+    if (kIsWeb) return _startWebRecording();
     try {
       onDebug?.call('🎤 Démarrage de l\'enregistrement...');
 
@@ -180,7 +185,8 @@ class MobileAudioRecorder {
       // 2. Diagnostic
       final diagnosis = await diagnose();
       if (!diagnosis['canRecord']) {
-        onError?.call('Impossible d\'enregistrer: ${diagnosis['error'] ?? 'Système incompatible'}');
+        onError?.call(
+            'Impossible d\'enregistrer: ${diagnosis['error'] ?? 'Système incompatible'}');
         return false;
       }
 
@@ -230,7 +236,7 @@ class MobileAudioRecorder {
       );
 
       onDebug?.call('🎙️ Démarrage enregistrement...');
-      
+
       await _recorder.start(config, path: _currentPath!);
 
       // Vérifier que l'enregistrement a démarré
@@ -250,7 +256,6 @@ class MobileAudioRecorder {
       onStart?.call();
 
       return true;
-
     } catch (e) {
       onError?.call('Erreur lors du démarrage: $e');
       onDebug?.call('❌ Erreur: $e');
@@ -258,8 +263,68 @@ class MobileAudioRecorder {
     }
   }
 
+  Future<bool> _startWebRecording() async {
+    try {
+      onDebug?.call('🌐 Démarrage MediaRecorder Web (chunks conservés)');
+      if (_webSession.isActive) {
+        await _webSession.stop();
+      }
+      await _webSession.start();
+      _webMimeType =
+          _webSession.mimeType.isEmpty ? 'audio/webm' : _webSession.mimeType;
+      _currentPath = await _getRecordingPath();
+      _isRecording = _webSession.isActive;
+      _isPaused = false;
+      _recordingStartTime = DateTime.now();
+      if (!_isRecording) {
+        onError?.call('Le navigateur n\'a pas démarré l\'enregistrement.');
+        return false;
+      }
+      onDebug?.call('✅ Enregistrement Web démarré ($_webMimeType)');
+      onStart?.call();
+      return true;
+    } catch (e) {
+      onError?.call('Impossible de démarrer l\'enregistrement: $e');
+      return false;
+    }
+  }
+
+  Future<void> _stopWebRecording() async {
+    if (!_isRecording &&
+        !_webSession.isActive &&
+        _webSession.chunksCount == 0) {
+      onDebug?.call('⚠️ Aucun enregistrement en cours');
+      return;
+    }
+    onDebug?.call('⏹️ Arrêt MediaRecorder Web...');
+    final bytes = await _webSession.stop();
+    _isRecording = false;
+    _isPaused = false;
+    final mime =
+        _webSession.mimeType.isEmpty ? 'audio/webm' : _webSession.mimeType;
+    if (bytes != null && bytes.isNotEmpty) {
+      onDebug?.call('📊 Enregistrement Web finalisé: ${bytes.length} octets '
+          '(${_webSession.chunksCount} chunks)');
+      _webMimeType = mime;
+      onRecordingComplete?.call(bytes, mime);
+    } else {
+      final detail = _webSession.lastError;
+      onError?.call(
+        detail != null
+            ? 'Enregistrement non finalisé : $detail'
+            : 'Aucune donnée audio capturée (${_webSession.chunksCount} chunk(s)). '
+                'Le navigateur a peut-être interrompu le micro pendant le verrouillage.',
+      );
+    }
+    onStop?.call();
+  }
+
   /// Arrêter l'enregistrement
   Future<void> stopRecording() async {
+    if (kIsWeb) {
+      await _stopWebRecording();
+      return;
+    }
     try {
       if (!_isRecording) {
         onDebug?.call('⚠️ Aucun enregistrement en cours');
@@ -267,7 +332,7 @@ class MobileAudioRecorder {
       }
 
       onDebug?.call('⏹️ Arrêt de l\'enregistrement...');
-      
+
       final path = await _recorder.stop();
 
       _isRecording = false;
@@ -275,7 +340,7 @@ class MobileAudioRecorder {
 
       if (path != null && path.isNotEmpty) {
         onDebug?.call('✅ Enregistrement terminé: $path');
-        
+
         if (kIsWeb) {
           // `record_web` renvoie une URL `blob:` : on télécharge les octets
           // réels au lieu de convertir l'URL en texte (ancien comportement).
@@ -294,7 +359,6 @@ class MobileAudioRecorder {
       }
 
       onStop?.call();
-
     } catch (e) {
       onError?.call('Erreur lors de l\'arrêt: $e');
       onDebug?.call('❌ Erreur: $e');
@@ -304,17 +368,21 @@ class MobileAudioRecorder {
   /// Lire un fichier audio et envoyer les bytes (mobile uniquement)
   Future<void> _readAndSendFile(String path) async {
     if (kIsWeb) return;
-    
+
     try {
       final file = File(path);
       if (await file.exists()) {
         final bytes = await file.readAsBytes();
         onDebug?.call('📊 Taille du fichier: ${bytes.length} bytes');
-        
-        final mimeType = path.endsWith('.m4a') ? 'audio/mp4' : 
-                         path.endsWith('.aac') ? 'audio/aac' : 
-                         path.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg';
-        
+
+        final mimeType = path.endsWith('.m4a')
+            ? 'audio/mp4'
+            : path.endsWith('.aac')
+                ? 'audio/aac'
+                : path.endsWith('.wav')
+                    ? 'audio/wav'
+                    : 'audio/mpeg';
+
         onRecordingComplete?.call(bytes, mimeType);
       } else {
         onError?.call('Fichier non trouvé: $path');
@@ -326,6 +394,12 @@ class MobileAudioRecorder {
 
   /// Mettre en pause l'enregistrement
   Future<void> pauseRecording() async {
+    if (kIsWeb) {
+      _webSession.pause();
+      _isPaused = _webSession.isPaused;
+      if (_isPaused) onPause?.call();
+      return;
+    }
     try {
       if (!_isRecording || _isPaused) {
         return;
@@ -336,7 +410,6 @@ class MobileAudioRecorder {
 
       onDebug?.call('⏸️ Enregistrement mis en pause');
       onPause?.call();
-
     } catch (e) {
       onError?.call('Erreur lors de la pause: $e');
     }
@@ -344,6 +417,12 @@ class MobileAudioRecorder {
 
   /// Reprendre l'enregistrement
   Future<void> resumeRecording() async {
+    if (kIsWeb) {
+      _webSession.resume();
+      _isPaused = _webSession.isPaused;
+      if (!_isPaused) onResume?.call();
+      return;
+    }
     try {
       if (!_isRecording || !_isPaused) {
         return;
@@ -354,7 +433,6 @@ class MobileAudioRecorder {
 
       onDebug?.call('▶️ Enregistrement repris');
       onResume?.call();
-
     } catch (e) {
       onError?.call('Erreur lors de la reprise: $e');
     }
@@ -374,6 +452,7 @@ class MobileAudioRecorder {
 
   /// Réinitialiser l'état sans détruire le recorder (pour réutilisation)
   void reset() {
+    if (kIsWeb) _webSession.dispose();
     _isRecording = false;
     _isPaused = false;
     _currentPath = null;
@@ -384,7 +463,7 @@ class MobileAudioRecorder {
   void dispose() {
     reset();
   }
-  
+
   /// Dispose complet - uniquement pour fermeture de l'app
   Future<void> disposeCompletely() async {
     try {
