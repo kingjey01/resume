@@ -453,7 +453,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               : -(localId ?? indexLocal),
           'client_id': row['client_id'],
           'title': row['nom'] ?? 'Cours sans nom',
-          'filiere': 'Personnel',
+          'filiere': (row['filiere']?.toString().trim().isNotEmpty == true)
+              ? row['filiere'].toString()
+              : (row['matiere']?.toString().trim().isNotEmpty == true
+                  ? row['matiere'].toString()
+                  : 'Personnel'),
           'personal': true,
         });
       }

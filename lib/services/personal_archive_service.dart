@@ -103,6 +103,34 @@ class PersonalArchiveService {
         }
       }
 
+      // 4 bis) Garantir le cours personnel local lié (indépendant du serveur
+      // après suppression du cours temporaire) et rattaché au compte actif.
+      try {
+        final cid = sessionCourseId.toString();
+        final existants = await local.listAllCoursesRaw();
+        final existant = existants.firstWhere(
+          (c) =>
+              (c['server_id'] as num?)?.toInt() == sessionCourseId ||
+              c['client_id']?.toString() == 'legacy-$cid',
+          orElse: () => <String, dynamic>{},
+        );
+        final maintenantCours = DateTime.now().toUtc().toIso8601String();
+        await local.upsertCourse({
+          ...existant,
+          'client_id': existant['client_id']?.toString() ?? 'legacy-$cid',
+          'server_id': sessionCourseId,
+          'nom': existant['nom']?.toString().isNotEmpty == true
+              ? existant['nom']
+              : (session['course_name']?.toString() ?? 'Cours personnel'),
+          'description': existant['description']?.toString() ?? '',
+          'scope': 'personal',
+          'owner_id': owner,
+          'updated_at': existant['updated_at']?.toString() ?? maintenantCours,
+          'dirty': 0,
+          'deleted': 0,
+        });
+      } catch (_) {}
+
       // 5) Métadonnées de session + statut final.
       final maintenant = DateTime.now().toUtc().toIso8601String();
       await local.upsertLocalSession({

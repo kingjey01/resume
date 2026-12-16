@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:resume_plus_clean/exceptions/api_exception.dart';
 import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/services/local_db/local_db_stub.dart'
     if (dart.library.io) 'package:resume_plus_clean/services/local_db/local_db_io.dart'
     if (dart.library.html) 'package:resume_plus_clean/services/local_db/local_db_web.dart'
@@ -44,6 +45,20 @@ class PersonalCourseService {
     final owner = AccountScope.currentOwnerId;
     if (owner == null) return [];
     final rows = await local.listAllCoursesRaw();
+    // Preuves locales d'appartenance : sessions archivées et résumés locaux
+    // du compte courant rattachés au cours (même si le cours temporaire
+    // serveur a été purgé après confirmation).
+    final coursSessions = <int>{};
+    for (final s in await local.listLocalSessions()) {
+      final cid = (s['course_server_id'] as num?)?.toInt();
+      if (cid != null) coursSessions.add(cid);
+    }
+    final coursResumes = <int>{};
+    try {
+      for (final r in await PersonalContentStore.listSummaries()) {
+        if (r.courseId != null) coursResumes.add(r.courseId!);
+      }
+    } catch (_) {}
     Set<int>? idsServeur;
     final autorises = <Map<String, dynamic>>[];
     for (final row in rows) {
@@ -51,6 +66,14 @@ class PersonalCourseService {
       final serverId = (row['server_id'] as num?)?.toInt();
       if (rowOwner == owner) {
         autorises.add(row);
+        continue;
+      }
+      if (serverId != null &&
+          (coursSessions.contains(serverId) ||
+              coursResumes.contains(serverId))) {
+        final copie = {...row, 'owner_id': owner};
+        await local.upsertCourse(copie);
+        autorises.add(copie);
         continue;
       }
       if (serverId != null && !kIsWeb) {
@@ -68,15 +91,14 @@ class PersonalCourseService {
             final copie = {...row, 'owner_id': owner};
             await local.upsertCourse(copie);
             autorises.add(copie);
-          } else {
-            await local.upsertCourse({...row, 'owner_id': 'foreign'});
           }
+          // Absent du serveur (cours temporaire purgé après archivage) :
+          // on ne marque PAS la ligne « foreign » de façon définitive ; elle
+          // pourra être réclamée par une preuve locale ultérieure.
         } catch (_) {
           // Hors ligne : sans preuve, on n'expose pas une donnée incertaine.
         }
       }
-      // Cours local-only sans owner_id : propriétaire incertain (ancienne
-      // donnée Web non cloisonnée). Conservé dans SQLite, non affiché.
     }
     return autorises;
   }
@@ -104,6 +126,7 @@ class PersonalCourseService {
           'nom': item['nom'] ?? 'Cours personnel',
           'description': item['description'] ?? '',
           'scope': 'personal',
+          'owner_id': AccountScope.currentOwnerId,
           'updated_at':
               item['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
           'dirty': 0,

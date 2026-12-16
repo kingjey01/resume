@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/summary.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/utils/unique_append.dart';
 
 /// Filtres partagés par les onglets de l'écran Résumés (tâche 60, axe 2).
@@ -99,6 +100,13 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
     return null;
   }
 
+  /// Résumés personnels du compte actif stockés dans SQLite, filtrés comme
+  /// les onglets (payant/recherche/professeur/dates) et triés récemment.
+  Future<List<Summary>> _locauxFiltres(String tab, SummaryFeedFilter f) async {
+    final tous = await PersonalContentStore.listSummaries();
+    return filtrerResumesLocaux(tous, tab, f);
+  }
+
   Future<void> load({
     required String tab,
     SummaryFeedFilter? filter,
@@ -118,6 +126,10 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
       clearError: true,
     );
 
+    List<Summary> locaux = [];
+    try {
+      locaux = await _locauxFiltres(tab, filtre);
+    } catch (_) {}
     try {
       final page = await _api.getSummariesPage(
         page: 1,
@@ -130,16 +142,31 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
         ordering: '-created_at',
       );
       if (!mounted || generation != _generation) return;
+      // Les résumés personnels locaux restent visibles dans l'onglet Résumé
+      // même après la purge serveur ; dédoublonnés par identifiant.
+      final fusion = appendUnique(locaux, page.items, (s) => s.id);
       state = state.copyWith(
-        items: page.items,
+        items: fusion,
         isLoading: false,
         hasMore: page.hasMore,
         page: 1,
-        count: page.count,
+        count: (page.count ?? page.items.length) +
+            locaux.where((l) => !page.items.any((p) => p.id == l.id)).length,
         clearError: true,
       );
     } catch (e) {
       if (!mounted || generation != _generation) return;
+      if (locaux.isNotEmpty) {
+        state = state.copyWith(
+          items: locaux,
+          isLoading: false,
+          hasMore: false,
+          page: 1,
+          count: locaux.length,
+          clearError: true,
+        );
+        return;
+      }
       state = state.copyWith(
         isLoading: false,
         error: ApiService.getErrorMessage(e),
@@ -189,3 +216,38 @@ final summaryFeedProvider =
     StateNotifierProvider<SummaryFeedNotifier, SummaryFeedState>(
   (ref) => SummaryFeedNotifier(ApiService()),
 );
+
+/// Filtre les résumés personnels locaux comme les onglets de l'écran Résumés
+/// (payant/gratuit, recherche, professeur, dates), triés du plus récent.
+List<Summary> filtrerResumesLocaux(
+    List<Summary> tous, String tab, SummaryFeedFilter f) {
+  bool? gratuit;
+  if (tab == 'free') gratuit = true;
+  if (tab == 'paid') gratuit = false;
+  final q = f.search.trim().toLowerCase();
+  final prof = f.professeurNom.trim().toLowerCase();
+  final resultat = tous.where((s) {
+    if (gratuit != null && s.isFree != gratuit) return false;
+    if (q.isNotEmpty &&
+        !s.title.toLowerCase().contains(q) &&
+        !s.content.toLowerCase().contains(q)) {
+      return false;
+    }
+    if (prof.isNotEmpty && !s.professorName.toLowerCase().contains(prof)) {
+      return false;
+    }
+    if (f.dateDebut != null &&
+        s.createdAt.isBefore(DateTime(
+            f.dateDebut!.year, f.dateDebut!.month, f.dateDebut!.day))) {
+      return false;
+    }
+    if (f.dateFin != null) {
+      final fin = DateTime(
+          f.dateFin!.year, f.dateFin!.month, f.dateFin!.day, 23, 59, 59);
+      if (s.createdAt.isAfter(fin)) return false;
+    }
+    return true;
+  }).toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return resultat;
+}
