@@ -18,6 +18,10 @@ import 'package:resume_plus_clean/features/settings/screens/delete_account_scree
 import 'package:resume_plus_clean/features/settings/screens/about_screen.dart';
 import 'package:resume_plus_clean/features/financial/screens/cp_financial_screen.dart';
 
+/// Options temporairement masquées tant que leurs fonctionnalités ne sont
+/// pas opérationnelles (code, écrans et routes conservés).
+const bool _afficherOptionsAVenir = false;
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -161,101 +165,106 @@ class SettingsScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
-          // Section Sécurité du compte
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: AppTheme.softShadow,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color:
-                          theme.colorScheme.primaryContainer.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
+          if (_afficherOptionsAVenir)
+            // Section Sécurité du compte (masquée temporairement)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: AppTheme.softShadow,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  child: ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color:
+                            theme.colorScheme.primaryContainer.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.shield_outlined,
+                          color: theme.colorScheme.primary, size: 20),
                     ),
-                    child: Icon(Icons.shield_outlined,
-                        color: theme.colorScheme.primary, size: 20),
-                  ),
-                  title: Text('Sécurité du compte',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface)),
-                  subtitle: Text('Code de récupération et sauvegarde chiffrée',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withOpacity(0.7))),
-                  trailing: Icon(Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: theme.colorScheme.onSurface.withOpacity(0.5)),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const AccountSecurityScreen()),
+                    title: Text('Sécurité du compte',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface)),
+                    subtitle: Text(
+                        'Code de récupération et sauvegarde chiffrée',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.7))),
+                    trailing: Icon(Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                        color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const AccountSecurityScreen()),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
           const SizedBox(height: 14),
 
-          // Section Coffre personnel
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: AppTheme.softShadow,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color:
-                          theme.colorScheme.primaryContainer.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
+          if (_afficherOptionsAVenir)
+            // Section Coffre personnel (masquée temporairement)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: AppTheme.softShadow,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  child: ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color:
+                            theme.colorScheme.primaryContainer.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.folder_special_outlined,
+                          color: theme.colorScheme.primary, size: 20),
                     ),
-                    child: Icon(Icons.folder_special_outlined,
-                        color: theme.colorScheme.primary, size: 20),
-                  ),
-                  title: Text('Coffre personnel',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface)),
-                  subtitle: Text('Recherche locale et conflits chiffrés',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withOpacity(0.7))),
-                  trailing: Icon(Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: theme.colorScheme.onSurface.withOpacity(0.5)),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (_) => const PersonalVaultScreen()),
+                    title: Text('Coffre personnel',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface)),
+                    subtitle: Text('Recherche locale et conflits chiffrés',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.7))),
+                    trailing: Icon(Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                        color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const PersonalVaultScreen()),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
           if (role == 'CP') ...[
             const SizedBox(height: 14),
@@ -428,138 +437,141 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const Divider(height: 1, indent: 0),
-                  Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.zero,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer
-                              .withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
+                  if (_afficherOptionsAVenir) ...[
+                    const Divider(height: 1, indent: 0),
+                    Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.zero,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer
+                                .withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.description_rounded,
+                              color: theme.colorScheme.primary, size: 20),
                         ),
-                        child: Icon(Icons.description_rounded,
-                            color: theme.colorScheme.primary, size: 20),
-                      ),
-                      title: Text('Conditions d\'utilisation',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurface)),
-                      trailing: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(8),
+                        title: Text('Conditions d\'utilisation',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface)),
+                        trailing: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(Icons.arrow_forward_ios_rounded,
+                              size: 14,
+                              color:
+                                  theme.colorScheme.onSurface.withOpacity(0.5)),
                         ),
-                        child: Icon(Icons.arrow_forward_ios_rounded,
-                            size: 14,
-                            color:
-                                theme.colorScheme.onSurface.withOpacity(0.5)),
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (_) => const TermsOfServiceScreen()),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const TermsOfServiceScreen()),
+                        ),
                       ),
                     ),
-                  ),
-                  const Divider(height: 1, indent: 0),
-                  Material(
-                    color: Colors.transparent,
-                    borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(16),
-                      bottomRight: Radius.circular(16),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer
-                              .withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(Icons.help_rounded,
-                            color: theme.colorScheme.primary, size: 20),
+                    const Divider(height: 1, indent: 0),
+                    Material(
+                      color: Colors.transparent,
+                      borderRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(16),
+                        bottomRight: Radius.circular(16),
                       ),
-                      title: Text('Aide & Support',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurface)),
-                      trailing: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(8),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer
+                                .withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.help_rounded,
+                              color: theme.colorScheme.primary, size: 20),
                         ),
-                        child: Icon(Icons.arrow_forward_ios_rounded,
-                            size: 14,
-                            color:
-                                theme.colorScheme.onSurface.withOpacity(0.5)),
-                      ),
-                      onTap: () => _showHelpDialog(context),
-                    ),
-                  ),
-                  const Divider(height: 1, indent: 0),
-                  Material(
-                    color: Colors.transparent,
-                    borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(16),
-                      bottomRight: Radius.circular(16),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 4),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.only(
-                          bottomLeft: Radius.circular(16),
-                          bottomRight: Radius.circular(16),
+                        title: Text('Aide & Support',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface)),
+                        trailing: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(Icons.arrow_forward_ios_rounded,
+                              size: 14,
+                              color:
+                                  theme.colorScheme.onSurface.withOpacity(0.5)),
                         ),
-                      ),
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer
-                              .withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(Icons.info_outline_rounded,
-                            color: theme.colorScheme.primary, size: 20),
-                      ),
-                      title: Text('À propos',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurface)),
-                      subtitle: Text('Objectif, guide d\'utilisation',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface
-                                  .withOpacity(0.6))),
-                      trailing: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(Icons.arrow_forward_ios_rounded,
-                            size: 14,
-                            color:
-                                theme.colorScheme.onSurface.withOpacity(0.5)),
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AboutScreen()),
+                        onTap: () => _showHelpDialog(context),
                       ),
                     ),
-                  ),
+                    const Divider(height: 1, indent: 0),
+                    Material(
+                      color: Colors.transparent,
+                      borderRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(16),
+                        bottomRight: Radius.circular(16),
+                      ),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.only(
+                            bottomLeft: Radius.circular(16),
+                            bottomRight: Radius.circular(16),
+                          ),
+                        ),
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primaryContainer
+                                .withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.info_outline_rounded,
+                              color: theme.colorScheme.primary, size: 20),
+                        ),
+                        title: Text('À propos',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface)),
+                        subtitle: Text('Objectif, guide d\'utilisation',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurface
+                                    .withOpacity(0.6))),
+                        trailing: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(Icons.arrow_forward_ios_rounded,
+                              size: 14,
+                              color:
+                                  theme.colorScheme.onSurface.withOpacity(0.5)),
+                        ),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const AboutScreen()),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -670,9 +670,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 // Header bleu courbé
                 _buildCurvedHeader(context, topPadding),
 
-                // Espace pour la moitié basse du champ de recherche qui
-                // dépasse sous la zone bleue.
-                const SizedBox(height: 45),
+                const SizedBox(height: 20),
 
                 // Section résumés récents
                 if (searchDraft.isNotEmpty)
@@ -772,7 +770,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ClipPath(
           clipper: _HeaderClipper(),
           child: Container(
-            height: 260 + topPadding,
+            height: 340 + topPadding,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -954,66 +952,62 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   height: 1.35,
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-        // Champ de recherche à cheval sur la barre bleue : moitié dans le
-        // header, moitié sous la zone bleue (superposition historique).
-        Positioned(
-          left: 20,
-          right: 20,
-          bottom: -25,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Container(
-                width: double.infinity,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(25),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryBlueDark.withOpacity(0.15),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
+              const SizedBox(height: 16),
+              // Barre de recherche entièrement intégrée dans le fond bleu,
+              // centrée et élargie (max 720 px sur grands écrans).
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Container(
+                    width: double.infinity,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(25),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primaryBlueDark.withOpacity(0.15),
+                          blurRadius: 20,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: TextField(
-                  controller: _searchController,
-                  focusNode: _searchFocusNode,
-                  onChanged: _onSearchChanged,
-                  style: const TextStyle(color: Colors.black87),
-                  decoration: InputDecoration(
-                    hintText: 'Rechercher un résumé...',
-                    hintStyle: const TextStyle(color: Colors.black54),
-                    prefixIcon:
-                        const Icon(Icons.search_rounded, color: Colors.black54),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close_rounded,
-                                color: Colors.black54, size: 20),
-                            onPressed: () {
-                              _searchController.clear();
-                              _searchDebouncer.clear();
-                              ref.read(searchQueryProvider.notifier).state = '';
-                              setState(() => _searchDraft = '');
-                              _searchFocusNode.requestFocus();
-                            },
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 14),
-                    filled: false,
+                    child: TextField(
+                      controller: _searchController,
+                      focusNode: _searchFocusNode,
+                      onChanged: _onSearchChanged,
+                      style: const TextStyle(color: Colors.black87),
+                      decoration: InputDecoration(
+                        hintText: 'Rechercher un résumé...',
+                        hintStyle: const TextStyle(color: Colors.black54),
+                        prefixIcon: const Icon(Icons.search_rounded,
+                            color: Colors.black54),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded,
+                                    color: Colors.black54, size: 20),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _searchDebouncer.clear();
+                                  ref.read(searchQueryProvider.notifier).state =
+                                      '';
+                                  setState(() => _searchDraft = '');
+                                  _searchFocusNode.requestFocus();
+                                },
+                              )
+                            : null,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 14),
+                        filled: false,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ],
