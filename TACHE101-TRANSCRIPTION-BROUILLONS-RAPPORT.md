@@ -95,3 +95,14 @@ Fichier : `lib/features/home/screens/home_screen.dart`.
 - Flutter : **181/181 OK** (dont 2 tests limite des brouillons).
 - Vérification visuelle multi-tailles PWA/Android/iOS : à faire sur appareils
   après publication.
+
+
+## Déploiement production
+
+- `courses/tasks.py` et `courses/signals.py` copiés ; WSGI rechargé, health 200.
+- Worker Celery obsolète arrêté à distance puis redémarré par systemd
+  (nouveau PID, `celery inspect ping` : 1 node online) avec le code à jour.
+- PWA **1.1.69+119** live (`version.json` vérifié, accueil 200).
+- Le beat Celery racine n'a pas pu être redémarré (droits root requis) ; il
+  charge toujours une ancienne tâche périodique, sans impact sur le
+  traitement audio. À redémarrer par un administrateur si besoin.
