@@ -95,9 +95,9 @@ Vous restez responsable des cours, enregistrements, fichiers importés et conten
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '6. Stockage Local, Sauvegarde et Restauration',
+                  title: '6. Stockage Local des Données',
                   content: '''
-Les cours personnels, résumés, QCM, tentatives et transcriptions sont destinés à être conservés sur votre appareil. Une sauvegarde chiffrée de bout en bout peut être déclenchée manuellement depuis l'application ; sa restauration sur un autre appareil nécessite votre moyen de récupération. En cas de perte, de réinitialisation, de changement ou de remplacement du téléphone, les données non sauvegardées peuvent être définitivement perdues. La simple reconnexion avec le même numéro ne garantit pas la récupération automatique des contenus locaux.
+Les cours personnels, résumés, QCM, tentatives, transcriptions et fichiers audio sont conservés sur votre appareil. En cas de changement de téléphone, de perte, de réinitialisation ou de remplacement de l'appareil, ces données personnelles sont perdues pour l'instant : aucune restauration n'est disponible actuellement. Notre équipe technique travaille sur une solution de récupération qui sera proposée dans une prochaine mise à jour. La simple reconnexion avec le même numéro de téléphone ne permet pas de récupérer automatiquement les contenus locaux.
                   ''',
                 ),
 
@@ -113,7 +113,7 @@ Vous vous engagez à ne pas tenter de pirater ou perturber le service, à ne pas
                   textColor: theme.colorScheme.onSurface,
                   title: '8. Confidentialité et Données Personnelles',
                   content: '''
-Le traitement de vos données est décrit dans notre politique de confidentialité. Les fichiers audio peuvent être transmis temporairement à nos serveurs et à nos prestataires techniques (transcription et intelligence artificielle) pour produire les résultats demandés. Les données de compte, abonnements, paiements, quotas, notifications et sauvegardes chiffrées sont conservées sur nos serveurs pour le fonctionnement du service.
+Le traitement de vos données est décrit dans notre politique de confidentialité. Les fichiers audio peuvent être transmis temporairement à nos serveurs et à nos prestataires techniques (transcription et intelligence artificielle) pour produire les résultats demandés. Les données de compte, abonnements, paiements, quotas et notifications sont conservées sur nos serveurs pour le fonctionnement du service.
                   ''',
                 ),
 

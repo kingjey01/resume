@@ -437,141 +437,138 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  if (_afficherOptionsAVenir) ...[
-                    const Divider(height: 1, indent: 0),
-                    Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.zero,
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        leading: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer
-                                .withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(Icons.description_rounded,
-                              color: theme.colorScheme.primary, size: 20),
+                  const Divider(height: 1, indent: 0),
+                  Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.zero,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        title: Text('Conditions d\'utilisation',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface)),
-                        trailing: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(Icons.arrow_forward_ios_rounded,
-                              size: 14,
-                              color:
-                                  theme.colorScheme.onSurface.withOpacity(0.5)),
+                        child: Icon(Icons.description_rounded,
+                            color: theme.colorScheme.primary, size: 20),
+                      ),
+                      title: Text('Conditions d\'utilisation',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
+                      trailing: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) => const TermsOfServiceScreen()),
-                        ),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const TermsOfServiceScreen()),
                       ),
                     ),
-                    const Divider(height: 1, indent: 0),
-                    Material(
-                      color: Colors.transparent,
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(16),
-                        bottomRight: Radius.circular(16),
+                  ),
+                  const Divider(height: 1, indent: 0),
+                  Material(
+                    color: Colors.transparent,
+                    borderRadius: const BorderRadius.only(
+                      bottomLeft: Radius.circular(16),
+                      bottomRight: Radius.circular(16),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(Icons.help_rounded,
+                            color: theme.colorScheme.primary, size: 20),
                       ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        leading: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer
-                                .withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(Icons.help_rounded,
-                              color: theme.colorScheme.primary, size: 20),
+                      title: Text('Aide & Support',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
+                      trailing: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        title: Text('Aide & Support',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface)),
-                        trailing: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(Icons.arrow_forward_ios_rounded,
-                              size: 14,
-                              color:
-                                  theme.colorScheme.onSurface.withOpacity(0.5)),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
+                      ),
+                      onTap: () => _showHelpDialog(context),
+                    ),
+                  ),
+                  const Divider(height: 1, indent: 0),
+                  Material(
+                    color: Colors.transparent,
+                    borderRadius: const BorderRadius.only(
+                      bottomLeft: Radius.circular(16),
+                      bottomRight: Radius.circular(16),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.only(
+                          bottomLeft: Radius.circular(16),
+                          bottomRight: Radius.circular(16),
                         ),
-                        onTap: () => _showHelpDialog(context),
+                      ),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer
+                              .withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(Icons.info_outline_rounded,
+                            color: theme.colorScheme.primary, size: 20),
+                      ),
+                      title: Text('À propos',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
+                      subtitle: Text('Objectif, guide d\'utilisation',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurface
+                                  .withOpacity(0.6))),
+                      trailing: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.5)),
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const AboutScreen()),
                       ),
                     ),
-                    const Divider(height: 1, indent: 0),
-                    Material(
-                      color: Colors.transparent,
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(16),
-                        bottomRight: Radius.circular(16),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.only(
-                            bottomLeft: Radius.circular(16),
-                            bottomRight: Radius.circular(16),
-                          ),
-                        ),
-                        leading: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer
-                                .withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(Icons.info_outline_rounded,
-                              color: theme.colorScheme.primary, size: 20),
-                        ),
-                        title: Text('À propos',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface)),
-                        subtitle: Text('Objectif, guide d\'utilisation',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurface
-                                    .withOpacity(0.6))),
-                        trailing: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(Icons.arrow_forward_ios_rounded,
-                              size: 14,
-                              color:
-                                  theme.colorScheme.onSurface.withOpacity(0.5)),
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) => const AboutScreen()),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -731,10 +728,11 @@ class SettingsScreen extends ConsumerWidget {
             "quotas en vigueur. Un échec technique ou une annulation restitue le quota réservé."
       ),
       (
-        '8. Sauvegarder et restaurer',
-        "Ouvrez Paramètres → Sécurité du compte (Coffre), puis déclenchez une sauvegarde chiffrée. "
-            "Conservez votre moyen de récupération : il est indispensable pour restaurer vos données sur "
-            "un nouveau téléphone."
+        '8. Changement de téléphone',
+        "Vos cours, résumés, QCM et tentatives sont conservés uniquement sur votre téléphone. "
+            "Si vous changez de téléphone, perdez ou réinitialisez votre appareil, ces données "
+            "personnelles sont perdues pour l'instant. Notre équipe technique travaille sur une "
+            "solution de récupération prévue dans une prochaine mise à jour."
       ),
       (
         '9. En cas de blocage',

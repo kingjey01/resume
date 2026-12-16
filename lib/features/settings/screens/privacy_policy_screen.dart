@@ -66,21 +66,13 @@ Vos cours personnels, universités/filières/promotions personnelles, résumés,
                   title:
                       '2. Avertissement — changement, perte ou réinitialisation du téléphone',
                   content: '''
-IMPORTANT : les données personnelles conservées uniquement sur votre téléphone ne sont pas transférées automatiquement vers un nouvel appareil. En cas de changement, de perte, de réinitialisation ou de remplacement du téléphone, vous risquez de perdre définitivement vos cours, résumés, QCM et tentatives si vous n'avez pas effectué de sauvegarde. Effectuez régulièrement une sauvegarde depuis la fonctionnalité prévue dans l'application (Paramètres → Sécurité du compte / Coffre). Vous pourrez ensuite restaurer vos données sur un autre appareil à l'aide de votre moyen de récupération. Se connecter avec le même numéro de téléphone ne garantit pas la récupération automatique des contenus locaux.
+IMPORTANT : les données personnelles conservées uniquement sur votre téléphone ne sont pas transférées automatiquement vers un nouvel appareil. En cas de changement, de perte, de réinitialisation ou de remplacement du téléphone, vos cours, résumés, QCM et tentatives sont perdus pour l'instant : aucune restauration n'est disponible actuellement. Notre équipe technique travaille sur une solution de récupération prévue dans une prochaine mise à jour. Se connecter avec le même numéro de téléphone ne garantit pas la récupération automatique des contenus locaux.
                   ''',
                 ),
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '3. Sauvegarde et chiffrement de bout en bout',
-                  content: '''
-La sauvegarde est une action volontaire et manuelle. Avant transmission, les données personnelles (cours, référentiels, résumés, QCM, tentatives, contenus E2EE) sont chiffrées côté client avec une clé dérivée de votre clé maître utilisateur ; le serveur ne reçoit qu'une archive chiffrée et ne peut pas lire son contenu. Le moyen de récupération (code et clé) est indispensable pour restaurer cette archive sur un autre appareil. Une sauvegarde n'est pas automatique et n'est pas déclenchée sans votre action.
-                  ''',
-                ),
-
-                _buildSection(
-                  textColor: theme.colorScheme.onSurface,
-                  title: '4. Traitement temporaire des fichiers audio',
+                  title: '3. Traitement temporaire des fichiers audio',
                   content: '''
 Pour transcrire un audio et générer un résumé ou un QCM, le fichier est transmis à nos serveurs puis aux prestataires techniques nécessaires : Deepgram pour la transcription automatique et des services d'intelligence artificielle (DeepSeek) pour la génération des résumés et QCM. Ces traitements sont temporaires. Les résultats intermédiaires (session, transcription, résumé, QCM) peuvent être conservés temporairement sur le serveur jusqu'à ce que leur enregistrement local soit confirmé ; l'application déclenche alors l'archivage local et la suppression des contenus personnels temporaires côté serveur, tout en conservant l'historique de quota et les données techniques nécessaires. N'envoyez pas d'audio contenant des informations que vous n'êtes pas autorisé à traiter.
                   ''',
@@ -88,7 +80,7 @@ Pour transcrire un audio et générer un résumé ou un QCM, le fichier est tran
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '5. Données conservées sur les serveurs',
+                  title: '4. Données conservées sur les serveurs',
                   content: '''
 Le serveur conserve uniquement les éléments nécessaires au fonctionnement centralisé : compte et authentification (nom, identifiant public, numéro de téléphone et mécanismes OTP), abonnements et paiements, quotas et historiques commerciaux, notifications et leur historique, sauvegardes personnelles chiffrées, journaux et données techniques de sécurité. Les cours, résumés et QCM personnels ne sont pas destinés à rester durablement dans les tables centrales après confirmation de leur archivage local.
                   ''',
@@ -96,7 +88,7 @@ Le serveur conserve uniquement les éléments nécessaires au fonctionnement cen
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '6. Partage avec les prestataires',
+                  title: '5. Partage avec les prestataires',
                   content: '''
 Nous ne partageons vos données qu'avec les prestataires nécessaires au service : hébergement et infrastructure, prestataires de paiement (Mobile Money, plateformes d'achat intégré), Deepgram et services d'intelligence artificielle pour le traitement demandé, service de notifications push, et autorités légales si la loi l'exige. Ces prestataires n'utilisent les données que pour fournir le service concerné.
                   ''',
@@ -104,23 +96,23 @@ Nous ne partageons vos données qu'avec les prestataires nécessaires au service
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '7. Sécurité',
+                  title: '6. Sécurité',
                   content: '''
-Nous mettons en œuvre des mesures raisonnables : accès restreint aux données serveur, connexions chiffrées (HTTPS), sauvegardes chiffrées de bout en bout dont la clé reste côté utilisateur, et contrôle des accès applicatifs. Aucun système n'est infaillible ; vous devez protéger votre téléphone, votre compte et votre moyen de récupération.
+Nous mettons en œuvre des mesures raisonnables : accès restreint aux données serveur, connexions chiffrées (HTTPS) et contrôle des accès applicatifs. Aucun système n'est infaillible ; vous devez protéger votre téléphone et votre compte.
                   ''',
                 ),
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '8. Vos droits',
+                  title: '7. Vos droits',
                   content: '''
-Vous pouvez accéder à vos données, modifier vos informations depuis l'application, sauvegarder et restaurer vos contenus, demander la suppression de votre compte, vous opposer à certains traitements ou contacter le support pour toute question sur vos données personnelles. Les contenus locaux sont supprimés lorsque vous désinstallez l'application ou effacez ses données ; les données serveur sont traitées selon les délais ci-dessous.
+Vous pouvez accéder à vos données, modifier vos informations depuis l'application, demander la suppression de votre compte, vous opposer à certains traitements ou contacter le support pour toute question sur vos données personnelles. Les contenus locaux sont supprimés lorsque vous désinstallez l'application ou effacez ses données ; les données serveur sont traitées selon les délais ci-dessous.
                   ''',
                 ),
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '9. Conservation et suppression',
+                  title: '8. Conservation et suppression',
                   content: '''
 Les données de compte sont conservées pendant la durée d'activité du compte, puis selon les délais légaux applicables. Les données financières et justificatifs de paiement peuvent être conservés plus longtemps pour obligations légales et ne sont pas supprimés avec les contenus pédagogiques. Les résultats de traitement temporaires côté serveur sont supprimés après confirmation de l'archivage local ou par les procédures de nettoyage prévues. Une suppression immédiate automatique de toutes les copies serveur n'est pas garantie avant ces confirmations et délais techniques.
                   ''',
@@ -128,7 +120,7 @@ Les données de compte sont conservées pendant la durée d'activité du compte,
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '10. Cookies et technologies similaires',
+                  title: '9. Cookies et technologies similaires',
                   content: '''
 L'application utilise des mécanismes techniques de session et de mémorisation de préférences (jetons d'authentification, stockage local). Le site vitrine peut utiliser des technologies similaires pour son fonctionnement et la mesure d'audience. Vous pouvez gérer les cookies dans les paramètres de votre navigateur.
                   ''',
@@ -136,7 +128,7 @@ L'application utilise des mécanismes techniques de session et de mémorisation 
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '11. Modifications de cette Politique',
+                  title: '10. Modifications de cette Politique',
                   content: '''
 Nous pouvons modifier cette politique pour refléter l'évolution réelle du service. Les modifications sont notifiées par e-mail, notification dans l'application ou publication sur notre site. Elles prennent effet 30 jours après notification, sauf obligation légale contraire.
                   ''',
@@ -144,7 +136,7 @@ Nous pouvons modifier cette politique pour refléter l'évolution réelle du ser
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '12. Contact',
+                  title: '11. Contact',
                   content: '''
 Pour toute question concernant cette politique de confidentialité :
 • E-mail : jeyyeta01@gmail.com
