@@ -105,6 +105,10 @@ class ConfirmLocalArchiveTests(TestCase):
                     'local.mp3', b'audio', content_type='audio/mpeg'),
             }, format='multipart')
         self.assertEqual(response.status_code, 201, response.data)
+        cours_test = Course.objects.get(client_id=cid)
+        self.assertEqual(response.data['session']['course_id'], cours_test.id)
+        self.assertEqual(
+            str(response.data['session']['course_client_id']), str(cid))
         cours = Course.objects.get(client_id=cid)
         self.assertEqual(cours.scope, 'personal')
         self.assertEqual(cours.owner, self.user)
@@ -170,6 +174,8 @@ class ConfirmLocalArchiveTests(TestCase):
             f'/api/courses/sessions/{self.session.id}/local-package/')
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data['session']['id'], self.session.id)
+        self.assertEqual(r.data['session']['course_id'], self.course.id)
+        self.assertEqual(r.data['session']['course_client_id'], self.course.client_id)
         self.assertIn('audio_url', r.data)
         self.assertTrue(r.data['audio_url'])
         self.assertEqual(

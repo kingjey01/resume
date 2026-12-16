@@ -236,8 +236,15 @@ class _CourseSummariesScreenState extends ConsumerState<CourseSummariesScreen> {
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.refresh_rounded,
-                            color: Colors.white, size: 22),
+                        child: _isLoading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2.2, color: Colors.white),
+                              )
+                            : const Icon(Icons.refresh_rounded,
+                                color: Colors.white, size: 22),
                       ),
                     ),
                   ],

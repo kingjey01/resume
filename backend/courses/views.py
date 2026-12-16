@@ -1403,6 +1403,8 @@ def upload_audio_session(request):
                 'message': 'Session audio enregistrée avec succès. La transcription et le résumé sont en cours de génération automatiquement.',
                 'session': {
                     'id': session.id,
+                    'course_id': session.course_id,
+                    'course_client_id': session.course.client_id,
                     'course_name': session.course.nom,
                     'date': session.date,
                     'professeur': session.professeur,
@@ -3514,6 +3516,7 @@ def session_local_package(request, session_id):
         'session': {
             'id': session.id,
             'course_id': session.course_id,
+            'course_client_id': session.course.client_id,
             'course_name': session.course.nom,
             'date': session.date,
             'summary_title': session.summary_title,

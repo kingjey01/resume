@@ -1,3 +1,4 @@
+import 'package:resume_plus_clean/services/personal_course_service.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -246,6 +247,19 @@ class AudioUploadService {
       );
 
       final sessionId = response['session']?['id'];
+      // Relier le cours local au cours temporaire serveur pour retrouver
+      // résumés et transcriptions dans Parcourir les cours.
+      try {
+        final localClientId = metadata['local_course_client_id']?.toString();
+        final serverCourseId =
+            (response['session']?['course_id'] as num?)?.toInt();
+        if (localClientId != null &&
+            localClientId.isNotEmpty &&
+            serverCourseId != null) {
+          await PersonalCourseService()
+              .linkServerCourse(localClientId, serverCourseId);
+        }
+      } catch (_) {}
       await _drafts.setUploadState(
         draft.id,
         'uploaded',

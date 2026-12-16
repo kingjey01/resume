@@ -38,13 +38,57 @@ class PersonalCourseService {
 
   Future<List<Map<String, dynamic>>> listCoursesLocal() => local.listCourses();
 
+  /// Lie le cours local (créé sur le téléphone) à son cours temporaire serveur
+  /// après l'envoi d'un audio : les résumés et sessions référencent
+  /// l'identifiant serveur et restent ainsi retrouvés dans toutes les rubriques.
+  Future<void> linkServerCourse(String clientId, int serverId) async {
+    final rows = await local.listCourses();
+    for (final row in rows) {
+      if (row['client_id']?.toString() == clientId) {
+        await local.upsertCourse({
+          ...row,
+          'server_id': serverId,
+          'owner_id': row['owner_id'] ?? AccountScope.currentOwnerId,
+          'deleted': 0,
+        });
+        return;
+      }
+    }
+  }
+
   /// Ne retourne que les cours dont le compte actif est réellement
   /// propriétaire. Les anciennes copies locales d'un autre compte (héritées
   /// avant le cloisonnement Web) sont conservées mais masquées.
   Future<List<Map<String, dynamic>>> _coursAutorises() async {
     final owner = AccountScope.currentOwnerId;
     if (owner == null) return [];
-    final rows = await local.listAllCoursesRaw();
+    var rows = await local.listAllCoursesRaw();
+    // Réconciliation : une ancienne version créait une copie `legacy-<id>`
+    // en plus du cours local d'origine après l'archivage. On relie le cours
+    // d'origine (même nom, sans server_id) et on retire la copie technique.
+    for (final legacy in [...rows]) {
+      final sid = (legacy['server_id'] as num?)?.toInt();
+      final cid = legacy['client_id']?.toString() ?? '';
+      if (sid == null || cid != 'legacy-$sid') continue;
+      final nom = (legacy['nom'] ?? '').toString().trim().toLowerCase();
+      for (final original in rows) {
+        if (identical(original, legacy)) continue;
+        if (original['client_id'] == cid) continue;
+        if ((original['server_id'] as num?) != null) continue;
+        if ((original['nom'] ?? '').toString().trim().toLowerCase() != nom) {
+          continue;
+        }
+        await local.upsertCourse({
+          ...original,
+          'server_id': sid,
+          'owner_id': original['owner_id'] ?? AccountScope.currentOwnerId,
+          'deleted': 0,
+        });
+        await local.deleteLocalCourse(cid);
+        rows = await local.listAllCoursesRaw();
+        break;
+      }
+    }
     // Preuves locales d'appartenance : sessions archivées et résumés locaux
     // du compte courant rattachés au cours (même si le cours temporaire
     // serveur a été purgé après confirmation).

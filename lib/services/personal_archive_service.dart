@@ -107,17 +107,33 @@ class PersonalArchiveService {
       // après suppression du cours temporaire) et rattaché au compte actif.
       try {
         final cid = sessionCourseId.toString();
+        final pkgClientId = session['course_client_id']?.toString() ?? '';
         final existants = await local.listAllCoursesRaw();
-        final existant = existants.firstWhere(
-          (c) =>
-              (c['server_id'] as num?)?.toInt() == sessionCourseId ||
-              c['client_id']?.toString() == 'legacy-$cid',
-          orElse: () => <String, dynamic>{},
-        );
+        Map<String, dynamic> existant = <String, dynamic>{};
+        if (pkgClientId.isNotEmpty) {
+          existant = existants.firstWhere(
+            (c) => c['client_id']?.toString() == pkgClientId,
+            orElse: () => <String, dynamic>{},
+          );
+        }
+        if (existant.isEmpty) {
+          existant = existants.firstWhere(
+            (c) => (c['server_id'] as num?)?.toInt() == sessionCourseId,
+            orElse: () => <String, dynamic>{},
+          );
+        }
+        if (existant.isEmpty) {
+          existant = existants.firstWhere(
+            (c) => c['client_id']?.toString() == 'legacy-$cid',
+            orElse: () => <String, dynamic>{},
+          );
+        }
         final maintenantCours = DateTime.now().toUtc().toIso8601String();
+        final clientIdFinal = existant['client_id']?.toString() ??
+            (pkgClientId.isNotEmpty ? pkgClientId : 'legacy-$cid');
         await local.upsertCourse({
           ...existant,
-          'client_id': existant['client_id']?.toString() ?? 'legacy-$cid',
+          'client_id': clientIdFinal,
           'server_id': sessionCourseId,
           'nom': existant['nom']?.toString().isNotEmpty == true
               ? existant['nom']
@@ -129,6 +145,10 @@ class PersonalArchiveService {
           'dirty': 0,
           'deleted': 0,
         });
+        if (clientIdFinal != 'legacy-$cid' &&
+            existants.any((c) => c['client_id']?.toString() == 'legacy-$cid')) {
+          await local.deleteLocalCourse('legacy-$cid');
+        }
       } catch (_) {}
 
       // 5) Métadonnées de session + statut final.
