@@ -93,3 +93,11 @@ lib/services/personal_content_store.dart (delete summary)
 lib/features/upload/screens/audio_sessions_screen.dart (fusion locale + suppression locale)
 test/local_sessions_isolation_test.dart (nouveau)
 ```
+
+
+## Déploiement production
+
+- Backend : `courses/views.py`, `courses/urls.py`, `courses/deepseek_service.py`
+  copiés ; `backend/settings.py` production : purge audio auto par défaut False.
+- WSGI rechargé, `/api/health/` 200, route `local-package` active (401 sans jeton).
+- PWA **1.1.68+118** live (`version.json` vérifié, accueil 200).
