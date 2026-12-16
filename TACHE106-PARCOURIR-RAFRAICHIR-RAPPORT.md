@@ -55,3 +55,8 @@ Date : 2026-12-16
 - Parcours réel sur téléphone (cours Mathématiques → résumés, nouveau résumé
   visible sans redémarrer, Actualiser, retour de page, relance) à valider
   après publication.
+
+## Déploiement 1.1.75 (2026-12-16)
+
+- Backend : `courses/views.py` copié ; WSGI rechargé, `/api/health/` 200.
+- PWA **1.1.75+125** live (`version.json` vérifié, accueil 200).
