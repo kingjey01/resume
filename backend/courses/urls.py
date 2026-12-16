@@ -41,6 +41,7 @@ urlpatterns = [
     path('sessions/<int:session_id>/retry/', views.retry_failed_session, name='retry_failed_session'),
     path('sessions/<int:session_id>/cancel/', views.cancel_audio_session, name='cancel_audio_session'),
     path('sessions/<int:session_id>/confirm-local/', views.confirm_local_archive, name='confirm_local_archive'),
+    path('sessions/<int:session_id>/local-package/', views.session_local_package, name='session_local_package'),
     # TÂCHE 42, §2 — suppression d'un audio « En attente » ou « En échec ».
     path('sessions/<int:session_id>/supprimer-audio/', views.supprimer_session_audio, name='supprimer_session_audio'),
     path('sessions/<int:session_id>/audio-file/', views.get_audio_file, name='get_audio_file'),

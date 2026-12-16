@@ -155,3 +155,22 @@ class ConfirmLocalArchiveTests(TestCase):
         data = r.data['results'] if isinstance(r.data, dict) and 'results' in r.data else r.data
         ids = [c['id'] for c in data]
         self.assertIn(self.course.id, ids)
+
+
+    def test_paquet_local_complet_et_isole(self):
+        r = self.client.get(
+            f'/api/courses/sessions/{self.session.id}/local-package/')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data['session']['id'], self.session.id)
+        self.assertIn('audio_url', r.data)
+        self.assertTrue(r.data['audio_url'])
+        self.assertEqual(
+            r.data['transcription']['texte_transcription'], 'secret')
+        self.assertEqual(r.data['summary']['id'], self.summary.id)
+        self.assertIn('contenu', r.data['summary']['texte_resume'])
+        autre = User.objects.create_user(username='intrus_pkg', password='x')
+        UserProfile.objects.create(user=autre, groupe='ETUDIANT')
+        c = APIClient(); c.force_authenticate(user=autre)
+        self.assertIn(c.get(
+            f'/api/courses/sessions/{self.session.id}/local-package/').status_code,
+            (403, 404))

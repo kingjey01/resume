@@ -106,3 +106,40 @@ class DeepSeekFormatTests(SimpleTestCase):
             resultat = self.service.generate_summary('texte', 'POO', 'M. Test', '15/12')
         self.assertTrue(resultat['format_valid'])
         self.assertEqual(mock.call_count, 1)
+
+
+    def test_ordre_des_sections_verifie(self):
+        valide = resume_valide()
+        # Déplacer le mini-glossaire avant le petit résumé final.
+        debut = valide.index('## Petit résumé final')
+        gloss = valide.index('## Mini-glossaire')
+        desordre = valide[:debut] + valide[gloss:].rstrip() + '\n\n' + valide[debut:gloss]
+        r = self.service.validate_summary_format(desordre)
+        self.assertFalse(r['valid'])
+        self.assertTrue(any('Ordre' in e for e in r['errors']))
+
+    def test_clean_text_preserve_markdown(self):
+        brut = """## Notion 1 : test
+
+- **Définition simple** : **important**.
+> citation utile
+
+```python
+# commentaire
+print("ok")  # affiche ok
+```
+
+$$ E = mc^2 $$
+
+| A | B |
+|---|---|
+| 1 | 2 |
+"""
+        nettoye = self.service._clean_text(brut)
+        self.assertIn('## Notion 1 : test', nettoye)
+        self.assertIn('**Définition simple**', nettoye)
+        self.assertIn('> citation utile', nettoye)
+        self.assertIn('```python', nettoye)
+        self.assertIn("print(\"ok\")  # affiche ok", nettoye)
+        self.assertIn('$$ E = mc^2 $$', nettoye)
+        self.assertIn('| A | B |', nettoye)

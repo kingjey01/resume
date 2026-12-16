@@ -276,6 +276,24 @@ class DeepSeekService:
                 if len(contenu) < 20:
                     errors.append(f'{titles[j]} : « {label} » trop vide ou générique')
 
+        # Ordre obligatoire : Introduction < Idée principale < Notions <
+        # Petit résumé final < Mini-glossaire.
+        def pos(key):
+            return next((j for j, t in enumerate(titles) if t == key), None)
+        p_intro = pos('introduction simple')
+        p_idee = pos('idee principale du cours')
+        p_final = pos('petit resume final')
+        p_gloss = pos('mini-glossaire')
+        if None not in (p_intro, p_idee, p_final, p_gloss) and notions:
+            premier_notion = notions[0]
+            dernier_notion = notions[-1]
+            if not (p_intro < p_idee < premier_notion <= dernier_notion
+                    < p_final < p_gloss):
+                errors.append(
+                    'Ordre des sections non respecté (Introduction simple, '
+                    'Idée principale, Notions, Petit résumé final, '
+                    'Mini-glossaire)')
+
         if re.search(r'^\s*(I{1,3}|IV|V)\.\s', text, re.M):
             errors.append('Numérotation académique I., II., III. interdite')
         if text.count('```') % 2 != 0:

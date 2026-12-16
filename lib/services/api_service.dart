@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:resume_plus_clean/models/summary.dart' as model;
 import 'package:resume_plus_clean/services/personal_content_store.dart';
+import 'package:resume_plus_clean/services/personal_archive_service.dart';
 import 'package:resume_plus_clean/models/summary_page.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/models/universite.dart';
@@ -742,11 +743,11 @@ class ApiService {
           final sessionId =
               json['session'] is num ? (json['session'] as num).toInt() : null;
           if (sauvegarde && sessionId != null) {
-            // Le résumé est durablement dans SQLite : le serveur peut purger
-            // la session temporaire (audio, transcription, résumé, QCM).
-            try {
-              await confirmLocalArchive(sessionId);
-            } catch (_) {}
+            // Archivage COMPLET (résumé + transcription + audio + session)
+            // vérifié avant toute purge serveur. Ne bloque pas l'ouverture.
+            unawaited(PersonalArchiveService.instance
+                .archiveSession(sessionId)
+                .catchError((_) => false));
           }
         }
         return model.Summary.fromJson(json);
@@ -1542,6 +1543,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> getSummaryQuota() async {
     final response = await _dio.get('/courses/sessions/summary-quota/');
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> getSessionLocalPackage(int sessionId) async {
+    final response =
+        await _dio.get('/courses/sessions/$sessionId/local-package/');
     return Map<String, dynamic>.from(response.data as Map);
   }
 
@@ -2787,7 +2794,7 @@ class ApiService {
           await PersonalContentStore.sessionIdForSummary(summaryId);
       if (sessionId != null) {
         try {
-          await confirmLocalArchive(sessionId);
+          await PersonalArchiveService.instance.archiveSession(sessionId);
         } catch (_) {}
       }
     }

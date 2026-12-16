@@ -3411,3 +3411,112 @@ def my_personal_course_ids(request):
         'ids': [c[0] for c in cours],
         'client_ids': [str(c[1]) for c in cours if c[1]],
     })
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def session_local_package(request, session_id):
+    """Paquet complet pour archivage local vérifié avant purge serveur.
+
+    Contient la session, la transcription complète, le résumé personnel complet,
+    l'URL audio signée et les QCM personnalisés avec réponses, uniquement pour
+    le propriétaire (ou CP/ADMIN de la cohorte).
+    """
+    from django.core import signing
+    try:
+        profile = request.user.profile
+    except Exception:
+        return Response({'error': 'Profil introuvable.'}, status=403)
+
+    acces = Q(course__scope='personal', course__owner=request.user)
+    if profile.is_admin:
+        acces = Q()
+    elif profile.groupe != 'ETUDIANT':
+        acces |= Q(
+            course__universites=profile.universite,
+            course__promotions=profile.promotion,
+            course__filieres=profile.filiere,
+            course__is_archived=False,
+        )
+    session = Session.objects.filter(
+        Q(id=session_id) & acces).select_related('course').distinct().first()
+    if session is None:
+        return Response({'error': 'Session introuvable.'}, status=404)
+
+    transcription = session.transcriptions.order_by('-id').first()
+    summary = session.summaries.filter(
+        scope='personal').order_by('-id').first()
+    if summary is None:
+        summary = session.summaries.order_by('-id').first()
+
+    summary_data = None
+    exercises = []
+    if summary is not None:
+        summary_data = SummarySerializer(
+            summary, context={'request': request}).data
+        from .models import UserPersonalizedExercise
+        for ex in UserPersonalizedExercise.objects.filter(
+                summary=summary, user=request.user,
+                status='completed').prefetch_related('questions'):
+            questions = []
+            for idx, q in enumerate(ex.questions.all().order_by('order')):
+                questions.append({
+                    'index': idx,
+                    'question_text': q.question_text,
+                    'options': q.options,
+                    'correct_answer': q.correct_answer,
+                    'explanation': q.explanation or '',
+                    'code_language': q.code_language,
+                    'code_block': q.code_block,
+                })
+            exercises.append({
+                'status': 'completed',
+                'exercise': {
+                    'id': ex.id,
+                    'summary_id': summary.id,
+                    'summary_title': summary.titre,
+                    'difficulty': ex.difficulty,
+                    'difficulty_label': {
+                        'easy': 'Facile', 'medium': 'Moyen',
+                        'hard': 'Difficile'}.get(ex.difficulty, 'Moyen'),
+                    'questions_count': len(questions),
+                    'generated_by_ai': ex.generated_by_ai,
+                    'regenerated_count': ex.regenerated_count,
+                    'created_at': ex.created_at.isoformat(),
+                },
+                'questions': questions,
+            })
+
+    audio_url = None
+    if session.audio_file:
+        token = signing.TimestampSigner().sign(str(session.id))
+        audio_url = request.build_absolute_uri(
+            f'/api/courses/sessions/{session.id}/serve-audio/?token={token}')
+
+    return Response({
+        'session': {
+            'id': session.id,
+            'course_id': session.course_id,
+            'course_name': session.course.nom,
+            'date': session.date,
+            'summary_title': session.summary_title,
+            'summary_price': float(session.summary_price or 0),
+            'audio_duration': session.audio_duration,
+            'processing_status': session.processing_status,
+            'submitted_at': session.submitted_at,
+            'processed_at': session.processed_at,
+            'created_at': session.created_at,
+            'error_message': session.error_message,
+        },
+        'transcription': {
+            'id': transcription.id if transcription else None,
+            'texte_transcription':
+                transcription.texte_transcription if transcription else '',
+            'langue': transcription.langue if transcription else '',
+            'status': transcription.status if transcription else None,
+            'duree_audio': transcription.duree_audio if transcription else None,
+        } if transcription else None,
+        'summary': summary_data,
+        'exercises': exercises,
+        'audio_url': audio_url,
+    })

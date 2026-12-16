@@ -262,6 +262,14 @@ Future<List<Map<String, dynamic>>> listPersonalSummaries() async {
       .toList();
 }
 
+Future<void> deletePersonalSummary(int serverId) async {
+  final valeurs = await _lireListe(_summariesKey);
+  for (final e in valeurs) {
+    if (e is Map && e['server_id'] == serverId) e['deleted'] = 1;
+  }
+  await _ecrireListe(_summariesKey, valeurs);
+}
+
 Future<Map<String, dynamic>?> findPersonalSummary(int serverId) async {
   final valeurs = await listPersonalSummaries();
   for (final e in valeurs) {
@@ -418,4 +426,43 @@ Future<void> deleteLocalNotification(int serverId) async {
     if (e is Map && e['server_id'] == serverId) e['deleted'] = 1;
   }
   await _ecrireListe(_notificationsKey, valeurs);
+}
+
+// ─── Sessions audio archivées localement ───────────────────────────────────
+const _sessionsKey = 'muhtasari_personal_sessions';
+
+Future<void> upsertLocalSession(Map<String, dynamic> row) async {
+  final valeurs = await _lireListe(_sessionsKey);
+  final index = valeurs.indexWhere(
+      (e) => e is Map && e['session_server_id'] == row['session_server_id']);
+  if (index >= 0) {
+    valeurs[index] = row;
+  } else {
+    valeurs.add(row);
+  }
+  await _ecrireListe(_sessionsKey, valeurs);
+}
+
+Future<List<Map<String, dynamic>>> listLocalSessions() async {
+  final valeurs = await _lireListe(_sessionsKey);
+  return valeurs
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((e) => e['deleted'] != 1)
+      .toList();
+}
+
+Future<Map<String, dynamic>?> findLocalSession(int serverId) async {
+  for (final e in await listLocalSessions()) {
+    if (e['session_server_id'] == serverId) return e;
+  }
+  return null;
+}
+
+Future<void> deleteLocalSession(int serverId) async {
+  final valeurs = await _lireListe(_sessionsKey);
+  for (final e in valeurs) {
+    if (e is Map && e['session_server_id'] == serverId) e['deleted'] = 1;
+  }
+  await _ecrireListe(_sessionsKey, valeurs);
 }

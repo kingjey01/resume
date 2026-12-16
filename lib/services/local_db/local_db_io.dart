@@ -35,7 +35,7 @@ Future<Database> _open() async {
   final chemin = '${await getDatabasesPath()}/muhtasari_local$suffixe.db';
   _db = await openDatabase(
     chemin,
-    version: 6,
+    version: 7,
     onCreate: (db, version) async {
       await db.execute('''
         CREATE TABLE courses (
@@ -123,6 +123,26 @@ Future<Database> _open() async {
         )
       ''');
       await db.execute('''
+        CREATE TABLE personal_sessions (
+          session_server_id INTEGER PRIMARY KEY,
+          course_server_id INTEGER,
+          course_name TEXT NOT NULL DEFAULT '',
+          title TEXT NOT NULL DEFAULT '',
+          processing_status TEXT NOT NULL DEFAULT 'summarized',
+          transcription_text TEXT NOT NULL DEFAULT '',
+          transcription_id INTEGER,
+          summary_id INTEGER,
+          summary_payload TEXT,
+          audio_local_path TEXT,
+          audio_mime TEXT,
+          audio_size INTEGER NOT NULL DEFAULT 0,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      await db.execute('''
         CREATE TABLE local_notifications (
           server_id INTEGER PRIMARY KEY,
           payload TEXT NOT NULL,
@@ -166,6 +186,28 @@ Future<Database> _open() async {
             local_blob TEXT NOT NULL,
             server_blob TEXT NOT NULL,
             created_at TEXT NOT NULL
+          )
+        ''');
+      }
+      if (ancienne < 7) {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS personal_sessions (
+            session_server_id INTEGER PRIMARY KEY,
+            course_server_id INTEGER,
+            course_name TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            processing_status TEXT NOT NULL DEFAULT 'summarized',
+            transcription_text TEXT NOT NULL DEFAULT '',
+            transcription_id INTEGER,
+            summary_id INTEGER,
+            summary_payload TEXT,
+            audio_local_path TEXT,
+            audio_mime TEXT,
+            audio_size INTEGER NOT NULL DEFAULT 0,
+            payload TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
           )
         ''');
       }
@@ -364,6 +406,12 @@ Future<List<Map<String, dynamic>>> listPersonalSummaries() async {
       where: 'deleted = 0', orderBy: 'created_at DESC');
 }
 
+Future<void> deletePersonalSummary(int serverId) async {
+  final db = await _open();
+  await db.update('personal_summaries', {'deleted': 1},
+      where: 'server_id = ?', whereArgs: [serverId]);
+}
+
 Future<Map<String, dynamic>?> findPersonalSummary(int serverId) async {
   final db = await _open();
   final rows = await db.query('personal_summaries',
@@ -483,4 +531,33 @@ Future<void> deleteLocalNotification(int serverId) async {
   final db = await _open();
   await db.update('local_notifications', {'deleted': 1},
       where: 'server_id = ?', whereArgs: [serverId]);
+}
+
+// ─── Sessions audio personnelles archivées localement ──────────────────────
+
+Future<void> upsertLocalSession(Map<String, dynamic> row) async {
+  final db = await _open();
+  await db.insert('personal_sessions', row,
+      conflictAlgorithm: ConflictAlgorithm.replace);
+}
+
+Future<List<Map<String, dynamic>>> listLocalSessions() async {
+  final db = await _open();
+  return db.query('personal_sessions',
+      where: 'deleted = 0', orderBy: 'updated_at DESC');
+}
+
+Future<Map<String, dynamic>?> findLocalSession(int serverId) async {
+  final db = await _open();
+  final rows = await db.query('personal_sessions',
+      where: 'session_server_id = ? AND deleted = 0',
+      whereArgs: [serverId],
+      limit: 1);
+  return rows.isEmpty ? null : rows.first;
+}
+
+Future<void> deleteLocalSession(int serverId) async {
+  final db = await _open();
+  await db.update('personal_sessions', {'deleted': 1},
+      where: 'session_server_id = ?', whereArgs: [serverId]);
 }

@@ -160,6 +160,12 @@ Future<void> upsertPersonalSummary(Map<String, dynamic> row) =>
     _upsertByKey(_personalSummaries, row);
 Future<List<Map<String, dynamic>>> listPersonalSummaries() async =>
     _personalSummaries.where((e) => e['deleted'] != 1).toList();
+Future<void> deletePersonalSummary(int serverId) async {
+  for (final e in _personalSummaries) {
+    if (e['server_id'] == serverId) e['deleted'] = 1;
+  }
+}
+
 Future<Map<String, dynamic>?> findPersonalSummary(int serverId) async {
   for (final e in _personalSummaries) {
     if (e['server_id'] == serverId) return e;
@@ -265,5 +271,35 @@ Future<void> clearAllLocalNotificationsPending() async {
 Future<void> deleteLocalNotification(int serverId) async {
   for (final e in _localNotifications) {
     if (e['server_id'] == serverId) e['deleted'] = 1;
+  }
+}
+
+final Map<String, List<Map<String, dynamic>>> _allLocalSessions = {};
+List<Map<String, dynamic>> get _localSessions =>
+    _allLocalSessions.putIfAbsent(_scope, () => []);
+
+Future<void> upsertLocalSession(Map<String, dynamic> row) async {
+  final i = _localSessions
+      .indexWhere((e) => e['session_server_id'] == row['session_server_id']);
+  if (i >= 0) {
+    _localSessions[i] = row;
+  } else {
+    _localSessions.add(row);
+  }
+}
+
+Future<List<Map<String, dynamic>>> listLocalSessions() async =>
+    _localSessions.where((e) => e['deleted'] != 1).toList();
+
+Future<Map<String, dynamic>?> findLocalSession(int serverId) async {
+  for (final e in _localSessions) {
+    if (e['session_server_id'] == serverId && e['deleted'] != 1) return e;
+  }
+  return null;
+}
+
+Future<void> deleteLocalSession(int serverId) async {
+  for (final e in _localSessions) {
+    if (e['session_server_id'] == serverId) e['deleted'] = 1;
   }
 }

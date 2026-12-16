@@ -425,7 +425,7 @@ SMS_SENDER = config('SMS_SENDER', default='Muhtasari')
 
 # Prompt 3 — l'audio d'un cours personnel est temporaire.
 PERSONAL_AUDIO_PURGE_AFTER_PROCESSING = config(
-    'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', default=True, cast=bool,
+    'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', default=False, cast=bool,
 )
 
 # Interrupteur global E2EE : désactivé par défaut jusqu'à activation validée.

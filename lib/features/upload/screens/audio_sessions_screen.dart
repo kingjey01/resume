@@ -13,6 +13,7 @@ import 'package:resume_plus_clean/services/background_upload_stub.dart'
     if (dart.library.js_interop) 'package:resume_plus_clean/services/background_upload_web.dart'
     as background_upload;
 import 'package:resume_plus_clean/services/audio_draft_service.dart';
+import 'package:resume_plus_clean/services/personal_archive_service.dart';
 import 'package:resume_plus_clean/features/summary_details/screens/summary_details_screen.dart';
 import 'package:resume_plus_clean/services/audio_upload_service.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
@@ -150,10 +151,36 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
         // La réponse peut arriver APRÈS la fermeture de l'écran (changement
         // d'onglet pendant un rafraîchissement) : setState sur un State détruit
         // lève une exception. On vérifie donc l'écran avant d'écrire.
+        final serveur = List<Map<String, dynamic>>.from(
+            (result['sessions'] as List? ?? const [])
+                .map((e) => Map<String, dynamic>.from(e as Map)));
+        // Archive locale vérifiée des sessions terminées non encore copiées
+        // (le serveur n'est purgé qu'après vérification complète).
+        unawaited(PersonalArchiveService.instance
+            .archiverSessionsEnAttente(serveur)
+            .catchError((_) {}));
+        final locales = await PersonalArchiveService.instance.listQueueLocal();
+        final idsServeur = serveur.map((s) => s['id']).toSet();
+        final fusion = [
+          ...serveur,
+          ...locales.where((l) => !idsServeur.contains(l['id'])),
+        ];
+        final stats = <String, dynamic>{
+          'total': fusion.length,
+          'pending': fusion
+              .where((s) => const {'pending', 'processing', 'transcribed'}
+                  .contains(s['processing_status']))
+              .length,
+          'summarized': fusion
+              .where((s) => s['processing_status'] == 'summarized')
+              .length,
+          'failed':
+              fusion.where((s) => s['processing_status'] == 'failed').length,
+        };
         if (!mounted) return;
         setState(() {
-          _sessions = result['sessions'] ?? [];
-          _stats = result['stats'] ?? {};
+          _sessions = fusion;
+          _stats = stats;
           _isLoading = false;
         });
         _startAutoRefresh();
@@ -1090,6 +1117,18 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
       ),
     );
     if (confirme != true) return;
+
+    if (session['_localOnly'] == true) {
+      try {
+        await PersonalArchiveService.deleteLocalArchive(sessionId);
+        if (!mounted) return;
+        await _loadSessions();
+        SnackbarService.show('Enregistrement local supprimé.');
+      } catch (e) {
+        SnackbarService.show('Suppression impossible : $e', isError: true);
+      }
+      return;
+    }
 
     try {
       await _apiService.supprimerSessionAudio(sessionId);
