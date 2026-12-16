@@ -142,23 +142,25 @@ class DeepSeekService:
                         meilleur = second
 
             controle = meilleur['validation']
-            if not controle['valid']:
+            if (not controle['valid'] or meilleur.get('truncated')):
                 logger.error(
-                    "❌ Résumé enregistré avec un format incomplet: %s",
+                    "❌ Résumé NON CONFORME après correction: %s",
                     controle['errors'][:10],
                 )
-            if meilleur.get('truncated'):
-                logger.error(
-                    "❌ Le resume est enregistre malgre une coupure persistante : "
-                    "il doit etre verifie avant validation."
-                )
+                return {
+                    'success': False,
+                    'error': 'Format du résumé non conforme après correction : '
+                             + '; '.join(controle['errors'][:6]),
+                    'format_valid': False,
+                    'format_errors': controle['errors'],
+                }
             return {
                 'success': True,
                 'summary': meilleur['summary'],
-                'truncated': meilleur.get('truncated'),
+                'truncated': False,
                 'finish_reason': meilleur.get('finish_reason'),
-                'format_valid': controle['valid'],
-                'format_errors': controle['errors'],
+                'format_valid': True,
+                'format_errors': [],
             }
         except Exception as e:
             logger.error(f"Erreur DeepSeek: {e}")
@@ -199,6 +201,26 @@ class DeepSeekService:
             text = text.replace(f'__TABLE_BLOCK_{i}__', block)
 
         return text.strip()
+
+    def _reparer_structure(self, text):
+        """Réparation structurelle purement typographique, sans inventer de
+        contenu : sous-titres ### ramenés à ##, libellés en gras avec le
+        deux-points à l'intérieur normalisés en « **Libellé** : »."""
+        import re
+        if not text:
+            return text
+        text = re.sub(r'^\s{0,3}###\s+', '## ', text, flags=re.MULTILINE)
+        labels = [
+            'Définition simple', 'Definition simple',
+            'Explication facile', 'Analogie', 'Exemple concret',
+            "Pourquoi c'est important", "Pourquoi c’est important",
+            'À retenir', 'A retenir',
+        ]
+        for label in labels:
+            text = re.sub(
+                r'\*\*\s*' + re.escape(label) + r'\s*:\s*\*\*',
+                f'**{label}** :', text, flags=re.IGNORECASE)
+        return text
 
     @staticmethod
     def _norm_heading(txt):
@@ -258,7 +280,7 @@ class DeepSeekService:
             positions = []
             for key, label in labels:
                 # label présent en gras, avec ou sans tiret, suivi de ':'
-                m = re.search(r'\*\*\s*' + re.escape(key) + r'\s*\*\*\s*:?', norm_body)
+                m = re.search(r'\*\*\s*' + re.escape(key) + r'\s*:?\s*\*\*\s*:?', norm_body)
                 if m is None:
                     errors.append(f'{titles[j]} : sous-partie manquante « {label} »')
                     positions.append(None)
@@ -272,7 +294,7 @@ class DeepSeekService:
                 end = min(suivants) if suivants else len(norm_body)
                 contenu = norm_body[start:end]
                 # Retirer le libellé lui-même pour juger le contenu réel.
-                contenu = re.sub(r'\*\*\s*' + re.escape(key) + r'\s*\*\*\s*:?', '', contenu, count=1).strip(' :\n-')
+                contenu = re.sub(r'\*\*\s*' + re.escape(key) + r'\s*:?\s*\*\*\s*:?', '', contenu, count=1).strip(' :\n-')
                 if len(contenu) < 20:
                     errors.append(f'{titles[j]} : « {label} » trop vide ou générique')
 
@@ -310,6 +332,7 @@ class DeepSeekService:
         if not response['success']:
             return {'success': False, 'error': response['error']}
         cleaned = self._clean_text(response['content'])
+        cleaned = self._reparer_structure(cleaned)
         controle = self.validate_summary_format(cleaned)
         return {
             'success': True,

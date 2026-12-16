@@ -6,8 +6,17 @@ class CourseTile extends StatelessWidget {
   final int courseId;
   final String title;
   final String filiere;
+  final bool personal;
+  final String? courseClientId;
 
-  const CourseTile({super.key, required this.courseId, required this.title, required this.filiere});
+  const CourseTile({
+    super.key,
+    required this.courseId,
+    required this.title,
+    required this.filiere,
+    this.personal = false,
+    this.courseClientId,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +40,8 @@ class CourseTile extends StatelessWidget {
                   courseId: courseId,
                   courseTitle: title,
                   filiere: filiere,
+                  personal: personal,
+                  courseClientId: courseClientId,
                 ),
               ),
             );
@@ -76,7 +87,8 @@ class CourseTile extends StatelessWidget {
                       const SizedBox(height: 3),
                       Row(
                         children: [
-                          const Icon(Icons.school_outlined, size: 13, color: AppTheme.textLight),
+                          const Icon(Icons.school_outlined,
+                              size: 13, color: AppTheme.textLight),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(

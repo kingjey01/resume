@@ -673,11 +673,11 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
     }
   }
 
-  /// Tâche 76 — rafraîchissement adaptatif.
+  /// Rafraîchissement adaptatif du parcours personnel.
   ///
-  /// - 10 s tant qu'une transcription est en attente/en cours ;
-  /// - 60 s tant qu'un résumé attend la validation ;
-  /// - arrêt complet quand tout est terminé ou en échec.
+  /// - 10 s tant qu'une transcription/résumé est en attente ou en cours ;
+  /// - arrêt complet quand « Résumé généré » (étape finale) est atteint ou
+  ///   en cas d'échec. Aucune attente de validation CP.
   void _startAutoRefresh() {
     _autoRefreshTimer?.cancel();
     _autoRefreshTimer = null;
@@ -691,18 +691,11 @@ class _AudioSessionsScreenState extends State<AudioSessionsScreen>
       (s) => const {'pending', 'processing', 'transcribed'}
           .contains(s['processing_status']),
     );
-    final validationPending = sessions.any(
-      (s) =>
-          s['processing_status'] == 'summarized' &&
-          s['ai_summary_is_validated'] == false,
-    );
     final localActive =
         _localDrafts.any((draft) => draft.uploadState == 'uploading');
 
     if (transcriptionActive || localActive) {
       delay = const Duration(seconds: 10);
-    } else if (validationPending) {
-      delay = const Duration(seconds: 60);
     }
 
     if (delay == null) return;

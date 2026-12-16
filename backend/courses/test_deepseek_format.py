@@ -223,3 +223,30 @@ Une fonction réutilise du code et la dérivée mesure la variation d'une quanti
         self.assertIn('> Retiens les deux exemples.', nettoye)
         r = self.service.validate_summary_format(nettoye)
         self.assertTrue(r['valid'], r['errors'])
+
+    def test_reparation_structurelle_sans_inventer_de_contenu(self):
+        brut = resume_valide().replace(
+            '## Notion 1 : L\'héritage', '### Notion 1 : L\'héritage'
+        ).replace('**Définition simple** :', '**Définition simple :**')
+        repare = self.service._reparer_structure(brut)
+        self.assertIn('## Notion 1 : L\'héritage', repare)
+        self.assertNotIn('### Notion 1', repare)
+        self.assertIn('**Définition simple** :', repare)
+        r = self.service.validate_summary_format(repare)
+        self.assertTrue(r['valid'], r['errors'])
+
+    @override_settings(DEEPSEEK_API_KEY='sk-test')
+    def test_format_invalide_apres_correction_refuse_sans_enregistrer(self):
+        self.service.api_key = 'sk-test'
+        incomplet = resume_valide().replace('## Mini-glossaire', '## Autre')
+        resultat_incomplet = {
+            'success': True, 'summary': incomplet, 'truncated': False,
+            'validation': self.service.validate_summary_format(incomplet),
+        }
+        with patch.object(self.service, '_generer_resume_une_fois',
+                          return_value=resultat_incomplet) as mock:
+            resultat = self.service.generate_summary(
+                'texte', 'POO', 'M. Test', '15/12')
+        self.assertFalse(resultat['success'])
+        self.assertIn('non conforme', resultat['error'])
+        self.assertEqual(mock.call_count, 2)

@@ -1,8 +1,7 @@
-/// Tâche 76 — timeline de traitement audio, dérivée des statuts réels Django.
+/// Timeline de traitement audio personnel, dérivée des statuts réels Django.
 ///
-/// Le backend ne fournit pas un pourcentage pour la transcription ni pour la
-/// génération du résumé : on affiche donc des étapes et leur état, sans
-/// progression fictive.
+/// Parcours personnel uniquement : la génération du résumé est l'étape finale.
+/// Aucune validation ou publication CP n'intervient après.
 enum AudioTrackingStepState { done, current, pending, failed }
 
 class AudioTrackingStep {
@@ -16,75 +15,67 @@ class AudioTrackingStep {
 class AudioTrackingTimeline {
   AudioTrackingTimeline._();
 
-  /// Étapes réelles du workflow Django, dans l'ordre où elles se produisent.
-  ///
-  /// La validation et la publication restent UNE opération backend
-  /// (`Summary.is_validated`) : la ligne « validé — en attente de publication »
-  /// décrit le passage de relais, immédiatement suivi de la publication. Aucun
-  /// état artificiel n'est inventé : quand `is_validated` est vrai, les deux
-  /// dernières étapes sont terminées.
+  /// Les six étapes autorisées du parcours personnel, dans l'ordre.
   static const List<String> labels = [
-    'Audio reçu par le serveur — En attente de transcription',
+    'Audio reçu par le serveur',
+    'En attente de transcription',
     'Transcription en cours',
     'Transcription terminée',
     'Résumé en attente de génération',
     'Résumé généré',
-    'Résumé en attente de validation du CP',
-    'Résumé validé par le CP — En attente de publication',
-    'Résumé publié — Disponible aux étudiants',
   ];
 
-  /// Construit la timeline à partir d'une session renvoyée par
-  /// `/courses/sessions/audio/queue/`.
   static List<AudioTrackingStep> fromSession(Map<String, dynamic> session) {
     final status = (session['processing_status'] ?? 'pending').toString();
     final transcription =
         (session['transcription_status'] as String?)?.toString();
     final hasSummary =
         session['has_ai_summary'] == true || session['ai_summary_id'] != null;
-    final validated = session['ai_summary_is_validated'];
     final error = session['error_message']?.toString();
 
-    var currentIndex = 0; // Audio reçu, en attente de transcription.
+    var currentIndex = 1; // Audio reçu, en attente de transcription.
     var failedIndex = -1;
-    var completedThrough = -1; // Aucune étape terminée tant que rien n'a avancé.
+    var completedThrough =
+        0; // Audio reçu est acquis dès que la session existe.
 
     switch (status) {
       case 'processing':
-        completedThrough = 0;
-        currentIndex = 1;
+        completedThrough = 1;
+        currentIndex = 2;
         break;
       case 'transcribed':
-        completedThrough = 2;
-        currentIndex = 3;
+        completedThrough = 3;
+        currentIndex = 4;
         break;
       case 'summarized':
-        completedThrough = 4;
-        if (validated == true) {
-          completedThrough = labels.length - 1;
-          currentIndex = labels.length - 1;
-        } else {
-          currentIndex = 5;
-        }
+        // Résumé généré = étape finale du parcours personnel.
+        completedThrough = 5;
+        currentIndex = 5;
         break;
       case 'failed':
         final transcriptionFailed =
-            transcription == 'failed' || transcription != 'completed';
-        failedIndex = transcriptionFailed ? 1 : 3;
+            transcription == null || transcription != 'completed';
+        failedIndex = transcriptionFailed ? 2 : 4;
         completedThrough = failedIndex - 1;
         currentIndex = failedIndex;
         break;
       case 'pending':
       default:
-        completedThrough = -1;
-        currentIndex = 0;
+        // Statuts historiques éventuels (validation/publication CP) : le
+        // résumé existe déjà, donc l'étape finale est atteinte.
+        if (hasSummary) {
+          completedThrough = 5;
+          currentIndex = 5;
+        } else {
+          completedThrough = 0;
+          currentIndex = 1;
+        }
         break;
     }
 
-    // Un résumé généré est une preuve plus forte que le seul statut.
     if (hasSummary && status != 'failed') {
-      completedThrough = completedThrough < 4 ? 4 : completedThrough;
-      if (currentIndex < 4) currentIndex = 4;
+      completedThrough = 5;
+      currentIndex = 5;
     }
 
     final steps = <AudioTrackingStep>[];
@@ -103,18 +94,11 @@ class AudioTrackingTimeline {
       String? detail;
       if (state == AudioTrackingStepState.failed) {
         detail = error;
-      } else if (i == 1 && transcription != null) {
+      } else if (i == 2 && transcription != null) {
         detail = 'Transcription : $transcription';
-      } else if (i == 4 && session['ai_summary_created_at'] != null) {
+      } else if (i == 5 && session['ai_summary_created_at'] != null) {
         detail = session['ai_summary_created_at'].toString();
-      } else if (i == 5 && validated == false) {
-        detail = 'Le résumé attend la validation du Chargé de Promotion.';
-      } else if (i == 6 && validated == true) {
-        detail = 'La validation du CP publie immédiatement le résumé.';
-      } else if (i == 7 && validated == true) {
-        detail = 'Le résumé est visible par les étudiants.';
       }
-
       steps.add(AudioTrackingStep(labels[i], state, detail: detail));
     }
     return steps;
@@ -123,14 +107,8 @@ class AudioTrackingTimeline {
   /// Vrai si le traitement serveur est encore susceptible d'évoluer.
   static bool isActive(Map<String, dynamic> session) {
     final status = (session['processing_status'] ?? 'pending').toString();
-    if (status == 'pending' ||
+    return status == 'pending' ||
         status == 'processing' ||
-        status == 'transcribed') {
-      return true;
-    }
-    if (status == 'summarized' && session['ai_summary_is_validated'] == false) {
-      return true; // En attente de validation.
-    }
-    return false;
+        status == 'transcribed';
   }
 }

@@ -63,17 +63,28 @@ final summariesProvider =
 final recentSummariesProvider =
     FutureProvider.autoDispose<List<model.Summary>>((ref) async {
   final apiService = ref.watch(apiServiceProvider);
+  List<model.Summary> serveur = [];
   try {
     final page = await apiService.getSummariesPage(
       page: 1,
       pageSize: 10,
       ordering: '-created_at',
     );
-    return page.items;
-  } catch (_) {
-    final locaux = await PersonalContentStore.listSummaries();
-    return locaux.take(10).toList();
+    serveur = page.items;
+  } catch (_) {}
+  // Les résumés personnels archivés localement restent visibles même après
+  // la purge serveur (local-first, indépendant du serveur).
+  final locaux = await PersonalContentStore.listSummaries();
+  final parId = <int, model.Summary>{};
+  for (final s in serveur) {
+    parId[s.id] = s;
   }
+  for (final l in locaux) {
+    parId.putIfAbsent(l.id, () => l);
+  }
+  final fusion = parId.values.toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  return fusion.take(10).toList();
 });
 
 // 5. Provider pour le badge "Résumés" (résumés validés récemment, non encore consultés)

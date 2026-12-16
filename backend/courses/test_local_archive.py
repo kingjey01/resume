@@ -195,3 +195,11 @@ class ConfirmLocalArchiveTests(TestCase):
         self.session.refresh_from_db()
         self.assertEqual(self.session.processing_status, 'failed')
         self.assertIn('Erreur interne', self.session.error_message)
+
+    def test_filtre_cours_inexistant_renvoie_liste_vide(self):
+        r = self.client.get('/api/summaries/?course=99999999')
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_filtre_cours_non_numerique_refuse(self):
+        r = self.client.get('/api/summaries/?course=local-abc')
+        self.assertEqual(r.status_code, 400)

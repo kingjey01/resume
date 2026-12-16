@@ -528,10 +528,18 @@ class SummaryFilter(django_filters.FilterSet):
     )
     filiere = django_filters.NumberFilter(method='filter_filiere')
     filiere_nom = django_filters.CharFilter(method='filter_filiere_nom')
+    # Filtre sur un identifiant numérique : un cours local non présent sur le
+    # serveur renvoie une liste vide (200) au lieu d'une erreur de choix.
+    course = django_filters.NumberFilter(method='filter_course')
 
     class Meta:
         model = Summary
         fields = ['course', 'author_type', 'is_free']
+
+    def filter_course(self, queryset, name, value):
+        if value is None:
+            return queryset
+        return queryset.filter(course_id=value)
 
     def filter_professeur_nom(self, queryset, name, value):
         return queryset.filter(

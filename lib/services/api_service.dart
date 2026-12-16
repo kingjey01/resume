@@ -701,9 +701,12 @@ class ApiService {
       // et renvoie directement une liste. On la traite comme une page unique
       // pour ne pas casser l'app pendant le déploiement progressif.
       if (data is List) {
-        final items = data
-            .map((s) => model.Summary.fromJson(s as Map<String, dynamic>))
+        final bruts = data
+            .whereType<Map>()
+            .map((s) => Map<String, dynamic>.from(s))
             .toList();
+        _declencherArchivagePersonnels(bruts);
+        final items = bruts.map(model.Summary.fromJson).toList();
         return SummariesPage(
           items: items,
           count: items.length,
@@ -716,10 +719,13 @@ class ApiService {
         throw ApiException('Format de réponse inattendu du serveur.',
             type: ApiExceptionType.server);
       }
+      final bruts = results
+          .whereType<Map>()
+          .map((s) => Map<String, dynamic>.from(s))
+          .toList();
+      _declencherArchivagePersonnels(bruts);
       return SummariesPage(
-        items: results
-            .map((s) => model.Summary.fromJson(s as Map<String, dynamic>))
-            .toList(),
+        items: bruts.map(model.Summary.fromJson).toList(),
         count: data is Map ? data['count'] as int? : null,
         hasMore: data is Map && data['next'] != null,
       );
@@ -730,6 +736,24 @@ class ApiService {
         type: ApiExceptionType.server,
         originalError: e,
       );
+    }
+  }
+
+  /// Dès qu'un résumé personnel est récupéré du serveur, on lance son
+  /// archivage local complet (résumé, transcription, audio, session, QCM)
+  /// puis la confirmation de purge serveur uniquement après vérification.
+  void _declencherArchivagePersonnels(List<Map<String, dynamic>> bruts) {
+    for (final json in bruts) {
+      if (json['scope'] != 'personal') continue;
+      final sid =
+          json['session'] is num ? (json['session'] as num).toInt() : null;
+      if (sid == null) continue;
+      unawaited(() async {
+        try {
+          await PersonalContentStore.saveSummary(json);
+          await PersonalArchiveService.instance.archiveSession(sid);
+        } catch (_) {}
+      }());
     }
   }
 

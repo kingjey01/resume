@@ -5,32 +5,31 @@ AudioTrackingStepState stateAt(List<AudioTrackingStep> steps, int index) =>
     steps[index].state;
 
 void main() {
-  test('la timeline expose exactement les 8 étapes réelles, sans professeur',
-      () {
+  test('exactement les 6 étapes personnelles, sans validation CP', () {
     expect(AudioTrackingTimeline.labels, const [
-      'Audio reçu par le serveur — En attente de transcription',
+      'Audio reçu par le serveur',
+      'En attente de transcription',
       'Transcription en cours',
       'Transcription terminée',
       'Résumé en attente de génération',
       'Résumé généré',
-      'Résumé en attente de validation du CP',
-      'Résumé validé par le CP — En attente de publication',
-      'Résumé publié — Disponible aux étudiants',
     ]);
-    expect(AudioTrackingTimeline.labels.length, 8);
-    expect(
-      AudioTrackingTimeline.labels.join(' ').toLowerCase(),
-      isNot(contains('professeur')),
-    );
+    expect(AudioTrackingTimeline.labels.length, 6);
+    final texte = AudioTrackingTimeline.labels.join(' ').toLowerCase();
+    expect(texte, isNot(contains('cp')));
+    expect(texte, isNot(contains('validation')));
+    expect(texte, isNot(contains('publication')));
+    expect(texte, isNot(contains('publié')));
   });
 
   test('pending : audio reçu, attente de transcription', () {
     final steps = AudioTrackingTimeline.fromSession({
       'processing_status': 'pending',
     });
-    expect(steps.length, 8);
-    expect(stateAt(steps, 0), AudioTrackingStepState.current);
-    expect(stateAt(steps, 1), AudioTrackingStepState.pending);
+    expect(steps.length, 6);
+    expect(stateAt(steps, 0), AudioTrackingStepState.done);
+    expect(stateAt(steps, 1), AudioTrackingStepState.current);
+    expect(stateAt(steps, 2), AudioTrackingStepState.pending);
   });
 
   test('processing : transcription en cours', () {
@@ -38,7 +37,8 @@ void main() {
       'processing_status': 'processing',
     });
     expect(stateAt(steps, 0), AudioTrackingStepState.done);
-    expect(stateAt(steps, 1), AudioTrackingStepState.current);
+    expect(stateAt(steps, 1), AudioTrackingStepState.done);
+    expect(stateAt(steps, 2), AudioTrackingStepState.current);
   });
 
   test('transcribed : transcription terminée, résumé en attente', () {
@@ -46,37 +46,35 @@ void main() {
       'processing_status': 'transcribed',
       'transcription_status': 'completed',
     });
-    expect(stateAt(steps, 2), AudioTrackingStepState.done);
-    expect(stateAt(steps, 3), AudioTrackingStepState.current);
+    expect(stateAt(steps, 3), AudioTrackingStepState.done);
+    expect(stateAt(steps, 4), AudioTrackingStepState.current);
+    expect(stateAt(steps, 5), AudioTrackingStepState.pending);
   });
 
-  test('summarized non validé : attente de validation du CP', () {
-    final steps = AudioTrackingTimeline.fromSession({
-      'processing_status': 'summarized',
-      'has_ai_summary': true,
-      'ai_summary_id': 12,
-      'ai_summary_is_validated': false,
-    });
-    expect(stateAt(steps, 4), AudioTrackingStepState.done);
-    expect(stateAt(steps, 5), AudioTrackingStepState.current);
-    expect(stateAt(steps, 6), AudioTrackingStepState.pending);
-    expect(stateAt(steps, 7), AudioTrackingStepState.pending);
-    expect(steps[5].detail, contains('Chargé de Promotion'));
+  test('summarized : résumé généré = étape finale, historique CP ignoré', () {
+    for (final valide in [false, true]) {
+      final steps = AudioTrackingTimeline.fromSession({
+        'processing_status': 'summarized',
+        'has_ai_summary': true,
+        'ai_summary_id': 12,
+        'ai_summary_is_validated': valide,
+      });
+      expect(steps.length, 6);
+      expect(
+        steps.every((s) => s.state == AudioTrackingStepState.done),
+        isTrue,
+      );
+      expect(steps.last.label, 'Résumé généré');
+    }
   });
 
-  test('summarized validé : validation et publication terminées', () {
+  test('statut historique inconnu avec résumé → Résumé généré terminé', () {
     final steps = AudioTrackingTimeline.fromSession({
-      'processing_status': 'summarized',
+      'processing_status': 'published',
       'has_ai_summary': true,
-      'ai_summary_id': 12,
-      'ai_summary_is_validated': true,
+      'ai_summary_id': 9,
     });
-    expect(
-      steps.every((step) => step.state == AudioTrackingStepState.done),
-      isTrue,
-    );
-    expect(steps[6].detail, contains('publie immédiatement'));
-    expect(steps[7].detail, contains('visible par les étudiants'));
+    expect(steps.last.state, AudioTrackingStepState.done);
   });
 
   test('failed de transcription : étape transcription en échec', () {
@@ -85,21 +83,21 @@ void main() {
       'transcription_status': 'failed',
       'error_message': 'Soniox indisponible',
     });
-    expect(stateAt(steps, 1), AudioTrackingStepState.failed);
-    expect(steps[1].detail, 'Soniox indisponible');
+    expect(stateAt(steps, 2), AudioTrackingStepState.failed);
+    expect(steps[2].detail, 'Soniox indisponible');
   });
 
-  test('failed de résumé : étape résumé en échec', () {
+  test('failed de résumé : étape génération en échec', () {
     final steps = AudioTrackingTimeline.fromSession({
       'processing_status': 'failed',
       'transcription_status': 'completed',
       'error_message': 'Génération IA échouée',
     });
-    expect(stateAt(steps, 2), AudioTrackingStepState.done);
-    expect(stateAt(steps, 3), AudioTrackingStepState.failed);
+    expect(stateAt(steps, 3), AudioTrackingStepState.done);
+    expect(stateAt(steps, 4), AudioTrackingStepState.failed);
   });
 
-  test('isActive : vrai pendant le traitement, faux après publication', () {
+  test('isActive : vrai pendant le traitement, faux après résumé', () {
     expect(
       AudioTrackingTimeline.isActive({'processing_status': 'pending'}),
       isTrue,
@@ -112,13 +110,6 @@ void main() {
       AudioTrackingTimeline.isActive({
         'processing_status': 'summarized',
         'ai_summary_is_validated': false,
-      }),
-      isTrue,
-    );
-    expect(
-      AudioTrackingTimeline.isActive({
-        'processing_status': 'summarized',
-        'ai_summary_is_validated': true,
       }),
       isFalse,
     );

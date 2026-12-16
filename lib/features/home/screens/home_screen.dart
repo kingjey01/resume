@@ -440,9 +440,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final cours = <Map<String, dynamic>>[];
     try {
       final locaux = await PersonalCourseService().listCourses();
+      var indexLocal = 0;
       for (final row in locaux) {
+        indexLocal++;
+        final serverId = (row['server_id'] as num?)?.toInt();
+        final localId = (row['local_id'] as num?)?.toInt();
         cours.add({
-          'id': row['server_id'] ?? row['local_id'] ?? 0,
+          // Identifiant négatif = cours purement local (jamais envoyé au
+          // serveur) pour ne jamais interroger Django avec un id local.
+          'id': (serverId != null && serverId > 0)
+              ? serverId
+              : -(localId ?? indexLocal),
+          'client_id': row['client_id'],
           'title': row['nom'] ?? 'Cours sans nom',
           'filiere': 'Personnel',
           'personal': true,
@@ -739,6 +748,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             courseId: course['id'] as int,
                             title: course['title'] as String,
                             filiere: course['filiere'] as String,
+                            personal: course['personal'] == true,
+                            courseClientId: course['client_id']?.toString(),
                           ),
                         );
                       },
@@ -1191,6 +1202,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           courseId: course['id'] as int,
                           title: course['title'] as String,
                           filiere: course['filiere'] as String,
+                          personal: course['personal'] == true,
+                          courseClientId: course['client_id']?.toString(),
                         ),
                       ),
                   ],
