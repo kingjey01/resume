@@ -129,3 +129,12 @@ lib/features/upload/screens/audio_sessions_screen.dart
 lib/services/api_service.dart
 test/audio_tracking_timeline_test.dart
 ```
+
+## Déploiement 1.1.71 (2026-12-16)
+
+- Backend : `courses/views.py`, `courses/deepseek_service.py` copiés ; WSGI
+  rechargé, `/api/health/` 200.
+- Worker Celery redémarré (arrêt à distance + relance systemd, nouveau PID,
+  `celery inspect ping` : 1 node online) pour charger le nouveau contrôle
+  DeepSeek.
+- PWA **1.1.71+121** live (`version.json` vérifié, accueil 200).
