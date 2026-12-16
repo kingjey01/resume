@@ -101,3 +101,23 @@ test/local_sessions_isolation_test.dart (nouveau)
   copiés ; `backend/settings.py` production : purge audio auto par défaut False.
 - WSGI rechargé, `/api/health/` 200, route `local-package` active (401 sans jeton).
 - PWA **1.1.68+118** live (`version.json` vérifié, accueil 200).
+
+## Renforcement complémentaire (2026-12-16)
+
+- **Confirmation serveur idempotente et privée** : nouveau modèle
+  `LocalArchiveRecord` (migration `courses.0045`) lié au propriétaire et à la
+  session. Un deuxième `confirm-local` du propriétaire renvoie 200 sans rien
+  recréer ; un autre compte reçoit 404.
+- **Purge automatique supprimée du code de traitement**
+  (`audio_processing.py`) : aucune tâche Celery ne supprime plus l'audio, la
+  transcription ou le résumé en dehors de `confirm-local`.
+- **Vérification locale renforcée** avant confirmation : résumé non vide
+  (titre + contenu), identifiant et titre relus identiques, cours associé
+  présent, transcription identique après relecture, `payload` JSON relu avec
+  session cohérente, audio accessible avec taille exacte.
+- **Tests supplémentaires** : confirmation deux fois → 200 ; tentative d'un
+  autre compte après archivage → 404 ; 2 tests format sur 5 types de cours
+  (général, programmation, mathématiques, sciences, transcription longue) avec
+  vérification du prompt réellement construit et préservation
+  code/LaTeX/tableau/citation.
+- Backend : **282/282 OK** ; Flutter : **181/181 OK**.

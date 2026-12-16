@@ -1084,3 +1084,14 @@ class SummaryGenerationUsage(models.Model):
             models.Index(fields=['user', 'source'],
                          name='summary_usage_user_source_idx'),
         ]
+
+
+class LocalArchiveRecord(models.Model):
+    """Trace serveur d'une confirmation d'archive locale (idempotence)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE,
+                             related_name='local_archive_records')
+    session_id = models.IntegerField(unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']

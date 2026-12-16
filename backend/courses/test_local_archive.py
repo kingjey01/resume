@@ -51,10 +51,11 @@ class ConfirmLocalArchiveTests(TestCase):
         self.assertFalse(Exercise.objects.filter(summary_id=self.summary.id).exists())
         self.assertTrue(SummaryGenerationUsage.objects.filter(
             id=self.usage.id, session__isnull=True).exists())
-        # Idempotent : la session n'existe plus, réponse 404 sans erreur
+        # Idempotent : deuxième confirmation = succès, rien de recréé/supprimé.
         again = self.client.post(
             f'/api/courses/sessions/{self.session.id}/confirm-local/')
-        self.assertEqual(again.status_code, 404)
+        self.assertEqual(again.status_code, 200)
+        self.assertTrue(again.data['success'])
 
     def test_autre_utilisateur_refuse(self):
         other = User.objects.create_user(username='arch2', password='x')
@@ -64,6 +65,13 @@ class ConfirmLocalArchiveTests(TestCase):
         response = client.post(
             f'/api/courses/sessions/{self.session.id}/confirm-local/')
         self.assertEqual(response.status_code, 404)
+        # Confirmation par le propriétaire, puis tentative de l'autre compte :
+        # la trace d'archivage reste privée au propriétaire.
+        self.client.post(
+            f'/api/courses/sessions/{self.session.id}/confirm-local/')
+        response2 = client.post(
+            f'/api/courses/sessions/{self.session.id}/confirm-local/')
+        self.assertEqual(response2.status_code, 404)
 
 
     def test_export_qcm_local_contient_les_reponses(self):

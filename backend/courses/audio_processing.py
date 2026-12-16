@@ -502,9 +502,9 @@ class AudioProcessor:
 
             # Politique de purge : l'audio personnel est temporaire.
             from django.conf import settings as django_settings
-            if getattr(django_settings, 'PERSONAL_AUDIO_PURGE_AFTER_PROCESSING', False):
-                from .personal import purger_audio_personnel
-                purger_audio_personnel(session)
+            # Tâche 101 : AUCUNE purge automatique ici. L'audio, la
+            # transcription et le résumé restent sur le serveur jusqu'à la
+            # confirmation explicite d'archivage local (confirm-local).
             return {
                 'summary': summary,
                 'generated_by_ai': generated_by_ai

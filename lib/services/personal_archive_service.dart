@@ -41,10 +41,21 @@ class PersonalArchiveService {
       final summaryId = (summary['id'] as num?)?.toInt();
       if (summaryId == null) return false;
 
-      // 1) Résumé vérifié dans SQLite.
+      // 1) Résumé vérifié dans SQLite (écriture + relecture réelle).
+      final texteResume = (summary['texte_resume'] ?? '').toString();
+      if (texteResume.trim().isEmpty) return false;
+      if ((summary['titre'] ?? '').toString().trim().isEmpty) return false;
       if (!await PersonalContentStore.saveSummary(summary)) return false;
       final reluResume = await PersonalContentStore.findSummary(summaryId);
       if (reluResume == null) return false;
+      if (reluResume.id != summaryId) return false;
+      if (reluResume.content.trim().isEmpty) return false;
+      if (reluResume.title != (summary['titre'] ?? '').toString()) return false;
+      final sessionCourseId = (session['course_id'] as num?)?.toInt();
+      if (sessionCourseId == null) return false;
+      if ((session['course_name'] ?? '').toString().trim().isEmpty) {
+        return false;
+      }
 
       // 2) QCM personnalisés éventuels.
       for (final brut in (pkg['exercises'] as List? ?? const [])) {
@@ -118,7 +129,24 @@ class PersonalArchiveService {
       final relu = await local.findLocalSession(sessionId);
       if (relu == null) return false;
       if (relu['summary_id'] != summaryId) return false;
+      if (relu['course_server_id'] != sessionCourseId) return false;
       if ((relu['transcription_text'] ?? '').toString() != transcriptionText) {
+        return false;
+      }
+      try {
+        final resumeRelu = jsonDecode(relu['summary_payload'] as String);
+        if (resumeRelu is! Map ||
+            (resumeRelu['id'] as num?)?.toInt() != summaryId ||
+            (resumeRelu['texte_resume'] ?? '').toString().trim().isEmpty) {
+          return false;
+        }
+        final pkgRelu = jsonDecode(relu['payload'] as String);
+        if (pkgRelu is! Map ||
+            (pkgRelu['session'] is! Map) ||
+            (pkgRelu['session']['id'] as num?)?.toInt() != sessionId) {
+          return false;
+        }
+      } catch (_) {
         return false;
       }
       if (audioPath != null &&

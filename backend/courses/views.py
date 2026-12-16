@@ -3352,6 +3352,13 @@ def confirm_local_archive(request, session_id):
         return Response({'error': 'Profil introuvable.'}, status=403)
 
     with transaction.atomic():
+        from .models import LocalArchiveRecord
+        deja = LocalArchiveRecord.objects.filter(session_id=session_id).first()
+        if deja is not None:
+            if deja.user_id == request.user.id:
+                return Response({'success': True,
+                                 'processing_status': 'local_archived'})
+            return Response({'error': 'Enregistrement introuvable.'}, status=404)
         session = Session.objects.select_for_update().filter(
             id=session_id,
             course__scope='personal',
@@ -3367,6 +3374,8 @@ def confirm_local_archive(request, session_id):
                 'error': "Le traitement doit être terminé avant l'archivage local."
             }, status=400)
 
+        LocalArchiveRecord.objects.create(
+            user=request.user, session_id=session_id)
         from .models import Transcription
         Transcription.objects.filter(session=session).delete()
         session.summaries.all().delete()

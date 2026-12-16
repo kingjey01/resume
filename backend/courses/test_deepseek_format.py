@@ -143,3 +143,83 @@ $$ E = mc^2 $$
         self.assertIn("print(\"ok\")  # affiche ok", nettoye)
         self.assertIn('$$ E = mc^2 $$', nettoye)
         self.assertIn('| A | B |', nettoye)
+
+    def test_prompt_transmis_pour_cinq_types_de_cours(self):
+        cas = [
+            ('Cours general', 'La philosophie etudie les grandes questions.'),
+            ('Programmation Python', 'def somme(a, b):\n    return a + b'),
+            ('Mathematiques', 'La derivee mesure la variation $$f\'(x)=2x$$.'),
+            ('Physique', 'La force est egale a la masse fois acceleration.'),
+            ('Cours long', ('Repetition pedagogique du concept. ' * 400)),
+        ]
+        system = self.service._build_summary_prompt(
+            'x', 'c', 'p', 'd')['system']
+        for mot in ('LaTeX', 'code', 'comment', 'gras', 'tableau',
+                    '## Introduction simple', '## Mini-glossaire'):
+            self.assertIn(mot.lower(), system.lower())
+        for nom, transcription in cas:
+            prompt = self.service._build_summary_prompt(
+                transcription, nom, 'M. Test', '16/12/2026')
+            self.assertIn(nom, prompt['user'])
+            self.assertIn(transcription[:50], prompt['user'])
+            self.assertIn('## Introduction simple', prompt['system'])
+            self.assertTrue(prompt['system'].strip())
+
+    def test_preservation_markdown_latex_code_tableau_et_validation(self):
+        notions = """## Notion 1 : Fonction en Python
+
+- **Définition simple** : Une fonction regroupe des instructions sous un nom.
+- **Explication facile** : On appelle le nom pour exécuter le bloc de code.
+- **Analogie** : C'est comme une recette que l'on peut refaire plusieurs fois.
+- **Exemple concret** :
+```python
+def carre(x):
+    # renvoie le carré
+    return x * x
+```
+- **Pourquoi c'est important** : On évite de recopier le même traitement.
+- **À retenir** : Une fonction réutilise un traitement sans le dupliquer.
+
+## Notion 2 : La dérivée
+
+- **Définition simple** : La dérivée mesure la vitesse de variation d'une fonction.
+- **Explication facile** : Si $f(x)=x^2$, alors $f'(x)=2x$.
+- **Analogie** : C'est le compteur de vitesse d'une voiture à un instant donné.
+- **Exemple concret** :
+$$ \\frac{d}{dx} x^2 = 2x $$
+- **Pourquoi c'est important** : On calcule les pentes et les optimisations.
+- **À retenir** : La dérivée donne la pente locale d'une fonction.
+
+> Retiens les deux exemples.
+
+| Outil | Rôle |
+|---|---|
+| fonction | réutiliser |
+| dérivée | mesurer |
+"""
+        texte = """## Introduction simple
+
+Ce cours montre les fonctions en programmation et la notion de dérivée en mathématiques.
+
+## Idée principale du cours
+
+Une fonction réutilise du code et la dérivée mesure la variation d'une quantité.
+
+""" + notions + """
+## Petit résumé final
+
+- Une fonction est un bloc de code réutilisable.
+- La dérivée mesure la pente locale.
+
+## Mini-glossaire
+
+- **Fonction** : bloc de code nommé et réutilisable.
+- **Dérivée** : mesure de la variation instantanée.
+"""
+        nettoye = self.service._clean_text(texte)
+        self.assertIn('```python', nettoye)
+        self.assertIn(r'$$ \frac{d}{dx} x^2 = 2x $$', nettoye)
+        self.assertIn('| Outil | Rôle |', nettoye)
+        self.assertIn('> Retiens les deux exemples.', nettoye)
+        r = self.service.validate_summary_format(nettoye)
+        self.assertTrue(r['valid'], r['errors'])
