@@ -237,9 +237,17 @@ class AudioDraftService {
   Future<bool> addDraft(AudioDraft draft) async {
     lastStorageError = null;
     final drafts = await listDrafts();
-
-    if (drafts.length >= maxDrafts) {
-      print('⚠️ AudioDraft: limite de $maxDrafts brouillons atteinte');
+    final ownerId = AccountScope.currentOwnerId;
+    draft.ownerId ??= ownerId;
+    // La limite ne compte QUE les brouillons actifs du compte courant :
+    // les brouillons d'un autre compte ou sans propriétaire (anciens) ne
+    // doivent jamais bloquer la création.
+    final actifsDuCompte = ownerId == null
+        ? drafts.where((d) => d.ownerId == draft.ownerId).length
+        : drafts.where((d) => d.ownerId == ownerId).length;
+    if (actifsDuCompte >= maxDrafts) {
+      print('⚠️ AudioDraft: limite de $maxDrafts brouillons atteinte '
+          'pour le compte ($actifsDuCompte actifs)');
       return false;
     }
 
@@ -374,18 +382,21 @@ class AudioDraftService {
 
   // ─── CRUD : Compter ─────────────────────────────────────────────
 
-  /// Nombre de brouillons actuels.
+  /// Nombre de brouillons actifs du compte courant uniquement (source :
+  /// liste réellement persistée, aucune valeur en cache).
   Future<int> count() async {
+    final ownerId = AccountScope.currentOwnerId;
+    if (ownerId == null) return 0;
     final drafts = await listDrafts();
-    return drafts.length;
+    return drafts.where((d) => d.ownerId == ownerId).length;
   }
 
-  /// Vérifie si la limite est atteinte.
+  /// Vérifie si la limite est atteinte pour le compte courant.
   Future<bool> isFull() async {
     return await count() >= maxDrafts;
   }
 
-  /// Places disponibles.
+  /// Places disponibles pour le compte courant.
   Future<int> remaining() async {
     return maxDrafts - await count();
   }

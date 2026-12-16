@@ -174,3 +174,16 @@ class ConfirmLocalArchiveTests(TestCase):
         self.assertIn(c.get(
             f'/api/courses/sessions/{self.session.id}/local-package/').status_code,
             (403, 404))
+
+    def test_echec_celery_marque_session_en_echec(self):
+        from types import SimpleNamespace
+        from courses.signals import on_celery_task_failure
+        self.session.processing_status = 'transcribed'
+        self.session.save(update_fields=['processing_status'])
+        on_celery_task_failure(
+            sender=SimpleNamespace(name='courses.tasks.process_audio_session_task'),
+            exception=TypeError('mauvais arguments'),
+            args=(self.session.id,), kwargs={})
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.processing_status, 'failed')
+        self.assertIn('Erreur interne', self.session.error_message)

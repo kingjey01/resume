@@ -12,11 +12,18 @@ class AccountScope {
   static Future<void> bind(User? user) async {
     final owner = user?.id.toString();
     _currentOwnerId = owner;
-    await local.setOwnerId(owner);
+    try {
+      await local.setOwnerId(owner);
+    } catch (_) {
+      // Plateforme sans plugin SQLite (tests/desktop) : le propriétaire en
+      // mémoire reste fixé pour les services qui en dépendent.
+    }
   }
 
   static Future<void> clear() async {
     _currentOwnerId = null;
-    await local.setOwnerId(null);
+    try {
+      await local.setOwnerId(null);
+    } catch (_) {}
   }
 }

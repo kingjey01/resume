@@ -246,3 +246,45 @@ def on_session_status_notification(sender, instance, **kwargs):
         send_fcm_notification.apply_async(args=[[un.id]], countdown=1)
     except Exception as err:
         logger.warning(f"⚠️ [Signal] Notification session {instance.id}: {err}")
+
+
+# ─── Filet de sécurité : tâche Celery échouée avant/pendant son corps ───────
+# Un argument incompatible ou une erreur non gérée laissait la session en
+# « pending/processing » sans erreur visible. On la passe en échec exploitable
+# et on rembourse le quota réservé.
+try:
+    from celery.signals import task_failure
+
+    @task_failure.connect
+    def on_celery_task_failure(sender=None, exception=None, args=None, kwargs=None, **extra):
+        try:
+            nom = getattr(sender, 'name', '') or ''
+            if not nom.startswith('courses.tasks.'):
+                return
+            session_id = None
+            if args:
+                session_id = args[0]
+            elif kwargs:
+                session_id = kwargs.get('session_id')
+            if not session_id:
+                return
+            session = Session.objects.filter(pk=session_id).first()
+            if session is None:
+                return
+            if session.processing_status in ('pending', 'processing', 'transcribed'):
+                session.processing_status = 'failed'
+                session.error_message = (
+                    f"Erreur interne du traitement: {exception}")
+                session.save(update_fields=['processing_status', 'error_message'])
+                logger.error(
+                    "❌ [Celery] Échec tâche %s session %s : %s",
+                    nom, session_id, exception)
+                from .models import SummaryGenerationUsage
+                from .summary_quota import rembourser_generation
+                for usage in SummaryGenerationUsage.objects.filter(
+                        session=session, status='reserved'):
+                    rembourser_generation(usage.id, 'Erreur interne Celery')
+        except Exception as err:
+            logger.warning("⚠️ [Celery] task_failure handler: %s", err)
+except Exception as _e:
+    logger.warning("⚠️ [Celery] signal task_failure indisponible: %s", _e)
