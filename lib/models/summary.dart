@@ -59,7 +59,7 @@ class Summary {
           ? _parseDateTime(json['updated_at'])
           : null,
       isPurchased: json['is_purchased'] ?? false,
-      courseId: json['course'] is int ? json['course'] : null,
+      courseId: json['course'] is num ? (json['course'] as num).toInt() : null,
       authorType: json['author_type'] ?? 'cp',
       isValidated: json['is_validated'] ?? false,
       scope: json['scope'] ?? 'shared',

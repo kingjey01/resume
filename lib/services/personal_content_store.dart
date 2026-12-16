@@ -73,6 +73,47 @@ class PersonalContentStore {
     return result;
   }
 
+  /// Vrai si la charge d'un résumé appartient au cours désigné par son id
+  /// serveur ou, à défaut, par son nom (cours local lié tardivement).
+  static bool resumeCorrespondAuCours(
+      Map<String, dynamic> payload, int? courseId, String? courseTitle) {
+    final brut = payload['course'];
+    if (courseId != null) {
+      if (brut is num && brut.toInt() == courseId) return true;
+      if (brut?.toString() == courseId.toString()) return true;
+    }
+    final titre = (courseTitle ?? '').trim().toLowerCase();
+    if (titre.isNotEmpty) {
+      final nom =
+          (payload['course_name'] ?? '').toString().trim().toLowerCase();
+      if (nom.isNotEmpty && nom == titre) return true;
+    }
+    return false;
+  }
+
+  /// Résumés locaux du compte actif rattachés à un cours (par id ou nom).
+  static Future<List<Summary>> listSummariesForCourse({
+    int? courseId,
+    String? courseTitle,
+  }) async {
+    final rows = await _safe(() => local_db.listPersonalSummaries()) ?? [];
+    final result = <Summary>[];
+    final vus = <int>{};
+    for (final row in rows) {
+      try {
+        final payload = jsonDecode(row['payload'] as String);
+        if (payload is! Map) continue;
+        final map = Map<String, dynamic>.from(payload);
+        if (!_resumeAppartientAuCompte(map)) continue;
+        if (!resumeCorrespondAuCours(map, courseId, courseTitle)) continue;
+        final summary = Summary.fromJson(map);
+        if (vus.add(summary.id)) result.add(summary);
+      } catch (_) {}
+    }
+    result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return result;
+  }
+
   static Future<Summary?> findSummary(int serverId) async {
     final row = await _safe(() => local_db.findPersonalSummary(serverId));
     if (row == null) return null;

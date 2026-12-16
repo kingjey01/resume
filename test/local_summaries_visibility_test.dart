@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resume_plus_clean/features/summaries/providers/summary_feed_provider.dart';
 import 'package:resume_plus_clean/models/summary.dart';
+import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/utils/unique_append.dart';
 
 Summary _resume(int id, String titre, {bool gratuit = false}) => Summary(
@@ -63,5 +64,28 @@ void main() {
             .map((s) => s.id)
             .toList(),
         [2, 1]);
+  });
+
+  test('résumé local retrouvé par course_id serveur ou par nom de cours', () {
+    final payload = {
+      'id': 12,
+      'titre': 'Cours de Mathématiques',
+      'texte_resume': 'cont',
+      'course': 42,
+      'course_name': 'Mathématiques',
+      'author_user': 101,
+      'scope': 'personal',
+    };
+    expect(PersonalContentStore.resumeCorrespondAuCours(payload, 42, null),
+        isTrue);
+    expect(PersonalContentStore.resumeCorrespondAuCours(payload, 99, null),
+        isFalse);
+    expect(
+        PersonalContentStore.resumeCorrespondAuCours(
+            payload, -3, 'Mathématiques'),
+        isTrue);
+    expect(
+        PersonalContentStore.resumeCorrespondAuCours(payload, -3, 'Physique'),
+        isFalse);
   });
 }

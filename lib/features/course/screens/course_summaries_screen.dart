@@ -86,8 +86,13 @@ class _CourseSummariesScreenState extends ConsumerState<CourseSummariesScreen> {
     // disponibles même si le cours n'existe plus côté serveur.
     List<model.Summary> locaux = [];
     try {
-      final tous = await PersonalContentStore.listSummaries();
-      locaux = tous.where((s) => s.courseId == widget.courseId).toList();
+      // Correspondance par identifiant serveur ET par nom du cours : un cours
+      // local créé sur le téléphone peut avoir été relié tardivement à son
+      // cours temporaire serveur.
+      locaux = await PersonalContentStore.listSummariesForCourse(
+        courseId: widget.courseId > 0 ? widget.courseId : null,
+        courseTitle: widget.courseTitle,
+      );
       if (_searchQuery.trim().isNotEmpty) {
         final q = _searchQuery.trim().toLowerCase();
         locaux = locaux
