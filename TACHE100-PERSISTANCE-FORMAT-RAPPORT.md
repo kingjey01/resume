@@ -121,3 +121,12 @@ test/local_sessions_isolation_test.dart (nouveau)
   vérification du prompt réellement construit et préservation
   code/LaTeX/tableau/citation.
 - Backend : **282/282 OK** ; Flutter : **181/181 OK**.
+
+## Déploiement 1.1.70 (2026-12-16)
+
+- Backend : `courses/models.py`, `courses/views.py`,
+  `courses/audio_processing.py`, migration `courses.0045_local_archive_record`
+  appliquée ; WSGI rechargé, `/api/health/` 200.
+- Worker Celery redémarré (arrêt à distance + relance systemd, nouveau PID,
+  `inspect ping` : 1 node online).
+- PWA **1.1.70+120** live (`version.json` vérifié, accueil 200).
