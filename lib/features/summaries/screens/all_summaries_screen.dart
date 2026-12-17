@@ -57,11 +57,11 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   String get _tabName {
     switch (_tabController.index) {
       case 1:
-        return 'paid';
-      case 2:
         return 'recent';
+      case 2:
+        return 'hours_wallet';
       case 3:
-        return 'hours';
+        return 'hours_packs';
       default:
         return 'all';
     }
@@ -77,7 +77,9 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   void _reloadForTab() {
     final tab = _tabName;
     _lastLoadedTab = tab;
-    if (tab == 'hours') return; // portefeuille géré par HourCreditsScreen
+    if (tab == 'hours_wallet' || tab == 'hours_packs') {
+      return; // portefeuille et forfaits gérés par HourCreditsScreen
+    }
     ref.read(summaryFeedProvider.notifier).load(
           tab: tab,
           filter: _currentFilter,
@@ -269,9 +271,9 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                       fontSize: 13, fontWeight: FontWeight.w500),
                   tabs: const [
                     Tab(text: 'Tous'),
-                    Tab(text: 'Payants'),
                     Tab(text: 'Récents'),
                     Tab(text: "Crédits d'heures"),
+                    Tab(text: "Forfaits d'heures"),
                   ],
                 ),
               ],
@@ -284,9 +286,11 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
               controller: _tabController,
               children: [
                 _buildAllSummariesTab(),
-                _buildPaidSummariesTab(),
                 _buildRecentSummariesTab(),
-                const HourCreditsScreen(embedded: true),
+                const HourCreditsScreen(
+                    embedded: true, mode: HourCreditsMode.wallet),
+                const HourCreditsScreen(
+                    embedded: true, mode: HourCreditsMode.packs),
               ],
             ),
           ),
@@ -296,7 +300,6 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   }
 
   Widget _buildAllSummariesTab() => _buildFeedTab('all');
-  Widget _buildPaidSummariesTab() => _buildFeedTab('paid');
   Widget _buildRecentSummariesTab() => _buildFeedTab('recent');
 
   Widget _buildFeedTab(String tab) {

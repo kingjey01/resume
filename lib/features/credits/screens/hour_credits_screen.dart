@@ -5,9 +5,16 @@ import 'package:resume_plus_clean/theme/app_theme.dart';
 /// Portefeuille de crédits d'heures : solde, consommation, achats, bonus,
 /// historique. Réutilisé dans Paramètres → Abonnements et dans l'onglet
 /// Résumé (4e navigation) sans second système de portefeuille.
+enum HourCreditsMode { wallet, packs }
+
 class HourCreditsScreen extends StatefulWidget {
   final bool embedded;
-  const HourCreditsScreen({super.key, this.embedded = false});
+  final HourCreditsMode mode;
+  const HourCreditsScreen({
+    super.key,
+    this.embedded = false,
+    this.mode = HourCreditsMode.packs,
+  });
 
   @override
   State<HourCreditsScreen> createState() => _HourCreditsScreenState();
@@ -46,7 +53,9 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
     });
     try {
       final wallet = await _api.getHourWallet();
-      final packs = await _api.getHourPacks();
+      final packs = widget.mode == HourCreditsMode.packs
+          ? await _api.getHourPacks()
+          : <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
         _wallet = wallet;
@@ -145,6 +154,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
     final secondesAchetees = achats.fold<int>(
         0, (acc, t) => acc + (((t['seconds'] as num?) ?? 0).toInt()));
 
+    final walletMode = widget.mode == HourCreditsMode.wallet;
     return RefreshIndicator(
       onRefresh: _charger,
       child: ListView(
@@ -153,14 +163,25 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
         children: [
           // A. Solde disponible
           Card(
+            margin: const EdgeInsets.only(bottom: 14),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            elevation: 1,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Solde disponible',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
+                  Row(
+                    children: const [
+                      Icon(Icons.account_balance_wallet_rounded,
+                          color: AppTheme.primaryBlue, size: 20),
+                      SizedBox(width: 8),
+                      Text('Solde disponible',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
                   Text(_formatMinutes(wallet['solde_secondes']),
                       style: const TextStyle(
                           fontSize: 30,
@@ -169,7 +190,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
                   const SizedBox(height: 8),
                   Text(
                       "Essai : ${_formatMinutes(wallet['essai_secondes'])} • Bonus : ${_formatMinutes(wallet['bonus_secondes'])} • Acheté : ${_formatMinutes(wallet['achete_secondes'])}"),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   const Text(
                       "1 h d'enregistrement = 1 h débitée une seule fois (transcription + résumé). Fichier limité à 3 h maximum.",
                       style:
@@ -181,6 +202,9 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
           // B. Consommation
           _sectionTitle('Consommation'),
           Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: ListTile(
               leading: const Icon(Icons.timelapse_rounded,
                   color: AppTheme.primaryBlue),
@@ -193,94 +217,167 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
           // D. Bonus et crédits d'essai
           _sectionTitle("Bonus et crédits d'essai"),
           Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Column(
               children: [
                 ListTile(
                   dense: true,
-                  leading: const Icon(Icons.card_giftcard_rounded),
+                  leading: const Icon(Icons.card_giftcard_rounded,
+                      color: AppTheme.primaryBlue),
                   title: const Text("Minutes d'essai à l'inscription"),
-                  trailing: Text(_formatMinutes(wallet['essai_secondes'])),
+                  trailing: Text(_formatMinutes(wallet['essai_secondes']),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   dense: true,
-                  leading: const Icon(Icons.people_alt_rounded),
+                  leading: const Icon(Icons.people_alt_rounded,
+                      color: AppTheme.primaryBlue),
                   title: const Text('Heures reçues par parrainage'),
-                  trailing: Text(_formatMinutes(wallet['bonus_secondes'])),
+                  trailing: Text(_formatMinutes(wallet['bonus_secondes']),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
               ],
             ),
           ),
-          // C. Achats de forfaits
-          _sectionTitle("Forfaits d'heures"),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.shopping_bag_rounded),
-              title: Text(
-                  '${achats.length} forfait${achats.length > 1 ? 's' : ''} acheté${achats.length > 1 ? 's' : ''}'),
-              subtitle: Text('${_formatMinutes(secondesAchetees)} achetées'),
-            ),
-          ),
-          if (_packs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text("Aucun forfait disponible pour le moment."),
-            )
-          else
-            for (final p in _packs)
-              Card(
-                child: ListTile(
-                  title: Text(p['nom']?.toString() ?? ''),
-                  subtitle: Text(
-                      '${p['description'] ?? ''}\n${p['minutes']} min — ${p['price']} ${p['currency']}${p['is_promo'] == true ? ' (promo)' : ''}'),
-                  isThreeLine: true,
-                  trailing: ElevatedButton(
-                    onPressed: _busy ? null : () => _acheter(p),
-                    child: const Text('Acheter'),
+          if (!walletMode) ...[
+            // C. Forfaits à acheter (données Django Admin)
+            _sectionTitle("Forfaits d'heures disponibles"),
+            if (_packs.isEmpty)
+              const Card(
+                margin: EdgeInsets.only(bottom: 6),
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text("Aucun forfait disponible pour le moment."),
+                ),
+              )
+            else
+              for (final p in _packs)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  elevation: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(p['nom']?.toString() ?? '',
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700)),
+                            ),
+                            if (p['is_promo'] == true)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.success.withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Text('Promo',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppTheme.success,
+                                        fontWeight: FontWeight.w700)),
+                              ),
+                          ],
+                        ),
+                        if ((p['description'] ?? '').toString().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(p['description'].toString(),
+                              style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppTheme.textSecondary)),
+                        ],
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${p['minutes']} min — ${p['price']} ${p['currency']}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.primaryBlue),
+                              ),
+                            ),
+                            ElevatedButton.icon(
+                              onPressed: _busy ? null : () => _acheter(p),
+                              icon: const Icon(Icons.shopping_cart_outlined,
+                                  size: 18),
+                              label: const Text('Acheter'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-          // E. Historique des mouvements
-          _sectionTitle('Historique des mouvements'),
-          if (tx.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('Aucun mouvement de crédits pour le moment.'),
-            )
-          else
+            // Achats de forfaits (résumé)
+            _sectionTitle('Mes achats de forfaits'),
             Card(
-              child: Column(
-                children: [
-                  for (var i = 0; i < tx.length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    ListTile(
-                      dense: true,
-                      leading: Icon(
-                        ((tx[i]['seconds'] as num?) ?? 0) >= 0
-                            ? Icons.add_circle_outline_rounded
-                            : Icons.remove_circle_outline_rounded,
-                        color: ((tx[i]['seconds'] as num?) ?? 0) >= 0
-                            ? AppTheme.success
-                            : AppTheme.error,
-                      ),
-                      title: Text(_labels[tx[i]['operation']] ??
-                          (tx[i]['operation'] ?? '').toString()),
-                      subtitle: Text(
-                          '${tx[i]['status']} • solde après : ${_formatMinutes(tx[i]['balance_after'])}'),
-                      trailing: Text(
-                        '${((tx[i]['seconds'] as num?) ?? 0) >= 0 ? '+' : '-'}${_formatMinutes(((tx[i]['seconds'] as num?) ?? 0).abs())}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
+              margin: const EdgeInsets.only(bottom: 6),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              child: ListTile(
+                leading: const Icon(Icons.shopping_bag_rounded,
+                    color: AppTheme.primaryBlue),
+                title: Text(
+                    '${achats.length} forfait${achats.length > 1 ? 's' : ''} acheté${achats.length > 1 ? 's' : ''}'),
+                subtitle: Text('${_formatMinutes(secondesAchetees)} achetées'),
+              ),
+            ),
+            // E. Historique des mouvements
+            _sectionTitle('Historique des mouvements'),
+            if (tx.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Aucun mouvement de crédits pour le moment.'),
+              )
+            else
+              Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < tx.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          ((tx[i]['seconds'] as num?) ?? 0) >= 0
+                              ? Icons.add_circle_outline_rounded
+                              : Icons.remove_circle_outline_rounded,
                           color: ((tx[i]['seconds'] as num?) ?? 0) >= 0
                               ? AppTheme.success
                               : AppTheme.error,
                         ),
+                        title: Text(_labels[tx[i]['operation']] ??
+                            (tx[i]['operation'] ?? '').toString()),
+                        subtitle: Text(
+                            '${tx[i]['status']} • solde après : ${_formatMinutes(tx[i]['balance_after'])}'),
+                        trailing: Text(
+                          '${((tx[i]['seconds'] as num?) ?? 0) >= 0 ? '+' : '-'}${_formatMinutes(((tx[i]['seconds'] as num?) ?? 0).abs())}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: ((tx[i]['seconds'] as num?) ?? 0) >= 0
+                                ? AppTheme.success
+                                : AppTheme.error,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+          ],
         ],
       ),
     );
@@ -294,7 +391,9 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text("Crédits d'heures"),
+        title: Text(widget.mode == HourCreditsMode.wallet
+            ? "Crédits d'heures"
+            : "Forfaits d'heures"),
         backgroundColor: AppTheme.primaryBlue,
         foregroundColor: Colors.white,
         actions: [
