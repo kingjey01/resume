@@ -30,3 +30,13 @@ Date : 2026-12-17
 
 - Flutter : **184/184 OK**, analyse sans erreur sur les deux fichiers.
 - Vérification visuelle multi-tailles sur appareil après publication.
+
+## Masquage de l'option « Gérer mes référentiels personnels »
+
+- `edit_profile_screen.dart` : bouton « Gérer mes référentiels personnels »
+  retiré de la modification du profil (la saisie libre université/filière/
+  promotion reste disponible). L'écran `PersonalRefsScreen`, sa route et les
+  données locales sont conservés pour une réactivation ultérieure.
+- Aucune autre entrée UI vers la gestion des référentiels (création de profil
+  inchangée).
+- Flutter : 184/184 OK.

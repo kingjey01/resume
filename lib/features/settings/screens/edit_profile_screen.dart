@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/personal_content_store.dart';
-import 'package:resume_plus_clean/features/settings/screens/personal_refs_screen.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:dio/dio.dart';
@@ -372,21 +371,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       if (_isLoadingData)
                         const Center(child: CircularProgressIndicator())
                       else ...[
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                    builder: (_) => const PersonalRefsScreen()),
-                              );
-                              await _loadInitialData();
-                            },
-                            icon: const Icon(Icons.tune_rounded, size: 18),
-                            label:
-                                const Text('Gérer mes référentiels personnels'),
-                          ),
-                        ),
+                        // Option « Gérer mes référentiels personnels »
+                        // masquée temporairement dans l'interface : l'écran,
+                        // sa route et les données locales sont conservés.
                         TextFormField(
                           controller: _universiteLibreController,
                           decoration: const InputDecoration(
