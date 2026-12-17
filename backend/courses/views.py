@@ -1364,6 +1364,10 @@ def upload_audio_session(request):
                 quota_ok, quota_data, summary_usage_id = (
                     reserver_generation(request.user, session))
                 if not quota_ok:
+                    logger.warning(
+                        "Upload refusé (quota/crédits) user=%s raison=%s %s",
+                        request.user.id, quota_data.get('raison_blocage'),
+                        quota_data.get('message_blocage'))
                     try:
                         session.audio_file.delete(save=False)
                     except Exception:

@@ -243,7 +243,7 @@ def reserver_generation(user, session, now=None):
         else:
             # Nouveau portefeuille de crédits d'heures : déduction unique de
             # la durée réelle de la session (transcription + résumé).
-            if wallet_existe and wallet_solde > 0:
+            if wallet_existe:
                 from payments.hours import reserver_heures
                 ok, info = reserver_heures(user, session)
                 if not ok:
@@ -263,7 +263,16 @@ def reserver_generation(user, session, now=None):
                 profil = UserProfile.objects.select_for_update().filter(
                     user=user).first()
                 if profil is None or (profil.summary_bonus_credits or 0) <= 0:
-                    return False, quota_snapshot(user, now), None
+                    snap = quota_snapshot(user, now)
+                    if (not snap.get('peut_generer') and
+                            snap.get('raison_blocage') in (
+                                None, 'subscription_required')):
+                        snap['raison_blocage'] = 'credits_insuffisants'
+                        snap['message_blocage'] = (
+                            "Crédits d'heures insuffisants : achetez un forfait "
+                            "d'heures dans Résumé → Forfaits d'heures pour "
+                            "lancer cet enregistrement.")
+                    return False, snap, None
                 profil.summary_bonus_credits -= 1
                 profil.save(update_fields=['summary_bonus_credits'])
                 usage = SummaryGenerationUsage.objects.create(

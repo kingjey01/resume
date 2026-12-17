@@ -166,15 +166,18 @@ class ApiService {
 
     // 2) DioException → convertir via le factory existant
     if (error is DioException) {
-      // Si _onError a déjà enrichi le message, l'utiliser directement
-      if (error.message != null &&
-          error.message!.length > 3 &&
-          !error.message!.contains('DioException') &&
-          !error.message!.contains('HttpException') &&
-          !error.message!.contains('type')) {
-        return error.message!;
+      // Toujours passer par le mapping structuré : le message brut Dio
+      // (« This exception was thrown because... ») ne doit jamais être
+      // affiché, et un 403 serveur doit remonter son message métier.
+      final mappe = ApiException.fromDioException(error);
+      if (error.response?.statusCode == 403 && error.response?.data is Map) {
+        final data = error.response!.data as Map;
+        final backend = data['error'] ?? data['detail'] ?? data['message'];
+        if (backend != null && backend.toString().trim().isNotEmpty) {
+          return backend.toString();
+        }
       }
-      return ApiException.fromDioException(error).message;
+      return mappe.message;
     }
 
     // 3) Exception standard → nettoyer le préfixe
@@ -1355,6 +1358,7 @@ class ApiService {
           originalError: e,
         );
       }
+      if (e is DioException) throw ApiException.fromDioException(e);
       throw ApiException(getErrorMessage(e),
           type: ApiExceptionType.unknown, originalError: e);
     } finally {
