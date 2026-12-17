@@ -298,6 +298,10 @@ class Purchase(models.Model):
     apple_environment = models.CharField(max_length=20, blank=True, null=True)
     summary = models.ForeignKey(Summary, on_delete=models.CASCADE, related_name='purchases', null=True, blank=True)
     service = models.ForeignKey(Service, on_delete=models.SET_NULL, null=True, blank=True, related_name='purchases')
+    hour_pack = models.ForeignKey('HourPack', on_delete=models.SET_NULL, null=True, blank=True, related_name='purchases')
+    hour_pack_name = models.CharField(max_length=120, blank=True, default='')
+    hour_pack_minutes = models.PositiveIntegerField(null=True, blank=True)
+    hour_pack_seconds = models.PositiveIntegerField(null=True, blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     # Devise réellement payée et traçabilité d'une éventuelle conversion.
     payment_currency = models.CharField(max_length=3, blank=True, default='')
@@ -343,6 +347,8 @@ class Purchase(models.Model):
             return 'achat_resume'
         if self.service_id:
             return 'abonnement_qcm'
+        if self.hour_pack_id:
+            return 'forfait_heures'
         return 'inconnu'
 
     class Meta:
@@ -514,6 +520,14 @@ class UserTrial(models.Model):
 class ReferralConfig(models.Model):
     """Paramètres administrables du programme de parrainage."""
     enabled = models.BooleanField(default=True)
+    signup_bonus_minutes = models.PositiveIntegerField(
+        default=30, help_text="Crédit d'essai offert à l'inscription (minutes)")
+    referral_bonus_minutes = models.PositiveIntegerField(
+        default=60, help_text="Crédit offert au parrain (minutes)")
+    referral_min_eligible_minutes = models.PositiveIntegerField(
+        default=180, help_text="Achat minimal éligible du filleul (minutes)")
+    referral_bonus_cost_fc = models.PositiveIntegerField(
+        default=250, help_text="Coût économique indicatif du bonus parrain (FC)")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -544,3 +558,103 @@ class ReferralBonus(models.Model):
         ordering = ['-created_at']
         verbose_name = "Bonus de parrainage"
         verbose_name_plural = "Bonus de parrainage"
+
+
+class HourPack(models.Model):
+    """Forfait de crédits d'heures administrable (source de vérité)."""
+    nom = models.CharField(max_length=120)
+    description = models.TextField(blank=True, default='')
+    minutes = models.PositiveIntegerField(help_text="Volume de crédits en minutes")
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=Service.CURRENCY_CHOICES, default='CDF')
+    is_active = models.BooleanField(default=True)
+    is_promo = models.BooleanField(default=False)
+    display_order = models.PositiveIntegerField(default=0)
+    apple_product_id = models.CharField(max_length=200, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def seconds(self):
+        return int(self.minutes) * 60
+
+    class Meta:
+        ordering = ['display_order', 'minutes', 'id']
+        verbose_name = "Forfait d'heures"
+        verbose_name_plural = "Forfaits d'heures"
+
+    def __str__(self):
+        return f"{self.nom} ({self.minutes} min) - {self.price} {self.currency}"
+
+
+class HourWallet(models.Model):
+    """Portefeuille de crédits d'heures en secondes (précision entière)."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='hour_wallet')
+    trial_seconds = models.PositiveIntegerField(default=0)
+    bonus_seconds = models.PositiveIntegerField(default=0)
+    purchased_seconds = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def available_seconds(self):
+        return self.trial_seconds + self.bonus_seconds + self.purchased_seconds
+
+    class Meta:
+        verbose_name = "Portefeuille d'heures"
+        verbose_name_plural = "Portefeuilles d'heures"
+
+
+class HourCreditTransaction(models.Model):
+    OPERATIONS = [
+        ('purchase', 'Achat de forfait'),
+        ('trial_signup', "Crédit initial d'essai"),
+        ('referral_signup', "Bonus d'inscription parrainage"),
+        ('referral_bonus', 'Bonus de parrainage'),
+        ('reservation', 'Réservation de crédits'),
+        ('consumption', 'Consommation définitive'),
+        ('release', "Libération d'une réservation"),
+        ('refund', 'Remboursement après échec'),
+        ('adjustment', 'Ajustement administratif'),
+    ]
+    STATUSES = [('pending', 'En attente'), ('reserved', 'Réservé'),
+                ('completed', 'Terminé'), ('released', 'Libéré'),
+                ('refunded', 'Remboursé'), ('failed', 'Échoué')]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='hour_transactions')
+    operation = models.CharField(max_length=24, choices=OPERATIONS)
+    seconds = models.IntegerField(help_text="Positif = crédit, négatif = débit")
+    balance_before = models.PositiveIntegerField(default=0)
+    balance_after = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=16, choices=STATUSES, default='completed')
+    source = models.CharField(max_length=40, blank=True, default='')
+    reference = models.CharField(max_length=120, blank=True, default='')
+    session = models.ForeignKey('courses.Session', on_delete=models.SET_NULL,
+                                null=True, blank=True, related_name='hour_transactions')
+    purchase = models.ForeignKey(Purchase, on_delete=models.SET_NULL,
+                                 null=True, blank=True, related_name='hour_transactions')
+    hour_pack = models.ForeignKey(HourPack, on_delete=models.SET_NULL,
+                                  null=True, blank=True, related_name='transactions')
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['user', 'created_at'], name='hour_tx_user_date_idx'),
+            models.Index(fields=['operation', 'status'], name='hour_tx_op_status_idx'),
+            models.Index(fields=['session', 'operation'], name='hour_tx_session_op_idx'),
+        ]
+        verbose_name = "Mouvement de crédits d'heures"
+        verbose_name_plural = "Mouvements de crédits d'heures"
+
+
+class ReferralPurchaseBonus(models.Model):
+    """Un seul bonus de parrainage par filleul, sur son premier achat éligible."""
+    parrain = models.ForeignKey(User, on_delete=models.CASCADE, related_name='hour_referral_bonuses')
+    filleul = models.OneToOneField(User, on_delete=models.CASCADE, related_name='hour_referral_bonus')
+    purchase = models.OneToOneField(Purchase, on_delete=models.CASCADE, related_name='referral_bonus')
+    seconds = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Bonus parrainage (heures)"
+        verbose_name_plural = "Bonus parrainage (heures)"

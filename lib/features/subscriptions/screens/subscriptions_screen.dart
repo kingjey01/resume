@@ -7,12 +7,14 @@ import 'package:resume_plus_clean/features/subscriptions/providers/service_provi
 import 'package:resume_plus_clean/features/subscriptions/widgets/subscription_card.dart';
 import 'package:resume_plus_clean/features/subscriptions/widgets/service_card.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/features/credits/screens/hour_credits_screen.dart';
 
 class SubscriptionsScreen extends ConsumerStatefulWidget {
   const SubscriptionsScreen({super.key});
 
   @override
-  ConsumerState<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
+  ConsumerState<SubscriptionsScreen> createState() =>
+      _SubscriptionsScreenState();
 }
 
 class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
@@ -47,7 +49,11 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppTheme.primaryBlueDark, AppTheme.primaryBlue, AppTheme.primaryBlueLight],
+                colors: [
+                  AppTheme.primaryBlueDark,
+                  AppTheme.primaryBlue,
+                  AppTheme.primaryBlueLight
+                ],
               ),
               borderRadius: BorderRadius.only(
                 bottomLeft: Radius.circular(24),
@@ -62,20 +68,32 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                     GestureDetector(
                       onTap: () => Navigator.of(context).pop(),
                       child: Container(
-                        width: 40, height: 40,
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
+                        child: const Icon(Icons.arrow_back_rounded,
+                            color: Colors.white, size: 22),
                       ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
                         'Abonnements',
-                        style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white, fontWeight: FontWeight.w700),
                       ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const HourCreditsScreen()),
+                      ),
+                      icon: const Icon(Icons.hourglass_bottom_rounded,
+                          color: Colors.white),
+                      tooltip: "Crédits d'heures",
                     ),
                     // 🧩15: Bouton rafraîchissement
                     IconButton(
@@ -83,7 +101,8 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                         ref.invalidate(subscriptionsProvider);
                         ref.invalidate(servicesProvider);
                       },
-                      icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                      icon: const Icon(Icons.refresh_rounded,
+                          color: Colors.white),
                       tooltip: 'Rafraîchir',
                     ),
                   ],
@@ -105,8 +124,10 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                     indicatorPadding: const EdgeInsets.all(3),
                     labelColor: AppTheme.primaryBlue,
                     unselectedLabelColor: Colors.white.withOpacity(0.8),
-                    labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    labelStyle: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                    unselectedLabelStyle: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w500),
                     dividerColor: Colors.transparent,
                     tabs: const [
                       Tab(text: 'Mes Abonnements'),
@@ -152,15 +173,21 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      width: 80, height: 80,
+                      width: 80,
+                      height: 80,
                       decoration: BoxDecoration(
                         color: AppTheme.primaryBlue.withOpacity(0.1),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.card_membership_outlined, size: 36, color: AppTheme.primaryBlue),
+                      child: const Icon(Icons.card_membership_outlined,
+                          size: 36, color: AppTheme.primaryBlue),
                     ),
                     const SizedBox(height: 20),
-                    const Text('Aucun abonnement actif', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+                    const Text('Aucun abonnement actif',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary)),
                     const SizedBox(height: 8),
                     const Text(
                       'Consultez les services disponibles pour vous abonner',
@@ -184,7 +211,8 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
             },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
+        loading: () => const Center(
+            child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
         error: (error, stack) => Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
@@ -192,14 +220,23 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: 80, height: 80,
-                  decoration: BoxDecoration(color: AppTheme.error.withOpacity(0.1), shape: BoxShape.circle),
-                  child: const Icon(Icons.error_outline_rounded, size: 36, color: AppTheme.error),
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                      color: AppTheme.error.withOpacity(0.1),
+                      shape: BoxShape.circle),
+                  child: const Icon(Icons.error_outline_rounded,
+                      size: 36, color: AppTheme.error),
                 ),
                 const SizedBox(height: 20),
-                Text('Erreur: $error', textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textLight, fontSize: 13)),
+                Text('Erreur: $error',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: AppTheme.textLight, fontSize: 13)),
                 const SizedBox(height: 20),
-                ElevatedButton(onPressed: () => ref.invalidate(subscriptionsProvider), child: const Text('Réessayer')),
+                ElevatedButton(
+                    onPressed: () => ref.invalidate(subscriptionsProvider),
+                    child: const Text('Réessayer')),
               ],
             ),
           ),
@@ -226,15 +263,21 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      width: 80, height: 80,
+                      width: 80,
+                      height: 80,
                       decoration: BoxDecoration(
                         color: AppTheme.primaryBlue.withOpacity(0.1),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.store_outlined, size: 36, color: AppTheme.primaryBlue),
+                      child: const Icon(Icons.store_outlined,
+                          size: 36, color: AppTheme.primaryBlue),
                     ),
                     const SizedBox(height: 20),
-                    const Text('Aucun service disponible', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+                    const Text('Aucun service disponible',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary)),
                   ],
                 ),
               ),
@@ -252,7 +295,8 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
             },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
+        loading: () => const Center(
+            child: CircularProgressIndicator(color: AppTheme.primaryBlue)),
         error: (error, stack) => Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
@@ -260,14 +304,23 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: 80, height: 80,
-                  decoration: BoxDecoration(color: AppTheme.error.withOpacity(0.1), shape: BoxShape.circle),
-                  child: const Icon(Icons.error_outline_rounded, size: 36, color: AppTheme.error),
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                      color: AppTheme.error.withOpacity(0.1),
+                      shape: BoxShape.circle),
+                  child: const Icon(Icons.error_outline_rounded,
+                      size: 36, color: AppTheme.error),
                 ),
                 const SizedBox(height: 20),
-                Text('Erreur: $error', textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textLight, fontSize: 13)),
+                Text('Erreur: $error',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: AppTheme.textLight, fontSize: 13)),
                 const SizedBox(height: 20),
-                ElevatedButton(onPressed: () => ref.invalidate(servicesProvider), child: const Text('Réessayer')),
+                ElevatedButton(
+                    onPressed: () => ref.invalidate(servicesProvider),
+                    child: const Text('Réessayer')),
               ],
             ),
           ),

@@ -1,0 +1,188 @@
+"""Crédits d'heures : forfaits, portefeuille, barème, parrainage, cache."""
+from datetime import timedelta
+from unittest.mock import MagicMock, patch
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from courses.models import Course, Session, SummaryGenerationUsage
+from courses.summary_quota import (
+    finaliser_generation, quota_snapshot, rembourser_generation,
+    reserver_generation,
+)
+from payments.hours import (
+    ajuster_admin, attribuer_bonus_inscription, crediter_forfait_purchase,
+    forfaits_actifs, get_wallet,
+)
+from payments.models import (
+    HourCreditTransaction, HourPack, HourWallet, Purchase, ReferralConfig,
+)
+from payments.trials import configuration_essai
+from users.models import UserProfile
+
+
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class HourCreditsTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        configuration_essai().enabled = False
+        configuration_essai().save()
+        ReferralConfig.objects.all().delete()
+        self.cfg = ReferralConfig.objects.create()
+        self.user = User.objects.create_user(username='h1', password='x')
+        self.profile = UserProfile.objects.create(
+            user=self.user, groupe='ETUDIANT', phone='+243900000901')
+        self.course = Course.objects.create(
+            nom='Cours', filiere='', university='', owner=self.user,
+            scope='personal')
+        self.p30 = HourPack.objects.create(
+            nom='30 minutes', minutes=30, price=100, currency='CDF',
+            display_order=1)
+        self.p3h = HourPack.objects.create(
+            nom='3 heures', minutes=180, price=500, currency='CDF',
+            display_order=2)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def _session(self, minutes):
+        return Session.objects.create(
+            course=self.course, date=timezone.now(), uploaded_by=self.user,
+            audio_duration=minutes * 60, processing_status='pending')
+
+    def _acheter(self, pack, minutes=None):
+        p = Purchase.objects.create(
+            user=self.user, payer=self.user, hour_pack=pack,
+            hour_pack_name=pack.nom, hour_pack_minutes=minutes or pack.minutes,
+            hour_pack_seconds=(minutes or pack.minutes) * 60,
+            amount=pack.price, payment_currency=pack.currency,
+            payment_method='mobile_money', status='completed',
+            completed_at=timezone.now(), transaction_id=f'p-{pack.id}-{timezone.now().timestamp()}',
+        )
+        return p
+
+    def test_forfaits_admin_et_cache_invalide(self):
+        packs = self.client.get('/api/hour-packs/')
+        self.assertEqual(packs.status_code, 200)
+        self.assertEqual(len(packs.data['packs']), 2)
+        self.p30.price = 150
+        self.p30.save()
+        packs2 = self.client.get('/api/hour-packs/').data['packs']
+        self.assertEqual(float(packs2[0]['price']), 150.0)
+        self.p30.is_active = False
+        self.p30.save()
+        self.assertEqual(len(forfaits_actifs()), 1)
+
+    @patch('payments.hours_views.requests.post')
+    def test_achat_serveur_ignore_prix_client_et_credite_une_fois(self, mock_post):
+        reponse = MagicMock()
+        reponse.raise_for_status.return_value = None
+        reponse.json.return_value = {'code': '0', 'orderNumber': 'ORD-1'}
+        mock_post.return_value = reponse
+        r = self.client.post(
+            f'/api/hour-packs/{self.p3h.id}/purchase/',
+            {'phone_number': '0996816806', 'price': 1, 'minutes': 9999},
+            format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        purchase = Purchase.objects.get(id=r.data['purchase_id'])
+        self.assertEqual(purchase.amount, self.p3h.price)
+        self.assertEqual(purchase.hour_pack_minutes, 180)
+        self.assertEqual(purchase.status, 'pending')
+        self.assertEqual(get_wallet(self.user).available_seconds, 0)
+        purchase.status = 'completed'
+        purchase.save()
+        self.assertTrue(crediter_forfait_purchase(purchase))
+        self.assertTrue(crediter_forfait_purchase(purchase))
+        w = get_wallet(self.user)
+        self.assertEqual(w.purchased_seconds, 10800)
+        self.assertEqual(HourCreditTransaction.objects.filter(
+            user=self.user, operation='purchase').count(), 1)
+
+    def test_deduction_unique_duree_reelle_et_insuffisant(self):
+        self._acheter(self.p3h)
+        p = Purchase.objects.filter(user=self.user).first()
+        crediter_forfait_purchase(p)
+        s1 = self._session(60)
+        ok, snap, usage = reserver_generation(self.user, s1)
+        self.assertTrue(ok, snap)
+        self.assertEqual(usage and SummaryGenerationUsage.objects.get(id=usage).source, 'hours')
+        self.assertEqual(get_wallet(self.user).available_seconds, 10800 - 3600)
+        # Même requête/session répétée : aucune double déduction.
+        ok2, _, usage2 = reserver_generation(self.user, s1)
+        self.assertTrue(ok2)
+        self.assertEqual(usage2, usage)
+        self.assertEqual(get_wallet(self.user).available_seconds, 10800 - 3600)
+        finaliser_generation(usage)
+        self.assertEqual(HourCreditTransaction.objects.filter(
+            user=self.user, operation='consumption').count(), 1)
+        s2 = self._session(120)
+        ok3, _, u3 = reserver_generation(self.user, s2)
+        self.assertTrue(ok3)
+        self.assertEqual(get_wallet(self.user).available_seconds, 10800 - 10800)
+        s3 = self._session(30)
+        ok4, snap4, _ = reserver_generation(self.user, s3)
+        self.assertFalse(ok4)
+        self.assertFalse(snap4['peut_generer'])
+
+    def test_echec_rembourse(self):
+        self._acheter(self.p3h)
+        crediter_forfait_purchase(Purchase.objects.get(user=self.user))
+        s = self._session(60)
+        ok, _, usage = reserver_generation(self.user, s)
+        self.assertTrue(ok)
+        rembourser_generation(usage, 'échec')
+        self.assertEqual(get_wallet(self.user).available_seconds, 10800)
+        self.assertEqual(HourCreditTransaction.objects.filter(
+            user=self.user, operation='refund').count(), 1)
+
+    def test_bonus_inscription_une_fois_et_parametrable(self):
+        self.assertTrue(attribuer_bonus_inscription(self.user))
+        self.assertFalse(attribuer_bonus_inscription(self.user))
+        self.assertEqual(get_wallet(self.user).trial_seconds, 1800)
+        self.cfg.signup_bonus_minutes = 45
+        self.cfg.save()
+        autre = User.objects.create_user(username='h2', password='x')
+        UserProfile.objects.create(user=autre, groupe='ETUDIANT')
+        self.assertTrue(attribuer_bonus_inscription(autre))
+        self.assertEqual(get_wallet(autre).trial_seconds, 2700)
+
+    def test_parrainage_bonus_seulement_premier_achat_eligible(self):
+        parrain = User.objects.create_user(username='parrain', password='x')
+        UserProfile.objects.create(user=parrain, groupe='ETUDIANT')
+        self.profile.referred_by = parrain.profile
+        self.profile.save()
+        # Premier achat < 3h : aucun bonus.
+        p2h = HourPack.objects.create(nom='2h', minutes=120, price=300)
+        p1 = self._acheter(p2h, minutes=120)
+        crediter_forfait_purchase(p1)
+        self.assertEqual(get_wallet(parrain).available_seconds, 0)
+        # Premier achat éligible >= 3h : +1h au parrain, une seule fois.
+        p3 = self._acheter(self.p3h)
+        crediter_forfait_purchase(p3)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 3600)
+        crediter_forfait_purchase(p3)
+        p4 = self._acheter(self.p3h)
+        crediter_forfait_purchase(p4)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 3600)
+        # Paramètre admin : seuil modifiable.
+        self.cfg.referral_bonus_minutes = 90
+        self.cfg.referral_min_eligible_minutes = 600
+        self.cfg.save()
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 3600)
+
+    def test_ajustement_admin_trace(self):
+        ajuster_admin(self.user, 3600, 'geste commercial')
+        self.assertEqual(get_wallet(self.user).available_seconds, 3600)
+        t = HourCreditTransaction.objects.get(operation='adjustment')
+        self.assertEqual(t.seconds, 3600)
+        self.assertEqual(t.balance_before, 0)
+        self.assertEqual(t.balance_after, 3600)
+
+    def test_wallet_api_et_historique(self):
+        attribuer_bonus_inscription(self.user)
+        r = self.client.get('/api/hour-wallet/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['solde_secondes'], 1800)
+        self.assertEqual(r.data['essai_secondes'], 1800)
+        self.assertTrue(r.data['transactions'])

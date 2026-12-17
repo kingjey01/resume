@@ -1565,6 +1565,25 @@ class ApiService {
     return ids.map((e) => (e as num).toInt()).toSet();
   }
 
+  Future<Map<String, dynamic>> getHourWallet() async {
+    final r = await _dio.get('/hour-wallet/');
+    return Map<String, dynamic>.from(r.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getHourPacks() async {
+    final r = await _dio.get('/hour-packs/');
+    final list =
+        (r.data is Map ? r.data['packs'] : r.data) as List? ?? const [];
+    return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<Map<String, dynamic>> purchaseHourPack(
+      int packId, String phoneNumber) async {
+    final r = await _dio.post('/hour-packs/$packId/purchase/',
+        data: {'phone_number': phoneNumber});
+    return Map<String, dynamic>.from(r.data as Map);
+  }
+
   Future<Map<String, dynamic>> getSummaryQuota() async {
     final response = await _dio.get('/courses/sessions/summary-quota/');
     return Map<String, dynamic>.from(response.data as Map);

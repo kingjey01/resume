@@ -92,3 +92,18 @@ def on_purchase_completed(sender, instance, created, **kwargs):
     
     except Exception as e:
         logger.error(f'❌ [Signal] Erreur traitement achat: {e}')
+
+
+# Invalidation ciblée du cache des forfaits et paramètres de parrainage.
+from django.db.models.signals import post_delete
+from .models import HourPack, ReferralConfig
+
+@receiver([post_save, post_delete], sender=HourPack)
+def _invalider_forfaits_cache(sender, **kwargs):
+    from .hours import invalider_cache_forfaits
+    invalider_cache_forfaits()
+
+@receiver([post_save, post_delete], sender=ReferralConfig)
+def _invalider_parrainage_cache(sender, **kwargs):
+    from .hours import invalider_cache_parrainage
+    invalider_cache_parrainage()

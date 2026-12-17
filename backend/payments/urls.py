@@ -7,7 +7,13 @@ from .flexpay_integration import (
     create_subscription_after_payment
 )
 
+from . import hours_views
+
 urlpatterns = [
+    path('hour-packs/', hours_views.hour_packs_view, name='hour-packs'),
+    path('hour-packs/<int:pack_id>/purchase/', hours_views.purchase_hour_pack_view, name='hour-pack-purchase'),
+    path('hour-wallet/', hours_views.hour_wallet_view, name='hour-wallet'),
+    path('hour-wallet/history/', hours_views.hour_history_view, name='hour-wallet-history'),
     # Tâche 70 — vérification du bénéficiaire « Payer pour un autre ».
     path('beneficiary/verify/', views.verify_beneficiary, name='verify-beneficiary'),
 

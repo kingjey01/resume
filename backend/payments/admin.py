@@ -142,3 +142,53 @@ class ReferralBonusAdmin(admin.ModelAdmin):
     search_fields = ['parrain__username', 'filleul__username']
     readonly_fields = ['parrain', 'filleul', 'abonnement', 'generations',
                        'created_at', 'note']
+
+
+from .models import HourPack, HourWallet, HourCreditTransaction, ReferralPurchaseBonus as _RPB
+
+
+@admin.register(HourPack)
+class HourPackAdmin(admin.ModelAdmin):
+    list_display = ['nom', 'minutes', 'price', 'currency', 'is_active',
+                    'is_promo', 'display_order']
+    list_editable = ['is_active', 'is_promo', 'display_order']
+    list_filter = ['is_active', 'is_promo', 'currency']
+
+
+@admin.register(HourWallet)
+class HourWalletAdmin(admin.ModelAdmin):
+    list_display = ['user', 'trial_seconds', 'bonus_seconds',
+                    'purchased_seconds', 'updated_at']
+    search_fields = ['user__username']
+    readonly_fields = ['user', 'trial_seconds', 'bonus_seconds',
+                       'purchased_seconds', 'updated_at']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(HourCreditTransaction)
+class HourCreditTransactionAdmin(admin.ModelAdmin):
+    list_display = ['user', 'operation', 'seconds', 'status',
+                    'balance_after', 'created_at']
+    list_filter = ['operation', 'status']
+    search_fields = ['user__username', 'reference']
+    readonly_fields = [f.name for f in HourCreditTransaction._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(_RPB)
+class ReferralPurchaseBonusAdmin(admin.ModelAdmin):
+    list_display = ['parrain', 'filleul', 'seconds', 'created_at']
+    readonly_fields = ['parrain', 'filleul', 'purchase', 'seconds', 'created_at']
+
+    def has_add_permission(self, request):
+        return False

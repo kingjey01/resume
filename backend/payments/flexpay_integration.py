@@ -715,6 +715,9 @@ def flexpay_callback(request):
 
                     print(f"💰 Achat {purchase.id} marqué comme complété")
 
+                    if purchase.hour_pack_id:
+                        from .hours import crediter_forfait_purchase
+                        crediter_forfait_purchase(purchase)
                     abonnement = _activer_abonnement_apres_paiement(purchase)
                     if abonnement:
                         print(f"✅ Abonnement créé: ID {abonnement.id}, Bénéficiaire: {abonnement.user.username}")

@@ -833,6 +833,12 @@ def verify_otp_view(request):
                 profile.referral_pending_code = ''
                 profile.save(update_fields=[
                     'referred_by', 'referral_locked', 'referral_pending_code'])
+            # Crédit d'heures d'essai unique (30 min par défaut, admin).
+            try:
+                from payments.hours import attribuer_bonus_inscription
+                attribuer_bonus_inscription(user)
+            except Exception:
+                pass
             # Générer les tokens JWT
             refresh = RefreshToken.for_user(user)
 

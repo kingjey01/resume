@@ -1,0 +1,138 @@
+"""API des forfaits d'heures, portefeuille et historique."""
+import json
+import uuid
+
+import requests
+from django.conf import settings
+from django.utils import timezone
+from rest_framework import permissions, status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+
+from .hours import config_parrainage, forfaits_actifs, get_wallet
+from .models import HourCreditTransaction, HourPack, Purchase
+
+
+def _transaction_dict(t):
+    return {
+        'id': t.id, 'operation': t.operation, 'seconds': t.seconds,
+        'minutes': round(abs(t.seconds) / 60.0, 2),
+        'balance_before': t.balance_before, 'balance_after': t.balance_after,
+        'status': t.status, 'source': t.source, 'reference': t.reference,
+        'session_id': t.session_id, 'purchase_id': t.purchase_id,
+        'metadata': t.metadata, 'created_at': t.created_at.isoformat(),
+    }
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def hour_packs_view(request):
+    packs = [{
+        **p, 'price': str(p['price']), 'seconds': int(p['minutes']) * 60,
+    } for p in forfaits_actifs()]
+    return Response({'packs': packs})
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def hour_wallet_view(request):
+    w = get_wallet(request.user)
+    tx = HourCreditTransaction.objects.filter(user=request.user).select_related(
+        'session', 'purchase')[:200]
+    cfg = config_parrainage()
+    return Response({
+        'solde_secondes': w.available_seconds,
+        'solde_minutes': round(w.available_seconds / 60.0, 2),
+        'essai_secondes': w.trial_seconds,
+        'bonus_secondes': w.bonus_seconds,
+        'achete_secondes': w.purchased_seconds,
+        'essai_minutes': round(w.trial_seconds / 60.0, 2),
+        'bonus_minutes': round(w.bonus_seconds / 60.0, 2),
+        'achete_minutes': round(w.purchased_seconds / 60.0, 2),
+        'parrainage': {
+            'bonus_inscription_minutes': cfg['signup_bonus_minutes'],
+            'bonus_parrain_minutes': cfg['referral_bonus_minutes'],
+            'seuil_achat_eligible_minutes': cfg['referral_min_eligible_minutes'],
+        },
+        'transactions': [_transaction_dict(t) for t in tx],
+    })
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def hour_history_view(request):
+    tx = HourCreditTransaction.objects.filter(user=request.user).select_related(
+        'session', 'purchase')[:200]
+    return Response({'transactions': [_transaction_dict(t) for t in tx]})
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def purchase_hour_pack_view(request, pack_id):
+    """Achat d'un forfait : prix, volume et devise viennent de la base."""
+    pack = HourPack.objects.filter(pk=pack_id, is_active=True).first()
+    if pack is None:
+        return Response({'error': "Forfait indisponible."}, status=400)
+    phone = str(request.data.get('phone_number') or '').strip()
+    if not phone:
+        return Response({'error': 'Numéro de téléphone requis.'}, status=400)
+    # Le client ne peut imposer ni prix ni volume : seuls pack.* comptent.
+    reference = str(uuid.uuid4())
+    purchase = Purchase.objects.create(
+        user=request.user, payer=request.user, source='flexpay',
+        hour_pack=pack, hour_pack_name=pack.nom,
+        hour_pack_minutes=pack.minutes, hour_pack_seconds=pack.seconds,
+        amount=pack.price, service_amount=pack.price,
+        payment_currency=pack.currency, payment_method='mobile_money',
+        status='pending', transaction_id=reference,
+    )
+    try:
+        from .flexpay_integration import (
+            _flexpay_configuration, normaliser_numero_paiement,
+        )
+    except Exception:
+        _flexpay_configuration = None
+        normaliser_numero_paiement = lambda x: x
+    phone_norm = normaliser_numero_paiement(phone) or phone
+    url_token = _flexpay_configuration() if _flexpay_configuration else (None, None)
+    url, token = url_token if isinstance(url_token, tuple) else (None, None)
+    if not token:
+        # Pas de fournisseur configuré (tests/développement) : le paiement
+        # reste en attente, jamais crédité sans confirmation.
+        return Response({
+            'purchase_id': purchase.id, 'transaction_id': reference,
+            'status': 'pending', 'amount': str(pack.price),
+            'currency': pack.currency, 'minutes': pack.minutes,
+            'message': 'Paiement en attente de confirmation fournisseur.',
+        }, status=201)
+    try:
+        callbacks = getattr(settings, 'URL_CALLBACK', [])
+        callback_url = f"{callbacks[0]}/api/flexpay-callback/" if callbacks else ''
+        payload = {
+            'merchant': 'DJANGO', 'type': '1', 'phone': phone_norm,
+            'reference': reference, 'amount': str(pack.price),
+            'currency': pack.currency, 'callbackUrl': callback_url,
+        }
+        resp = requests.post(
+            url, headers={'Content-Type': 'application/json',
+                          'Authorization': f'Bearer {token}'},
+            data=json.dumps(payload), timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
+        if str(data.get('code')) == '0':
+            purchase.provider_order_number = data.get('orderNumber') or None
+            purchase.save(update_fields=['provider_order_number'])
+            return Response({
+                'purchase_id': purchase.id, 'transaction_id': reference,
+                'order_number': purchase.provider_order_number,
+                'status': 'pending', 'amount': str(pack.price),
+                'currency': pack.currency, 'minutes': pack.minutes,
+            }, status=201)
+        purchase.status = 'failed'
+        purchase.provider_last_response = data
+        purchase.save(update_fields=['status', 'provider_last_response'])
+        return Response({'error': 'Paiement refusé par le fournisseur.'}, status=400)
+    except Exception:
+        purchase.provider_last_response = {'error': 'initiation_failed'}
+        purchase.save(update_fields=['provider_last_response'])
+        return Response({'error': 'Impossible de contacter le fournisseur.'}, status=502)

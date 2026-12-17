@@ -11,6 +11,23 @@ from .qcm_quota import _debut_periode
 PERIODE_JOURS = 30
 
 
+def _wallet_snapshot(user):
+    from payments.models import HourWallet
+    w = HourWallet.objects.filter(user=user).first()
+    if w is None:
+        return {'solde_secondes': 0, 'solde_minutes': 0.0,
+                'essai_secondes': 0, 'bonus_secondes': 0,
+                'achete_secondes': 0, 'existe': False}
+    return {
+        'existe': True,
+        'solde_secondes': w.available_seconds,
+        'solde_minutes': round(w.available_seconds / 60.0, 2),
+        'essai_secondes': w.trial_seconds,
+        'bonus_secondes': w.bonus_seconds,
+        'achete_secondes': w.purchased_seconds,
+    }
+
+
 def _bonus_credits(user):
     try:
         return int(user.profile.summary_bonus_credits or 0)
@@ -63,7 +80,9 @@ def quota_snapshot(user, now=None):
 
     if sub is None:
         bonus = _bonus_credits(user)
-        peut = (essai['active'] and essai['remaining_today'] > 0) or bonus > 0
+        solde_heures = _wallet_snapshot(user)['solde_secondes']
+        peut = ((essai['active'] and essai['remaining_today'] > 0)
+                or bonus > 0 or solde_heures > 0)
         raison = None
         message = None
         if not peut:
@@ -95,6 +114,7 @@ def quota_snapshot(user, now=None):
             'trial_remaining_today': essai['remaining_today'],
             'trial_remaining_total': essai['remaining_total'],
             'bonus_remaining': bonus,
+            'credits_heures': _wallet_snapshot(user),
             'free_quota': 0,
             'free_used': 0,
             'free_remaining': 0,
@@ -126,13 +146,15 @@ def quota_snapshot(user, now=None):
     bonus = _bonus_credits(user)
     peut_essai = essai['active'] and essai['remaining_today'] > 0
     peut_abo = actif and raison is None and (quota == 0 or conso < quota)
-    peut = peut_essai or peut_abo or bonus > 0
+    peut = (peut_essai or peut_abo or bonus > 0
+            or _wallet_snapshot(user)['solde_secondes'] > 0)
     return {
         'trial': essai,
         'trial_active': essai['active'],
         'trial_remaining_today': essai['remaining_today'],
         'trial_remaining_total': essai['remaining_total'],
         'bonus_remaining': bonus,
+        'credits_heures': _wallet_snapshot(user),
         'free_quota': 0,
         'free_used': 0,
         'free_remaining': 0,
@@ -160,9 +182,15 @@ def reserver_generation(user, session, now=None):
         return True, quota_snapshot(user, now), existante.id
 
     with transaction.atomic():
+        from payments.models import HourWallet
+        wallet_existe = HourWallet.objects.filter(user=user).exists()
+        wallet_solde = _wallet_snapshot(user)['solde_secondes']
         essai = UserTrial.objects.select_for_update().filter(user=user).first()
         config = configuration_essai()
-        if essai is not None and config.enabled:
+        # Les comptes disposant d'un portefeuille d'heures utilisent le
+        # nouveau modèle (essai 30 min inclus) ; les anciennes périodes
+        # d'essai restent honorées pour les comptes sans portefeuille.
+        if essai is not None and config.enabled and not wallet_existe:
             if essai.status == 'active' and essai.end_at <= now:
                 essai.status = 'expired'
                 essai.save(update_fields=['status'])
@@ -213,30 +241,51 @@ def reserver_generation(user, session, now=None):
         if consomme_abo:
             pass
         else:
-            # Bonus de parrainage : s'ajoute aux quotas, consommé seulement
-            # quand l'abonnement/l'essai n'a plus de génération disponible.
-            from users.models import UserProfile
-            profil = UserProfile.objects.select_for_update().filter(
-                user=user).first()
-            if profil is None or (profil.summary_bonus_credits or 0) <= 0:
-                return False, quota_snapshot(user, now), None
-            profil.summary_bonus_credits -= 1
-            profil.save(update_fields=['summary_bonus_credits'])
-            usage = SummaryGenerationUsage.objects.create(
-                user=user, session=session,
-                source='referral_bonus', status='reserved', period_start=now,
-            )
+            # Nouveau portefeuille de crédits d'heures : déduction unique de
+            # la durée réelle de la session (transcription + résumé).
+            if wallet_existe and wallet_solde > 0:
+                from payments.hours import reserver_heures
+                ok, info = reserver_heures(user, session)
+                if not ok:
+                    snap = quota_snapshot(user, now)
+                    snap['peut_generer'] = False
+                    snap['raison_blocage'] = 'credits_insuffisants'
+                    snap['message_blocage'] = info.get('message')
+                    return False, snap, None
+                usage = SummaryGenerationUsage.objects.create(
+                    user=user, session=session, source='hours',
+                    status='reserved', period_start=now,
+                )
+            else:
+                # Bonus historique de parrainage (générations), conservé pour
+                # compatibilité des comptes sans portefeuille.
+                from users.models import UserProfile
+                profil = UserProfile.objects.select_for_update().filter(
+                    user=user).first()
+                if profil is None or (profil.summary_bonus_credits or 0) <= 0:
+                    return False, quota_snapshot(user, now), None
+                profil.summary_bonus_credits -= 1
+                profil.save(update_fields=['summary_bonus_credits'])
+                usage = SummaryGenerationUsage.objects.create(
+                    user=user, session=session,
+                    source='referral_bonus', status='reserved', period_start=now,
+                )
     return True, quota_snapshot(user, now), usage.id
 
 
 def finaliser_generation(usage_id, summary=None):
     if not usage_id:
         return
-    SummaryGenerationUsage.objects.filter(
-        id=usage_id, status='reserved',
-    ).update(
+    usage = SummaryGenerationUsage.objects.filter(
+        id=usage_id, status='reserved').select_related('session').first()
+    if usage is None:
+        return
+    SummaryGenerationUsage.objects.filter(id=usage_id, status='reserved').update(
         status='completed', completed_at=timezone.now(), summary=summary,
     )
+    if usage.source == 'hours' and usage.session_id:
+        from payments.hours import consommer_reservation
+        consommer_reservation(usage.session, usage.user)
 
 
 def rembourser_generation(usage_id, raison=''):
@@ -276,6 +325,9 @@ def rembourser_generation(usage_id, raison=''):
                     champs.append('quota_resumes_jour_consomme')
                 if champs:
                     sub.save(update_fields=champs)
+        if usage.source == 'hours' and usage.session_id:
+            from payments.hours import liberer_reservation
+            liberer_reservation(usage.session, operation='refund', raison=raison)
         if usage.source == 'referral_bonus':
             from users.models import UserProfile
             profil = UserProfile.objects.select_for_update().filter(
