@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock, patch
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -186,3 +187,41 @@ class HourCreditsTests(TestCase):
         self.assertEqual(r.data['solde_secondes'], 1800)
         self.assertEqual(r.data['essai_secondes'], 1800)
         self.assertTrue(r.data['transactions'])
+
+
+@override_settings(
+    CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
+    FLEXPAY_API_TOKEN='jeton-test', FLEXPAY_CHECK_URL='', DEBUG=True,
+)
+class ReconciliationForfaitHeuresTest(TestCase):
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_paiement_confirme_par_reconciliation_credite_le_forfait(self, get):
+        from types import SimpleNamespace
+        UserProfile.objects.all().delete()
+        user = User.objects.create_user(username='reconh', password='x')
+        UserProfile.objects.create(user=user, groupe='ETUDIANT')
+        pack = HourPack.objects.create(nom='3h', minutes=180, price=500)
+        purchase = Purchase.objects.create(
+            user=user, payer=user, hour_pack=pack,
+            hour_pack_name=pack.nom, hour_pack_minutes=180,
+            hour_pack_seconds=10800, amount=500, payment_currency='CDF',
+            payment_method='mobile_money', status='pending',
+            transaction_id='REF-HOURS-1', provider_order_number='ORD-H',
+        )
+        get.return_value = SimpleNamespace(
+            status_code=200,
+            raise_for_status=lambda: None,
+            json=lambda: {'code': '0', 'transaction': {
+                'reference': 'REF-HOURS-1', 'amount': '500',
+                'currency': 'CDF', 'status': '0'}},
+        )
+        from payments.flexpay_reconciliation import verifier_purchase_flexpay
+        with transaction.atomic():
+            with self.captureOnCommitCallbacks(execute=True):
+                resultat = verifier_purchase_flexpay(purchase.id)
+        self.assertEqual(resultat, 'completed')
+        from payments.hours import get_wallet
+        self.assertEqual(get_wallet(user).purchased_seconds, 10800)
+        # Deuxième passe : aucun double crédit.
+        verifier_purchase_flexpay(purchase.id)
+        self.assertEqual(get_wallet(user).purchased_seconds, 10800)

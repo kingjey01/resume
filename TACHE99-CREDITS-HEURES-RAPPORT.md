@@ -110,3 +110,22 @@ Date : 2026-12-17
   ajouter aussi dans le chemin de réconciliation si un paiement est confirmé
   après coup (sinon il reste en attente).
 - Pas encore de tests Flutter widget de l'écran Crédits (analyse statique OK).
+
+## Compléments (2026-12-17)
+
+- **Réconciliation FlexPay** : `flexpay_reconciliation.verifier_purchase_flexpay`
+  utilise désormais la devise du forfait d'heures et appelle
+  `crediter_forfait_purchase(locked)` sous transaction après passage à
+  `completed` — le forfait est crédité une seule fois même si le callback
+  arrive après une confirmation par réconciliation (idempotence par achat).
+- Test ajouté `ReconciliationForfaitHeuresTest` : confirmation différée →
+  +3 h créditées, deuxième passe sans double crédit. `test_hours` +
+  `tests_reconciliation` : **29/29 OK**.
+- **Écran Flutter Crédits d'heures** (`HourCreditsScreen`, icône sablier dans
+  l'en-tête d'Abonnements) : solde en minutes, détail essai/bonus/acheté,
+  forfaits chargés depuis `/api/hour-packs/` (aucun prix en dur), achat via
+  numéro Mobile Money (`/api/hour-packs/<id>/purchase/`), rafraîchissement
+  (bouton + tirer-pour-rafraîchir), gestion d'erreur avec « Réessayer »,
+  historique des mouvements. Analyse Flutter sans erreur ; test visuel sur
+  appareil après publication (le composant nécessite un compte réel et le
+  backend déployé).

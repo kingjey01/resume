@@ -234,7 +234,7 @@ def verifier_purchase_flexpay(purchase_id):
         devise_attendue = (
             purchase.service.currency
             if purchase.service_id and purchase.service
-            else 'CDF'
+            else (purchase.hour_pack.currency if purchase.hour_pack_id and purchase.hour_pack else 'CDF')
         )
         devise_flexpay = str(
             _champ(transaction_flexpay, 'currency', 'Currency') or ''
@@ -253,7 +253,7 @@ def verifier_purchase_flexpay(purchase_id):
         with transaction.atomic():
             locked = (
                 Purchase.objects.select_for_update()
-                .select_related('user', 'service', 'summary', 'payer')
+                .select_related('user', 'service', 'summary', 'payer', 'hour_pack')
                 .get(pk=purchase.pk)
             )
             if locked.status == 'completed':
@@ -282,6 +282,9 @@ def verifier_purchase_flexpay(purchase_id):
                 'reconciliation_note', 'provider_last_response',
             ])
 
+            if locked.hour_pack_id:
+                from .hours import crediter_forfait_purchase
+                crediter_forfait_purchase(locked)
             from .flexpay_integration import _activer_abonnement_apres_paiement
             _activer_abonnement_apres_paiement(locked)
 
