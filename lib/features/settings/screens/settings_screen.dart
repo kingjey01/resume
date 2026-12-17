@@ -12,6 +12,7 @@ import 'package:resume_plus_clean/features/settings/screens/personal_vault_scree
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/features/settings/widgets/notification_settings_card.dart';
 import 'package:resume_plus_clean/features/settings/screens/privacy_policy_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/terms_of_service_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/delete_account_screen.dart';
@@ -349,32 +350,20 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          // Tâche 73 — activation des notifications Push Web (Web uniquement).
-          if (kIsWeb) ...[
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: AppTheme.softShadow,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildSectionTitle(
-                      theme,
-                      Icons.notifications_active_rounded,
-                      'Notifications',
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ),
+          // Notifications : statut réel, activation et instructions.
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: AppTheme.softShadow,
               ),
+              child: const NotificationSettingsCard(),
             ),
-          ],
+          ),
 
           const SizedBox(height: 14),
 

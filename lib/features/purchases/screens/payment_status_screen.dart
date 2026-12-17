@@ -12,6 +12,7 @@ class PaymentStatusScreen extends ConsumerStatefulWidget {
   final String summaryTitle;
   final String amount;
   final String currency;
+
   /// Callback optionnel appelé quand le paiement est confirmé (ex: créer abonnement)
   final Future<void> Function()? onPaymentConfirmed;
   final String successMessage;
@@ -21,6 +22,9 @@ class PaymentStatusScreen extends ConsumerStatefulWidget {
   /// la transaction, mais l'attribution et le badge concernent le bénéficiaire.
   final bool isGift;
   final String? beneficiaryName;
+  final String? operationTitle;
+  final String? operationType;
+  final String? phoneNumber;
 
   const PaymentStatusScreen({
     super.key,
@@ -30,13 +34,18 @@ class PaymentStatusScreen extends ConsumerStatefulWidget {
     this.currency = 'CDF',
     this.onPaymentConfirmed,
     this.successMessage = 'Paiement réussi !',
-    this.successSubtitle = 'Votre résumé est maintenant disponible\ndans « Mes Achats ».',
+    this.successSubtitle =
+        'Votre résumé est maintenant disponible\ndans « Mes Achats ».',
     this.isGift = false,
     this.beneficiaryName,
+    this.operationTitle,
+    this.operationType,
+    this.phoneNumber,
   });
 
   @override
-  ConsumerState<PaymentStatusScreen> createState() => _PaymentStatusScreenState();
+  ConsumerState<PaymentStatusScreen> createState() =>
+      _PaymentStatusScreenState();
 }
 
 enum _PaymentState { waiting, success, failed, timeout }
@@ -120,7 +129,8 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
 
   Future<void> _checkStatus() async {
     try {
-      final result = await _apiService.checkPurchaseStatus(widget.transactionRef);
+      final result =
+          await _apiService.checkPurchaseStatus(widget.transactionRef);
       if (!mounted) return;
       final status = result['status']?.toString().toLowerCase() ?? '';
       final verification =
@@ -234,7 +244,7 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
         ),
         const SizedBox(height: 28),
         Text(
-          'Validation en cours…',
+          widget.operationTitle ?? 'Validation en cours…',
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: Theme.of(context).colorScheme.onSurface,
@@ -328,8 +338,8 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
             color: AppTheme.error.withOpacity(0.12),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.cancel_rounded,
-              size: 60, color: AppTheme.error),
+          child:
+              const Icon(Icons.cancel_rounded, size: 60, color: AppTheme.error),
         ),
         const SizedBox(height: 28),
         Text(
@@ -409,9 +419,18 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
       ),
       child: Column(
         children: [
-          _infoRow('Résumé', widget.summaryTitle),
+          if (widget.operationTitle != null) ...[
+            _infoRow('Opération', widget.operationTitle!),
+            const Divider(height: 20),
+          ],
+          _infoRow(widget.operationType == 'hour_pack' ? 'Forfait' : 'Résumé',
+              widget.summaryTitle),
           const Divider(height: 20),
           _infoRow('Montant', '${widget.amount} ${widget.currency}'),
+          if (widget.phoneNumber != null && widget.phoneNumber!.isNotEmpty) ...[
+            const Divider(height: 20),
+            _infoRow('Téléphone', widget.phoneNumber!),
+          ],
           const Divider(height: 20),
           _infoRow('Réf. transaction', widget.transactionRef),
         ],

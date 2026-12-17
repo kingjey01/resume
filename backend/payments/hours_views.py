@@ -107,7 +107,8 @@ def purchase_hour_pack_view(request, pack_id):
         }, status=201)
     try:
         callbacks = getattr(settings, 'URL_CALLBACK', [])
-        callback_url = f"{callbacks[0]}/api/flexpay-callback/" if callbacks else ''
+        callback_host = ('https://resumecours.gestionhospitaliare.site' if 'https://resumecours.gestionhospitaliare.site' in callbacks else (callbacks[0] if callbacks else ''))
+        callback_url = f"{callback_host}/api/flexpay-callback/" if callback_host else ''
         payload = {
             'merchant': 'DJANGO', 'type': '1', 'phone': phone_norm,
             'reference': reference, 'amount': str(pack.price),
@@ -116,7 +117,7 @@ def purchase_hour_pack_view(request, pack_id):
         resp = requests.post(
             url, headers={'Content-Type': 'application/json',
                           'Authorization': f'Bearer {token}'},
-            data=json.dumps(payload), timeout=30)
+            data=json.dumps(payload), timeout=15)
         resp.raise_for_status()
         data = resp.json()
         if str(data.get('code')) == '0':
@@ -132,7 +133,50 @@ def purchase_hour_pack_view(request, pack_id):
         purchase.provider_last_response = data
         purchase.save(update_fields=['status', 'provider_last_response'])
         return Response({'error': 'Paiement refusé par le fournisseur.'}, status=400)
-    except Exception:
-        purchase.provider_last_response = {'error': 'initiation_failed'}
-        purchase.save(update_fields=['provider_last_response'])
-        return Response({'error': 'Impossible de contacter le fournisseur.'}, status=502)
+    except requests.Timeout:
+        purchase.reconciliation_note = 'Délai fournisseur dépassé à l\'initiation.'
+        purchase.next_check_at = timezone.now()
+        purchase.provider_last_response = {'error': 'timeout'}
+        purchase.save(update_fields=['reconciliation_note', 'next_check_at',
+                                     'provider_last_response'])
+        return Response({
+            'purchase_id': purchase.id, 'transaction_id': reference,
+            'status': 'pending', 'provider_unavailable': True,
+            'amount': str(pack.price), 'currency': pack.currency,
+            'minutes': pack.minutes,
+            'message': 'Le fournisseur répond lentement : paiement en cours de vérification.',
+        }, status=202)
+    except requests.RequestException as exc:
+        import logging
+        logging.getLogger(__name__).warning(
+            'FlexPay initiation indisponible (%s)', type(exc).__name__)
+        purchase.reconciliation_note = 'Fournisseur momentanément indisponible.'
+        purchase.next_check_at = timezone.now()
+        purchase.provider_last_response = {
+            'error': 'request_exception', 'type': type(exc).__name__}
+        purchase.save(update_fields=['reconciliation_note', 'next_check_at',
+                                     'provider_last_response'])
+        return Response({
+            'purchase_id': purchase.id, 'transaction_id': reference,
+            'status': 'pending', 'provider_unavailable': True,
+            'amount': str(pack.price), 'currency': pack.currency,
+            'minutes': pack.minutes,
+            'message': 'Paiement en attente de vérification : le fournisseur est momentanément indisponible.',
+        }, status=202)
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning(
+            'FlexPay initiation erreur (%s)', type(exc).__name__)
+        purchase.reconciliation_note = 'Vérification du paiement en cours.'
+        purchase.next_check_at = timezone.now()
+        purchase.provider_last_response = {
+            'error': 'unexpected', 'type': type(exc).__name__}
+        purchase.save(update_fields=['reconciliation_note', 'next_check_at',
+                                     'provider_last_response'])
+        return Response({
+            'purchase_id': purchase.id, 'transaction_id': reference,
+            'status': 'pending', 'provider_unavailable': True,
+            'amount': str(pack.price), 'currency': pack.currency,
+            'minutes': pack.minutes,
+            'message': 'Paiement en attente de vérification.',
+        }, status=202)

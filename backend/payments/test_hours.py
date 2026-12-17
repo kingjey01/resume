@@ -194,6 +194,20 @@ class HourCreditsTests(TestCase):
             self.assertFalse(p.is_active)  # pas de prix fictif actif
             self.assertEqual(p.price, 0)
 
+
+    @patch('payments.hours_views.requests.post')
+    def test_timeout_fournisseur_garde_paiement_en_attente(self, mock_post):
+        import requests as _rq
+        mock_post.side_effect = _rq.Timeout('timeout')
+        r = self.client.post(
+            f'/api/hour-packs/{self.p3h.id}/purchase/',
+            {'phone_number': '0996816806'}, format='json')
+        self.assertEqual(r.status_code, 202)
+        self.assertTrue(r.data['provider_unavailable'])
+        p = Purchase.objects.get(id=r.data['purchase_id'])
+        self.assertEqual(p.status, 'pending')
+        self.assertEqual(get_wallet(self.user).available_seconds, 0)
+
     def test_wallet_api_et_historique(self):
         attribuer_bonus_inscription(self.user)
         r = self.client.get('/api/hour-wallet/')
@@ -239,3 +253,4 @@ class ReconciliationForfaitHeuresTest(TestCase):
         # Deuxième passe : aucun double crédit.
         verifier_purchase_flexpay(purchase.id)
         self.assertEqual(get_wallet(user).purchased_seconds, 10800)
+

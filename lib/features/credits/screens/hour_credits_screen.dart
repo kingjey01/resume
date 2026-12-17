@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/features/purchases/screens/payment_status_screen.dart';
 
 /// Portefeuille de crédits d'heures : solde, consommation, achats, bonus,
 /// historique. Réutilisé dans Paramètres → Abonnements et dans l'onglet
@@ -26,7 +27,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
   List<Map<String, dynamic>> _packs = [];
   bool _loading = true;
   String? _error;
-  bool _busy = false;
+  int? _busyPackId;
 
   static const Map<String, String> _labels = {
     'purchase': 'Achat de forfait',
@@ -105,14 +106,35 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
       ),
     );
     if (phone == null || phone.isEmpty) return;
-    setState(() => _busy = true);
+    final packId = pack['id'] as int;
+    setState(() => _busyPackId = packId);
     try {
-      final r = await _api.purchaseHourPack(pack['id'] as int, phone);
+      final r = await _api.purchaseHourPack(packId, phone);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-            'Paiement en attente de confirmation (réf. ${r['transaction_id']}). Le solde sera crédité après confirmation du fournisseur.'),
-      ));
+      final ref = (r['transaction_id'] ?? '').toString();
+      final statut = (r['status'] ?? '').toString();
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PaymentStatusScreen(
+            transactionRef: ref,
+            summaryTitle: pack['nom']?.toString() ?? "Forfait d'heures",
+            amount: (r['amount'] ?? pack['price']).toString(),
+            currency: (r['currency'] ?? pack['currency'] ?? 'CDF').toString(),
+            operationTitle: "Achat de forfait d'heures",
+            operationType: 'hour_pack',
+            phoneNumber: phone,
+            successMessage: 'Forfait crédité !',
+            successSubtitle:
+                'Vos crédits d\'heures ont été ajoutés à votre portefeuille.',
+            onPaymentConfirmed: _charger,
+          ),
+        ),
+      );
+      if (statut == 'pending' && r['provider_unavailable'] == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Le fournisseur répond lentement : le paiement reste en cours de vérification.')));
+      }
       await _charger();
     } catch (e) {
       if (mounted) {
@@ -121,7 +143,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
             backgroundColor: AppTheme.error));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busyPackId = null);
     }
   }
 
@@ -308,9 +330,18 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
                               ),
                             ),
                             ElevatedButton.icon(
-                              onPressed: _busy ? null : () => _acheter(p),
-                              icon: const Icon(Icons.shopping_cart_outlined,
-                                  size: 18),
+                              onPressed:
+                                  _busyPackId == (p['id'] as num?)?.toInt()
+                                      ? null
+                                      : () => _acheter(p),
+                              icon: _busyPackId == (p['id'] as num?)?.toInt()
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white))
+                                  : const Icon(Icons.shopping_cart_outlined,
+                                      size: 18),
                               label: const Text('Acheter'),
                             ),
                           ],

@@ -334,6 +334,61 @@ class FcmService {
   /// Vrai si le push Web est réellement configuré (Firebase + VAPID).
   bool get isWebPushConfigured => kIsWeb && _webVapidKey != null;
 
+  /// Statut réel de l'autorisation de notifications :
+  /// granted | denied | notDetermined | unsupported.
+  Future<String> notificationPermissionStatus() async {
+    if (kIsWeb) {
+      final p = webNotificationPermission();
+      if (p == 'granted' || p == 'denied') return p;
+      if (p == 'default') return 'notDetermined';
+      return 'unsupported';
+    }
+    try {
+      await initialize();
+      final s = await _messaging.getNotificationSettings();
+      switch (s.authorizationStatus) {
+        case AuthorizationStatus.authorized:
+        case AuthorizationStatus.provisional:
+          return 'granted';
+        case AuthorizationStatus.denied:
+          return 'denied';
+        case AuthorizationStatus.notDetermined:
+          return 'notDetermined';
+      }
+    } catch (_) {}
+    return 'unsupported';
+  }
+
+  /// Demande l'autorisation (sur geste utilisateur) puis enregistre le jeton.
+  Future<String> requestNotificationPermission() async {
+    if (kIsWeb) {
+      final r = await requestWebNotificationPermission();
+      if (r == 'granted') {
+        try {
+          await registerWebTokenIfAlreadyGranted();
+        } catch (_) {}
+      }
+      return r == 'default' ? 'notDetermined' : r;
+    }
+    try {
+      await initialize();
+      final s = await _messaging.requestPermission(
+          alert: true, badge: true, sound: true);
+      final ok = s.authorizationStatus == AuthorizationStatus.authorized ||
+          s.authorizationStatus == AuthorizationStatus.provisional;
+      if (ok) {
+        try {
+          await registerCurrentUserToken();
+        } catch (_) {}
+        return 'granted';
+      }
+      if (s.authorizationStatus == AuthorizationStatus.denied) return 'denied';
+      return 'notDetermined';
+    } catch (_) {
+      return 'unsupported';
+    }
+  }
+
   bool _permissionWebAccordee() => webNotificationPermission() == 'granted';
 
   Future<bool> _enregistrerToken(String deviceType) async {
