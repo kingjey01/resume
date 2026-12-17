@@ -63,3 +63,10 @@ dans Flutter (aucun prix codé en dur).
   textes Flutter et une migration additive ont changé).
 - Vérifications visuelles sur appareil (4e onglet, scroll du portefeuille,
   achat après configuration admin) à faire après publication.
+
+## Déploiement production (2026-12-17)
+
+- Migration `payments.0020_seed_hour_packs_test` appliquée ; les 6 forfaits de
+  test existent en base, inactifs (`price=0`, `is_active=False`) en attente de
+  configuration des prix dans l'admin.
+- PWA **1.1.79+129** live (`version.json` vérifié, accueil 200).
