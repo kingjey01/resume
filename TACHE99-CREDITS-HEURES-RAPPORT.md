@@ -129,3 +129,11 @@ Date : 2026-12-17
   historique des mouvements. Analyse Flutter sans erreur ; test visuel sur
   appareil après publication (le composant nécessite un compte réel et le
   backend déployé).
+
+## Déploiement production (2026-12-17)
+
+- Backend crédits copié ; migrations `payments.0019` et `courses.0046`
+  appliquées ; WSGI rechargé, `/api/health/` 200 ; `/api/hour-packs/` et
+  `/api/hour-wallet/` actifs (401 sans jeton).
+- Worker Celery redémarré (nouveau PID, `inspect ping` : 1 node online).
+- PWA **1.1.78+128** live (`version.json` vérifié, accueil 200).
