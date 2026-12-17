@@ -36,3 +36,9 @@ réseau.
 
 - Flutter : 184/184 OK, analyse sans erreur.
 - Backend `payments.test_hours` + `courses.test_summary_quota` : 17/17 OK.
+
+## Déploiement 1.1.83 (2026-12-18)
+
+- Backend : `courses/summary_quota.py`, `courses/views.py` copiés ; WSGI
+  rechargé, `/api/health/` 200.
+- PWA **1.1.83+133** live (`version.json` vérifié, accueil 200).
