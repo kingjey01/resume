@@ -140,7 +140,7 @@ class SettingsScreen extends ConsumerWidget {
                       style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: theme.colorScheme.onSurface)),
-                  subtitle: Text('Gérer votre abonnement',
+                  subtitle: Text('Abonnements, forfaits et crédits d\'heures',
                       style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurface.withOpacity(0.7))),
                   trailing: Container(
@@ -722,10 +722,20 @@ class SettingsScreen extends ConsumerWidget {
             "consultables après redémarrage, même sans connexion Internet."
       ),
       (
-        '7. Abonnements, essai et quotas',
-        "L'accès à la transcription et à la génération dépend de votre abonnement actif ou de votre "
-            "période d'essai si elle est proposée. Consultez Paramètres → Abonnements pour les offres et "
-            "quotas en vigueur. Un échec technique ou une annulation restitue le quota réservé."
+        '7. Crédits d\'heures, forfaits et abonnements',
+        "Votre espace personnel fonctionne avec un portefeuille de crédits d'heures : à l'inscription "
+            "vous recevez 30 minutes d'essai (paramétrables), puis vous achetez des forfaits d'heures "
+            "(1 h, 2 h, 3 h, 5 h, 10 h… selon l'administration). Consultez votre solde et achetez un "
+            "forfait depuis l'onglet Résumé → Crédits d'heures ou Paramètres → Abonnements. "
+            "Une session d'une heure déduit une heure, une seule fois pour la transcription et le résumé. "
+            "Un fichier audio ne peut pas dépasser 3 heures. Un échec technique ou une annulation "
+            "rembourse les crédits réservés. Les abonnements existants conservent leurs propres avantages."
+      ),
+      (
+        '7 bis. Parrainage',
+        "Partagez votre identifiant de parrain. Votre filleul reçoit ses minutes d'essai à l'inscription. "
+            "Lorsqu'il achète son premier forfait d'au moins 3 heures, vous recevez 1 heure de bonus dans "
+            "votre portefeuille, après validation du paiement, une seule fois par filleul."
       ),
       (
         '8. Changement de téléphone',
@@ -736,7 +746,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
       (
         '9. En cas de blocage',
-        "Vérifiez votre connexion et les quotas restants. Arrêtez puis relancez un traitement bloqué, "
+        "Vérifiez votre connexion et votre solde de crédits d'heures. Arrêtez puis relancez un traitement bloqué, "
             "ou conservez le brouillon pour plus tard. Si le problème persiste, contactez le support."
       ),
       (

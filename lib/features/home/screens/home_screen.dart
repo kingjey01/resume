@@ -949,7 +949,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               const SizedBox(height: 16),
               // Information parrainage (discrète, au-dessus de la recherche)
               Text(
-                'Parrainez vos proches ! Lorsqu\'une personne crée son compte avec votre identifiant et souscrit à un abonnement éligible, vous recevez des générations de résumés gratuites.',
+                'Parrainez vos proches et gagnez des heures supplémentaires ! Ils bénéficient de minutes d\'essai à l\'inscription et, lorsqu\'ils achètent leur premier forfait d\'au moins 3 heures, vous recevez 1 heure de bonus dans votre portefeuille après validation du paiement.',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.85),
                   fontSize: 11.5,

@@ -180,6 +180,20 @@ class HourCreditsTests(TestCase):
         self.assertEqual(t.balance_before, 0)
         self.assertEqual(t.balance_after, 3600)
 
+    def test_migration_forfaits_test_idempotente(self):
+        from importlib import import_module
+        mod = import_module('payments.migrations.0020_seed_hour_packs_test')
+        noms = [n for n, _ in mod.FORFAITS]
+        self.assertEqual(HourPack.objects.filter(nom__in=noms).count(), 6)
+        from django.apps import apps as _apps
+        mod.creer_forfaits(_apps, None)
+        self.assertEqual(HourPack.objects.filter(nom__in=noms).count(), 6)
+        for nom, minutes in mod.FORFAITS:
+            p = HourPack.objects.get(nom=nom)
+            self.assertEqual(p.minutes, minutes)
+            self.assertFalse(p.is_active)  # pas de prix fictif actif
+            self.assertEqual(p.price, 0)
+
     def test_wallet_api_et_historique(self):
         attribuer_bonus_inscription(self.user)
         r = self.client.get('/api/hour-wallet/')

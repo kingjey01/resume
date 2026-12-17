@@ -74,7 +74,7 @@ IMPORTANT : les données personnelles conservées uniquement sur votre télépho
                   textColor: theme.colorScheme.onSurface,
                   title: '3. Traitement temporaire des fichiers audio',
                   content: '''
-Pour transcrire un audio et générer un résumé ou un QCM, le fichier est transmis à nos serveurs puis aux prestataires techniques nécessaires : Deepgram pour la transcription automatique et des services d'intelligence artificielle (DeepSeek) pour la génération des résumés et QCM. Ces traitements sont temporaires. Les résultats intermédiaires (session, transcription, résumé, QCM) peuvent être conservés temporairement sur le serveur jusqu'à ce que leur enregistrement local soit confirmé ; l'application déclenche alors l'archivage local et la suppression des contenus personnels temporaires côté serveur, tout en conservant l'historique de quota et les données techniques nécessaires. N'envoyez pas d'audio contenant des informations que vous n'êtes pas autorisé à traiter.
+Pour transcrire un audio et générer un résumé ou un QCM, le fichier est transmis à nos serveurs puis aux prestataires techniques nécessaires : Deepgram pour la transcription automatique et des services d'intelligence artificielle (DeepSeek) pour la génération des résumés et QCM. Ces traitements sont temporaires. Les résultats intermédiaires (session, transcription, résumé, QCM) peuvent être conservés temporairement sur le serveur jusqu'à ce que leur enregistrement local soit confirmé ; l'application déclenche alors l'archivage local et la suppression des contenus personnels temporaires côté serveur, tout en conservant l'historique des mouvements de crédits d'heures et les données techniques nécessaires. N'envoyez pas d'audio contenant des informations que vous n'êtes pas autorisé à traiter.
                   ''',
                 ),
 
@@ -82,7 +82,7 @@ Pour transcrire un audio et générer un résumé ou un QCM, le fichier est tran
                   textColor: theme.colorScheme.onSurface,
                   title: '4. Données conservées sur les serveurs',
                   content: '''
-Le serveur conserve uniquement les éléments nécessaires au fonctionnement centralisé : compte et authentification (nom, identifiant public, numéro de téléphone et mécanismes OTP), abonnements et paiements, quotas et historiques commerciaux, notifications et leur historique, sauvegardes personnelles chiffrées, journaux et données techniques de sécurité. Les cours, résumés et QCM personnels ne sont pas destinés à rester durablement dans les tables centrales après confirmation de leur archivage local.
+Le serveur conserve uniquement les éléments nécessaires au fonctionnement centralisé : compte et authentification (nom, identifiant public, numéro de téléphone et mécanismes OTP), abonnements et paiements, portefeuille de crédits d'heures (soldes d'essai, bonus et achetés), historique des mouvements (achats, réservations, consommations, remboursements, ajustements), historique des bonus de parrainage, notifications et leur historique, journaux et données techniques de sécurité. Le parrain voit le lien de parrainage nécessaire à l'attribution de son bonus. Les cours, résumés et QCM personnels ne sont pas destinés à rester durablement dans les tables centrales après confirmation de leur archivage local.
                   ''',
                 ),
 

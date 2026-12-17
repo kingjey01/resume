@@ -6,6 +6,7 @@ import 'package:resume_plus_clean/providers/tab_refresh_provider.dart';
 import 'package:resume_plus_clean/features/home/widgets/summary_card.dart';
 import 'package:resume_plus_clean/features/summaries/providers/purchased_summaries_provider.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/features/credits/screens/hour_credits_screen.dart';
 import 'package:resume_plus_clean/widgets/api_error_view.dart';
 import 'package:resume_plus_clean/utils/search_debouncer.dart';
 
@@ -30,7 +31,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(_onTabChanged);
     _searchDebouncer = SearchDebouncer(
       onSearch: (query) {
@@ -59,6 +60,8 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
         return 'paid';
       case 2:
         return 'recent';
+      case 3:
+        return 'hours';
       default:
         return 'all';
     }
@@ -74,6 +77,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
   void _reloadForTab() {
     final tab = _tabName;
     _lastLoadedTab = tab;
+    if (tab == 'hours') return; // portefeuille géré par HourCreditsScreen
     ref.read(summaryFeedProvider.notifier).load(
           tab: tab,
           filter: _currentFilter,
@@ -267,6 +271,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                     Tab(text: 'Tous'),
                     Tab(text: 'Payants'),
                     Tab(text: 'Récents'),
+                    Tab(text: "Crédits d'heures"),
                   ],
                 ),
               ],
@@ -281,6 +286,7 @@ class _AllSummariesScreenState extends ConsumerState<AllSummariesScreen>
                 _buildAllSummariesTab(),
                 _buildPaidSummariesTab(),
                 _buildRecentSummariesTab(),
+                const HourCreditsScreen(embedded: true),
               ],
             ),
           ),

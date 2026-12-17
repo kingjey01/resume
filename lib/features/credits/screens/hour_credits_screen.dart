@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
-/// Portefeuille de crédits d'heures : solde, forfaits admin, achat, historique.
+/// Portefeuille de crédits d'heures : solde, consommation, achats, bonus,
+/// historique. Réutilisé dans Paramètres → Abonnements et dans l'onglet
+/// Résumé (4e navigation) sans second système de portefeuille.
 class HourCreditsScreen extends StatefulWidget {
-  const HourCreditsScreen({super.key});
+  final bool embedded;
+  const HourCreditsScreen({super.key, this.embedded = false});
 
   @override
   State<HourCreditsScreen> createState() => _HourCreditsScreenState();
@@ -17,6 +20,18 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
   bool _loading = true;
   String? _error;
   bool _busy = false;
+
+  static const Map<String, String> _labels = {
+    'purchase': 'Achat de forfait',
+    'trial_signup': "Crédit d'essai à l'inscription",
+    'referral_signup': "Bonus d'inscription parrainage",
+    'referral_bonus': 'Bonus de parrainage',
+    'reservation': 'Réservation',
+    'consumption': 'Consommation',
+    'release': 'Libération de réservation',
+    'refund': 'Remboursement',
+    'adjustment': 'Ajustement administratif',
+  };
 
   @override
   void initState() {
@@ -47,11 +62,12 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
     }
   }
 
-  String _minutes(dynamic secondes) {
-    final s = (secondes as num?)?.toDouble() ?? 0;
-    final m = s / 60.0;
-    if (m == m.roundToDouble()) return '${m.round()} min';
-    return '${m.toStringAsFixed(1)} min';
+  String _formatMinutes(dynamic secondes) {
+    final total = ((secondes as num?)?.toDouble() ?? 0) / 60.0;
+    final h = total ~/ 60;
+    final m = (total - h * 60).round();
+    if (h > 0) return m > 0 ? '$h h $m min' : '$h h';
+    return '$m min';
   }
 
   Future<void> _acheter(Map<String, dynamic> pack) async {
@@ -86,7 +102,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
-            'Paiement en attente de confirmation (réf. ${r['transaction_id']}). Le solde sera crédité après confirmation.'),
+            'Paiement en attente de confirmation (réf. ${r['transaction_id']}). Le solde sera crédité après confirmation du fournisseur.'),
       ));
       await _charger();
     } catch (e) {
@@ -100,11 +116,183 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
     }
   }
 
+  Widget _sectionTitle(String titre) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+        child: Text(titre,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      );
+
+  Widget _buildContent() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
+          TextButton(onPressed: _charger, child: const Text('Réessayer')),
+        ]),
+      );
+    }
+    final wallet = _wallet ?? const {};
+    final tx = (wallet['transactions'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final consommations =
+        tx.where((t) => t['operation'] == 'consumption').toList();
+    final secondesConsommees = consommations.fold<int>(0,
+        (acc, t) => acc + ((t['metadata']?['seconds'] as num?)?.toInt() ?? 0));
+    final achats = tx.where((t) => t['operation'] == 'purchase').toList();
+    final secondesAchetees = achats.fold<int>(
+        0, (acc, t) => acc + (((t['seconds'] as num?) ?? 0).toInt()));
+
+    return RefreshIndicator(
+      onRefresh: _charger,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
+        children: [
+          // A. Solde disponible
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Solde disponible',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Text(_formatMinutes(wallet['solde_secondes']),
+                      style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.primaryBlue)),
+                  const SizedBox(height: 8),
+                  Text(
+                      "Essai : ${_formatMinutes(wallet['essai_secondes'])} • Bonus : ${_formatMinutes(wallet['bonus_secondes'])} • Acheté : ${_formatMinutes(wallet['achete_secondes'])}"),
+                  const SizedBox(height: 4),
+                  const Text(
+                      "1 h d'enregistrement = 1 h débitée une seule fois (transcription + résumé). Fichier limité à 3 h maximum.",
+                      style:
+                          TextStyle(fontSize: 11.5, color: AppTheme.textLight)),
+                ],
+              ),
+            ),
+          ),
+          // B. Consommation
+          _sectionTitle('Consommation'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.timelapse_rounded,
+                  color: AppTheme.primaryBlue),
+              title:
+                  Text('${_formatMinutes(secondesConsommees * 60)} utilisées'),
+              subtitle: Text(
+                  '${consommations.length} session${consommations.length > 1 ? 's' : ''} traitée${consommations.length > 1 ? 's' : ''}'),
+            ),
+          ),
+          // D. Bonus et crédits d'essai
+          _sectionTitle("Bonus et crédits d'essai"),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.card_giftcard_rounded),
+                  title: const Text("Minutes d'essai à l'inscription"),
+                  trailing: Text(_formatMinutes(wallet['essai_secondes'])),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.people_alt_rounded),
+                  title: const Text('Heures reçues par parrainage'),
+                  trailing: Text(_formatMinutes(wallet['bonus_secondes'])),
+                ),
+              ],
+            ),
+          ),
+          // C. Achats de forfaits
+          _sectionTitle("Forfaits d'heures"),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.shopping_bag_rounded),
+              title: Text(
+                  '${achats.length} forfait${achats.length > 1 ? 's' : ''} acheté${achats.length > 1 ? 's' : ''}'),
+              subtitle: Text('${_formatMinutes(secondesAchetees)} achetées'),
+            ),
+          ),
+          if (_packs.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text("Aucun forfait disponible pour le moment."),
+            )
+          else
+            for (final p in _packs)
+              Card(
+                child: ListTile(
+                  title: Text(p['nom']?.toString() ?? ''),
+                  subtitle: Text(
+                      '${p['description'] ?? ''}\n${p['minutes']} min — ${p['price']} ${p['currency']}${p['is_promo'] == true ? ' (promo)' : ''}'),
+                  isThreeLine: true,
+                  trailing: ElevatedButton(
+                    onPressed: _busy ? null : () => _acheter(p),
+                    child: const Text('Acheter'),
+                  ),
+                ),
+              ),
+          // E. Historique des mouvements
+          _sectionTitle('Historique des mouvements'),
+          if (tx.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Aucun mouvement de crédits pour le moment.'),
+            )
+          else
+            Card(
+              child: Column(
+                children: [
+                  for (var i = 0; i < tx.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        ((tx[i]['seconds'] as num?) ?? 0) >= 0
+                            ? Icons.add_circle_outline_rounded
+                            : Icons.remove_circle_outline_rounded,
+                        color: ((tx[i]['seconds'] as num?) ?? 0) >= 0
+                            ? AppTheme.success
+                            : AppTheme.error,
+                      ),
+                      title: Text(_labels[tx[i]['operation']] ??
+                          (tx[i]['operation'] ?? '').toString()),
+                      subtitle: Text(
+                          '${tx[i]['status']} • solde après : ${_formatMinutes(tx[i]['balance_after'])}'),
+                      trailing: Text(
+                        '${((tx[i]['seconds'] as num?) ?? 0) >= 0 ? '+' : '-'}${_formatMinutes(((tx[i]['seconds'] as num?) ?? 0).abs())}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: ((tx[i]['seconds'] as num?) ?? 0) >= 0
+                              ? AppTheme.success
+                              : AppTheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final wallet = _wallet;
-    final tx = (wallet?['transactions'] as List? ?? const []);
+    if (widget.embedded) {
+      return _buildContent();
+    }
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text("Crédits d'heures"),
         backgroundColor: AppTheme.primaryBlue,
@@ -115,80 +303,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
               icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_error!),
-                  TextButton(
-                      onPressed: _charger, child: const Text('Réessayer')),
-                ]))
-              : RefreshIndicator(
-                  onRefresh: _charger,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Solde disponible',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 6),
-                              Text(_minutes(wallet?['solde_secondes']),
-                                  style: const TextStyle(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppTheme.primaryBlue)),
-                              const SizedBox(height: 8),
-                              Text(
-                                  "Essai : ${_minutes(wallet?['essai_secondes'])} • Bonus : ${_minutes(wallet?['bonus_secondes'])} • Acheté : ${_minutes(wallet?['achete_secondes'])}"),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text('Forfaits proposés',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 8),
-                      for (final p in _packs)
-                        Card(
-                          child: ListTile(
-                            title: Text(p['nom']?.toString() ?? ''),
-                            subtitle: Text(
-                                '${p['description'] ?? ''}\n${p['minutes']} min — ${p['price']} ${p['currency']}${p['is_promo'] == true ? ' (promo)' : ''}'),
-                            isThreeLine: true,
-                            trailing: ElevatedButton(
-                              onPressed: _busy ? null : () => _acheter(p),
-                              child: const Text('Acheter'),
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      const Text('Historique',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
-                      if (tx.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Text('Aucun mouvement de crédits.'),
-                        )
-                      else
-                        for (final t in tx.whereType<Map>())
-                          ListTile(
-                            dense: true,
-                            title: Text((t['operation'] ?? '').toString()),
-                            subtitle: Text(
-                                '${t['minutes']} min • solde ${_minutes(t['balance_after'])} • ${t['status']}'),
-                            trailing: Text(
-                                '${(t['seconds'] as num? ?? 0) >= 0 ? '+' : '-'}${_minutes((t['seconds'] as num?)?.abs())}'),
-                          ),
-                    ],
-                  ),
-                ),
+      body: _buildContent(),
     );
   }
 }

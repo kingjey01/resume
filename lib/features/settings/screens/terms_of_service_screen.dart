@@ -79,9 +79,9 @@ Pour utiliser Muhtasari+, vous devez créer un compte avec des informations exac
 
                 _buildSection(
                   textColor: theme.colorScheme.onSurface,
-                  title: '4. Abonnements, Essai et Quotas',
+                  title: '4. Crédits d\'heures, Forfaits, Abonnements et Essai',
                   content: '''
-L'accès à la transcription, à la génération de résumés et aux QCM dépend des droits associés à votre compte : période d'essai éventuelle et/ou abonnement souscrit. Les offres, durées et quotas en vigueur sont ceux affichés dans l'application avant souscription ; ils peuvent être modifiés par l'éditeur. Une période d'essai peut être proposée une seule fois par compte, avec une durée et des limites quotidiennes/totales configurables ; le QCM n'est pas inclus dans l'essai. Une génération réussie consomme le quota correspondant ; un échec technique ou une annulation rembourse le quota réservé. Les paiements sont traités par les prestataires affichés dans l'application (Mobile Money, plateformes d'achat intégré). Les modalités de renouvellement et d'annulation applicables sont celles indiquées au moment de l'achat.
+Le traitement des enregistrements personnels (transcription et génération du résumé) fonctionne avec des crédits d'heures prépayés, gérés dans un portefeuille personnel. Vous pouvez acheter des forfaits d'heures (30 minutes, 1 h, 2 h, 3 h, 5 h, 10 h, 20 h ou tout autre volume défini dans l'administration). Les forfaits disponibles, leurs volumes et leurs prix sont définis exclusivement par l'administration et affichés dans l'application avant l'achat ; ils peuvent être modifiés par l'éditeur. Les crédits achetés, les crédits d'essai et les bonus de parrainage sont conservés séparément dans votre portefeuille. La consommation correspond à la durée réelle de la session audio traitée ; la transcription et la génération du résumé d'une même session ne donnent lieu qu'à une seule consommation de crédits. Une réservation est effectuée avant traitement ; en cas d'échec technique ou d'annulation, les crédits réservés sont remboursés. Chaque fichier audio envoyé pour transcription est limité à 3 heures maximum, indépendamment du solde disponible. Chaque nouveau compte reçoit un crédit d'essai unique (30 minutes par défaut, paramétrable dans l'administration). Le parrain reçoit un bonus d'une heure (paramétrable) uniquement après le premier achat éligible de son filleul d'au moins 3 heures (paramétrable), une seule fois et après validation du paiement. Les abonnements existants restent soumis à leurs propres conditions, durées et avantages. Les paiements sont traités par les prestataires affichés dans l'application (Mobile Money, plateformes d'achat intégré).
                   ''',
                 ),
 
@@ -113,7 +113,7 @@ Vous vous engagez à ne pas tenter de pirater ou perturber le service, à ne pas
                   textColor: theme.colorScheme.onSurface,
                   title: '8. Confidentialité et Données Personnelles',
                   content: '''
-Le traitement de vos données est décrit dans notre politique de confidentialité. Les fichiers audio peuvent être transmis temporairement à nos serveurs et à nos prestataires techniques (transcription et intelligence artificielle) pour produire les résultats demandés. Les données de compte, abonnements, paiements, quotas et notifications sont conservées sur nos serveurs pour le fonctionnement du service.
+Le traitement de vos données est décrit dans notre politique de confidentialité. Les fichiers audio peuvent être transmis temporairement à nos serveurs et à nos prestataires techniques (transcription et intelligence artificielle) pour produire les résultats demandés. Les données de compte, abonnements, paiements, portefeuille de crédits d'heures (soldes et historique des mouvements), parrainage et notifications sont conservées sur nos serveurs pour le fonctionnement du service.
                   ''',
                 ),
 
@@ -121,7 +121,7 @@ Le traitement de vos données est décrit dans notre politique de confidentialit
                   textColor: theme.colorScheme.onSurface,
                   title: '9. Disponibilité et Limites Techniques',
                   content: '''
-Le service dépend de prestataires tiers (transcription, intelligence artificielle, hébergement, paiements) et peut être interrompu pour maintenance ou pour des raisons techniques. La durée maximale d'un audio, les quotas et les formats acceptés peuvent évoluer et sont indiqués dans l'application. Nous ne garantissons pas une disponibilité permanente ni l'absence d'erreurs.
+Le service dépend de prestataires tiers (transcription, intelligence artificielle, hébergement, paiements) et peut être interrompu pour maintenance ou pour des raisons techniques. La durée maximale d'un audio (3 heures par fichier), les forfaits d'heures et les formats acceptés peuvent évoluer et sont indiqués dans l'application. Nous ne garantissons pas une disponibilité permanente ni l'absence d'erreurs.
                   ''',
                 ),
 
