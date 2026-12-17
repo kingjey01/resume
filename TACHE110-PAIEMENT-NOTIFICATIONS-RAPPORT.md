@@ -84,3 +84,9 @@ fournisseur » et laissait l'utilisateur sans recours.
   effectif). À faire vérifier côté hébergeur/FlexPay (autoriser la sortie
   HTTPS vers 156.0.198.27:443 ou fournir une URL/API accessible).
 - Achat Apple In-App Purchase des forfaits toujours non branché (inchangé).
+
+## Déploiement 1.1.82 (2026-12-17)
+
+- Backend : `payments/hours_views.py`, `payments/views.py` copiés ; WSGI
+  rechargé, `/api/health/` 200.
+- PWA **1.1.82+132** live (`version.json` vérifié, accueil 200).
