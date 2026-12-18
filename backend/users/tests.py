@@ -320,3 +320,34 @@ class PublicIdAndOnboardingTest(APITestCase):
             'preferred_language': 'xx',
         }, format='json')
         self.assertEqual(response.status_code, 400)
+
+
+class ProfilePicturePersistenceTest(TestCase):
+    def test_photo_envoyee_puis_relue_et_conservee(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        import tempfile
+        user = User.objects.create_user(username='photo_u', password='x')
+        UserProfile.objects.create(user=user, groupe='ETUDIANT')
+        from rest_framework.test import APIClient
+        c = APIClient(); c.force_authenticate(user=user)
+        png = (b'\x89PNG\r\n\x1a\n' + b'0' * 64)
+        with tempfile.TemporaryDirectory() as media:
+            with override_settings(MEDIA_ROOT=media):
+                r = c.put('/api/auth/profile/update/', {
+                    'first_name': 'Awa',
+                    'profile_picture': SimpleUploadedFile(
+                        'photo.png', png, content_type='image/png'),
+                }, format='multipart')
+                self.assertEqual(r.status_code, 200, r.data)
+                url1 = r.data['profile']['profile_picture']
+                self.assertTrue(url1)
+                # Relecture prochaine ouverture
+                r2 = c.get('/api/auth/user/')
+                self.assertEqual(r2.status_code, 200)
+                self.assertEqual(r2.data['profile']['profile_picture'], url1)
+                # Mise à jour d'un autre champ sans photo : la photo reste
+                r3 = c.put('/api/auth/profile/update/',
+                           {'first_name': 'Awa2'}, format='multipart')
+                self.assertEqual(r3.status_code, 200, r3.data)
+                self.assertEqual(r3.data['profile']['profile_picture'], url1)

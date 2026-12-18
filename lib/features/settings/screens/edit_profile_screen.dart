@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
@@ -134,17 +137,31 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       // Ajouter la photo de profil si sélectionnée
       if (_profileImage != null) {
+        final nom = _profileImage!.name.toLowerCase();
+        String nomFichier = 'profile.jpg';
+        String mime = 'image/jpeg';
+        if (nom.endsWith('.png')) {
+          nomFichier = 'profile.png';
+          mime = 'image/png';
+        } else if (nom.endsWith('.webp')) {
+          nomFichier = 'profile.webp';
+          mime = 'image/webp';
+        } else if (nom.endsWith('.heic')) {
+          nomFichier = 'profile.heic';
+          mime = 'image/heic';
+        }
         if (kIsWeb) {
           final bytes = await _profileImage!.readAsBytes();
           formData.files.add(MapEntry(
             'profile_picture',
-            MultipartFile.fromBytes(bytes, filename: 'profile.jpg'),
+            MultipartFile.fromBytes(bytes,
+                filename: nomFichier, contentType: DioMediaType.parse(mime)),
           ));
         } else {
           formData.files.add(MapEntry(
             'profile_picture',
             await MultipartFile.fromFile(_profileImage!.path,
-                filename: 'profile.jpg'),
+                filename: nomFichier, contentType: DioMediaType.parse(mime)),
           ));
         }
       }
@@ -169,9 +186,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 type: entree.key, nom: entree.value);
           }
         }
+        // Mettre à jour immédiatement le profil en cache et l'état global
+        // (photo comprise) pour que la prochaine ouverture affiche la bonne
+        // image sans attendre un redémarrage.
+        try {
+          final data = response.data;
+          if (data is Map) {
+            await StorageService()
+                .cacheUserProfile(Map<String, dynamic>.from(data));
+          }
+          if (mounted) {
+            await ProviderScope.containerOf(context, listen: false)
+                .read(authProvider.notifier)
+                .refreshCurrentUser();
+          }
+        } catch (_) {}
+        imageCache.clear();
+        imageCache.clearLiveImages();
         SnackbarService.showSuccess('Profil mis à jour avec succès');
         if (mounted) Navigator.of(context).pop(true);
+      } else {
+        SnackbarService.showError(
+            'Mise à jour impossible (statut ${response.statusCode}).');
       }
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? (e.response!.data['error'] ?? e.response!.data['detail'])
+          : null;
+      SnackbarService.showError(
+          msg?.toString() ?? 'Erreur lors de la mise à jour du profil.');
     } catch (e) {
       SnackbarService.showError('Erreur lors de la mise à jour: $e');
     } finally {

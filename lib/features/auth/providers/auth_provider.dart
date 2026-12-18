@@ -208,57 +208,43 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   }
 
   Future<void> logout() async {
+    // 1) Neutraliser IMMÉDIATEMENT la session locale : aucune requête ni
+    // écran ne doit plus pouvoir utiliser le jeton ou le compte précédent
+    // pendant les appels réseau de nettoyage (FCM, serveur).
+    ++_generation;
+    _isLoadingUser = false;
+    NotificationService().stopPolling();
+    await AccountScope.clear();
+    _apiService.clearSession();
+    state = const AsyncValue.loading();
+    NotificationService().resetUnread();
     try {
-      ++_generation;
-      _isLoadingUser = false;
-      NotificationService().stopPolling();
-      await AccountScope.clear();
-      NotificationService().resetUnread();
-      // Ne pas afficher l'état de chargement pour éviter les clignotements inutiles
-      // lors de la déconnexion
-      if (!state.isLoading) {
-        state = const AsyncValue.loading();
-      }
+      await _storageService.deleteTokens();
+      await _storageService.clearAllCache();
+      await _storageService.resetGeneralOnboarding();
+    } catch (_) {}
+    state = const AsyncValue.data(null);
 
-      // Supprimer le token FCM AVANT le logout (pendant que le JWT est encore valide).
-      // Tâche 73 : sur Web aussi, pour qu'un changement de compte dans le même
-      // navigateur ne laisse pas un jeton actif rattaché à l'ancien compte.
-      try {
-        await FcmService().deleteToken();
-        debugPrint('🔔 [Auth] FCM token deleted before logout');
-      } catch (e) {
-        debugPrint('⚠️ [Auth] FCM token deletion error: $e');
-      }
-
-      if (!kIsWeb) {
-        // Effacer le badge de l'icône (plus d'utilisateur connecté)
-        try {
-          await BadgeService().clearBadge();
-          debugPrint('🔴 [Auth] Badge d\'icône effacé au logout');
-        } catch (e) {
-          debugPrint('⚠️ [Auth] Badge clear error (non-blocking): $e');
-        }
-      }
-
-      // Réinitialiser la session ApiService en mémoire (jetons et caches)
-      _apiService.clearSession();
-
-      // Appeler la méthode de déconnexion du repository
-      await _authRepository.logout();
-
-      // Mettre à jour l'état avec un utilisateur null (non connecté)
-      state = const AsyncValue.data(null);
-    } catch (e, stackTrace) {
-      // S'assurer de réinitialiser la session même en cas d'erreur
-      _apiService.clearSession();
-
-      // En cas d'erreur, forcer la déconnexion locale de toute façon
-      await _authRepository.logout();
-      state = const AsyncValue.data(null);
-
-      // Logger l'erreur mais ne pas la propager pour ne pas bloquer l'utilisateur
-      debugPrint('Erreur lors de la déconnexion: $e\n$stackTrace');
+    // 2) Nettoyage réseau au mieux, sans jamais réafficher l'ancien compte.
+    try {
+      await FcmService().deleteToken();
+    } catch (e) {
+      debugPrint('⚠️ [Auth] FCM token deletion error: $e');
     }
+    if (!kIsWeb) {
+      try {
+        await BadgeService().clearBadge();
+      } catch (e) {
+        debugPrint('⚠️ [Auth] Badge clear error: $e');
+      }
+    }
+    try {
+      await _authRepository.logout();
+    } catch (e) {
+      debugPrint('Erreur lors de la déconnexion réseau: $e');
+    }
+    _apiService.clearSession();
+    state = const AsyncValue.data(null);
   }
 
   Future<void> refreshUser() async {

@@ -1,0 +1,57 @@
+# Photo de profil persistante + isolation renforcée (2026-12-18)
+
+## 1. Photo de profil
+
+### Causes identifiées
+- Le backend enregistrait bien le fichier (`media/profile_pictures`) mais
+  renvoyait une URL relative (`/media/...`) dans `/auth/user/` et
+  `/auth/profile/update/` (sérialiseur sans contexte de requête), et aucune
+  journalisation ne permettait de vérifier le nom du fichier enregistré.
+- Après l'enregistrement, le client ne mettait à jour ni le profil en cache
+  local ni l'état d'authentification global, et gardait le cache d'images :
+  l'écran suivant / la réouverture pouvaient réafficher l'ancienne photo ou
+  une URL incohérente. Le nom de fichier envoyé était toujours `profile.jpg`
+  même pour un PNG/WebP/HEIC (type MIME absent), pouvant produire une image
+  illisible.
+- Mise à jour d'un autre champ : le fichier existant est conservé si aucun
+  nouveau fichier n'est envoyé (vérifié par test).
+
+### Corrections
+- Backend `users/views.py` : sérialisation avec contexte `request` pour
+  `/auth/profile/update/`, `/auth/profile/` et `/auth/user/` (URL absolue
+  cohérente) ; validation type image (content-type `image/*`) et taille max
+  8 Mo ; journaux `Photo de profil mise à jour …` et `Profil … enregistré —
+  photo=…` ; `profile.refresh_from_db()` avant réponse.
+- Flutter `edit_profile_screen.dart` : nom de fichier + `contentType`
+  adaptés (jpg/png/webp/heic), mise à jour du profil en cache
+  (`StorageService.cacheUserProfile`), rafraîchissement de l'état
+  d'authentification (`refreshCurrentUser`) et purge du cache d'images
+  (`imageCache.clear()`) ; erreurs HTTP affichées explicitement au lieu d'un
+  échec silencieux.
+
+## 2. Isolation des comptes — imperfections restantes
+
+### Causes
+- **Fenêtre de logout** : `logout()` effaçait le compte local mais laissait le
+  jeton dans le stockage pendant les appels réseau FCM/serveur (plusieurs
+  secondes) ; une requête ou un écran pendant cette fenêtre pouvait encore
+  utiliser le compte précédent.
+- **Écritures QCM / tentatives / référentiels** : `saveExercise`,
+  `saveAttempt` et `saveRef` n'avaient pas de garde de compte (contrairement à
+  `saveSummary` et à l'archivage) : une opération asynchrone du compte A
+  terminée après connexion B pouvait écrire dans le stockage du compte B.
+
+### Corrections
+- `AuthNotifier.logout()` : neutralisation **immédiate** — incrément de
+  génération, arrêt du polling notifications, `AccountScope.clear()`,
+  `clearSession()` API, suppression des jetons et caches persistants, état
+  `null` — avant tout appel réseau (FCM, serveur) effectué au mieux.
+- `PersonalContentStore` : capture du compte actif et vérification avant
+  écriture pour `saveExercise`, `saveAttempt`, `saveRef` (retour silencieux si
+  le compte change entre-temps).
+
+## Tests
+- Backend `users.tests` : **17/17 OK**, dont
+  `ProfilePicturePersistenceTest` (upload photo → relecture `/auth/user/`
+  identique → mise à jour d'un autre champ → photo conservée).
+- Flutter : **187/187 OK**, analyse sans erreur.

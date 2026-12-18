@@ -135,6 +135,8 @@ class PersonalContentStore {
   }
 
   static Future<void> saveExercise(Map<String, dynamic> json) async {
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
     final exercise = json['exercise'];
     final id = (json['id'] as num?)?.toInt() ??
         (exercise is Map ? (exercise['id'] as num?)?.toInt() : null);
@@ -168,6 +170,7 @@ class PersonalContentStore {
         }
       } catch (_) {}
     }
+    if (AccountScope.currentOwnerId != owner) return;
     await _safe(() => local_db.upsertPersonalExercise({
           'client_id': _clientId('exercise', id),
           'server_id': id,
@@ -237,9 +240,12 @@ class PersonalContentStore {
 
   static Future<void> saveAttempt(Map<String, dynamic> json,
       {int? exerciseServerId}) async {
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
     final id =
         (json['id'] as num?)?.toInt() ?? (json['attempt_id'] as num?)?.toInt();
     if (id == null) return;
+    if (AccountScope.currentOwnerId != owner) return;
     await _safe(() => local_db.upsertPersonalAttempt({
           'client_id': _clientId('attempt', id),
           'server_id': id,
@@ -321,8 +327,11 @@ class PersonalContentStore {
     required String nom,
     String? parentClientId,
   }) async {
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
     final clientId =
         'ref-${DateTime.now().microsecondsSinceEpoch}-${nom.hashCode}';
+    if (AccountScope.currentOwnerId != owner) return;
     await _safe(() => local_db.upsertPersonalRef({
           'client_id': clientId,
           'type': type,

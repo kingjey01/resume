@@ -97,7 +97,7 @@ def profile_view(request):
             )
 
         # Récupération du profil
-        serializer = UserSerializer(request.user)
+        serializer = UserSerializer(request.user, context={'request': request})
         return Response(serializer.data)
 
     except Exception as e:
@@ -210,14 +210,31 @@ def update_profile_view(request):
         if langue in ('fr', 'en', 'sw'):
             profile.preferred_language = langue
     
-    # Handle profile picture upload
-    if 'profile_picture' in request.FILES:
-        profile.profile_picture = request.FILES['profile_picture']
-        logger.info(f"Photo de profil mise à jour pour {user.username}")
-    
+    # Handle profile picture upload : conservé si aucun nouveau fichier.
+    fichier_photo = request.FILES.get('profile_picture')
+    if fichier_photo is not None:
+        # Validation légère (type image, taille maximale 8 Mo)
+        content_type = (getattr(fichier_photo, 'content_type', '') or '').lower()
+        if content_type and not content_type.startswith('image/'):
+            return Response({'error': 'Le fichier envoyé n\'est pas une image.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if getattr(fichier_photo, 'size', 0) > 8 * 1024 * 1024:
+            return Response({'error': 'Image trop volumineuse (max 8 Mo).'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        profile.profile_picture = fichier_photo
+        logger.info("Photo de profil mise à jour pour %s (%s, %s octets)",
+                    user.username, content_type, getattr(fichier_photo, 'size', '?'))
+    elif 'profile_picture' in request.data and not getattr(
+            profile.profile_picture, 'name', ''):
+        logger.info("Aucune photo de profil à enregistrer pour %s", user.username)
+
     profile.save()
-    
-    return Response(UserSerializer(user).data)
+    user.refresh_from_db()
+    profile.refresh_from_db()
+    logger.info("Profil %s enregistré — photo=%s", user.username,
+                getattr(profile.profile_picture, 'name', '') or 'aucune')
+
+    return Response(UserSerializer(user, context={'request': request}).data)
 
 
 @api_view(['POST'])
@@ -282,7 +299,7 @@ def user_info_view(request):
             )
         
         # Sérialiser les données utilisateur
-        serializer = UserSerializer(request.user)
+        serializer = UserSerializer(request.user, context={"request": request})
         return Response(serializer.data, status=status.HTTP_200_OK)
         
     except Exception as e:
