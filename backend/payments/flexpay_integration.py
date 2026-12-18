@@ -310,7 +310,15 @@ def _process_subscription_payment(user, data):
         print(f"📤 Données FlexPay: {flexpay_data}")
 
         url, flexpay_token = _flexpay_configuration()
+        print(f'[FlexPay][init] ref={reference} endpoint={url} '
+              f'type={flexpay_data.get("type")} method={payment_method} '
+              f'amount={service.price} currency={service.currency} '
+              f'token_present={bool(flexpay_token)} '
+              f'keys={sorted(flexpay_data.keys())} '
+              f'callback_url={callback_url}', flush=True)
         if not flexpay_token:
+            print(f'[FlexPay][init] ref={reference} token_absent endpoint={url}',
+                  flush=True)
             return _erreur_flexpay_non_configure()
         headers = {
             'Content-Type': 'application/json',
@@ -325,6 +333,12 @@ def _process_subscription_payment(user, data):
             print(f"✅ Réponse FlexPay status: {response.status_code}")
             jsonRes = response.json()
             print(f"📄 Réponse FlexPay: {jsonRes}")
+            print(f'[FlexPay][init] ref={reference} http={response.status_code} '
+                  f'code={jsonRes.get("code")} '
+                  f'message={str(jsonRes.get("message"))[:200]} '
+                  f'orderNumber={jsonRes.get("orderNumber")} '
+                  f'url_present={bool(jsonRes.get("url") or jsonRes.get("paymentUrl"))}',
+                  flush=True)
             logger_fp = __import__('logging').getLogger(__name__)
             logger_fp.info(
                 '[FlexPay][init] ref=%s type=1 amount=%s currency=%s '

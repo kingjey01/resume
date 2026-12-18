@@ -164,11 +164,28 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
       final ref = (r['transaction_id'] ?? '').toString();
       final statut = (r['status'] ?? '').toString();
       final paymentUrl = (r['payment_url'] ?? '').toString();
-      if (methode == 'card' && paymentUrl.isNotEmpty) {
-        try {
-          await launchUrl(Uri.parse(paymentUrl),
-              mode: LaunchMode.externalApplication);
-        } catch (_) {}
+      if (methode == 'card') {
+        if (paymentUrl.isNotEmpty) {
+          try {
+            final ouvert = await launchUrl(Uri.parse(paymentUrl),
+                mode: LaunchMode.externalApplication);
+            if (!ouvert && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(
+                      'Impossible d\'ouvrir la page de paiement carte : $paymentUrl')));
+            }
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content:
+                      Text('Lien de paiement carte invalide : $paymentUrl')));
+            }
+          }
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text(
+                  'Le paiement carte n\'a pas reçu de lien de paiement du fournisseur. Réessayez ou consultez le suivi.')));
+        }
       }
       if (!mounted) return;
       await Navigator.of(context).push(

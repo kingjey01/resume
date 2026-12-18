@@ -1,0 +1,53 @@
+# FlexPay ne reçoit pas les requêtes + carte sans interface — rapport
+
+Date : 2026-12-18
+
+## Cause exacte trouvée
+
+Vérification des valeurs effectives en production (sans afficher aucun secret) :
+
+```
+api_url= https://backend.flexpay.cd/api/rest/v1/paymentService
+check_url= https://apicheck.flexpaie.com/api/rest/v1/check/{order_number}
+token_present= True
+```
+
+`FLEXPAY_API_URL` est défini dans `backend/.env` avec l'**ancienne URL**
+`backend.flexpay.cd`, qui écrase la nouvelle valeur par défaut
+`corporateapi.flexpay.cd` ajoutée dans `settings.py`. Cette ancienne adresse
+est injoignable depuis le VPS (timeout) : aucune requête n'atteint donc le
+fournisseur, l'initiation renvoie 202 « vérification en cours » sans
+`payment_url`, et l'interface carte n'a rien à ouvrir.
+
+## Corrections
+
+1. **Journaux de diagnostic FlexPay** (sans aucun secret, ni en-tête
+   Authorization, ni token) :
+   - `payments/hours_views.py` et `payments/flexpay_integration.py` :
+     `[FlexPay][init] ref=… endpoint=… type=… method=… amount=… currency=…
+     token_present=… keys=[…] callback_url=…`
+     puis `http=… duration=… code=… message=… orderNumber=… url_present=…` ;
+     en erreur : `ERREUR/TIMEOUT endpoint=… type=… message=…` (200 car. max).
+   - Permet de distinguer immédiatement : URL incorrecte, token absent,
+     timeout réseau, refus fournisseur, réponse sans `url` carte.
+2. **Configuration à corriger en production** : remplacer dans `backend/.env`
+   la ligne `FLEXPAY_API_URL=https://backend.flexpay.cd/api/rest/v1/paymentService`
+   par `FLEXPAY_API_URL=https://corporateapi.flexpay.cd/api/rest/v1/paymentService`.
+   Le token, le code marchand et les autres clés restent strictement
+   inchangés.
+3. **Flutter** (`HourCreditsScreen`) : si la carte est choisie et qu'aucune
+   URL de paiement n'est reçue, un message explicite s'affiche (au lieu d'un
+   silence) ; si `launchUrl` échoue, l'URL est indiquée pour réessayer.
+   L'écran de suivi centralisé reste ouvert.
+
+## Tests
+
+- Backend `payments.test_hours` + `tests_reconciliation` : 34/34 OK.
+- Flutter : analyse sans erreur ; tests à rejouer (185).
+
+## Après déploiement
+
+- Consulter les logs serveur pour voir `[FlexPay][init] endpoint=…` confirmer
+  le bon domaine, puis `code=0 orderNumber=… url_present=True` Pour carte.
+- Vérifier avec le vrai jeton que `apicheck.flexpaie.com` authentifie
+  correctement (réponse code/transaction) sans exposer le token.
