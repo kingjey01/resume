@@ -26,8 +26,15 @@ class PersonalContentStore {
   static Future<bool> saveSummary(Map<String, dynamic> json) async {
     final id = (json['id'] as num?)?.toInt();
     if (id == null) return false;
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return false;
+    if (json['author_user'] != null &&
+        json['author_user'].toString() != owner) {
+      return false; // résumé d'un autre compte : jamais stocké ici
+    }
     final sessionId =
         json['session'] is num ? (json['session'] as num).toInt() : null;
+    if (AccountScope.currentOwnerId != owner) return false;
     await _safe(() => local_db.upsertPersonalSummary({
           'client_id': _clientId('summary', id),
           'server_id': id,

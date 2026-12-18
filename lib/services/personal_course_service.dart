@@ -36,15 +36,29 @@ class PersonalCourseService {
     return locaux;
   }
 
-  Future<List<Map<String, dynamic>>> listCoursesLocal() => local.listCourses();
+  /// Filtre strict par compte : seules les lignes dont `owner_id` correspond
+  /// au compte actif sont exposées (jamais de comparaison globale).
+  static List<Map<String, dynamic>> filtrerCoursDuCompte(
+      List<Map<String, dynamic>> rows, String? owner) {
+    if (owner == null || owner.isEmpty) return [];
+    return rows.where((r) => r['owner_id']?.toString() == owner).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> listCoursesLocal() async {
+    final rows = await local.listCourses();
+    return filtrerCoursDuCompte(rows, AccountScope.currentOwnerId);
+  }
 
   /// Lie le cours local (créé sur le téléphone) à son cours temporaire serveur
   /// après l'envoi d'un audio : les résumés et sessions référencent
   /// l'identifiant serveur et restent ainsi retrouvés dans toutes les rubriques.
   Future<void> linkServerCourse(String clientId, int serverId) async {
-    final rows = await local.listCourses();
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
+    final rows = await listCoursesLocal();
     for (final row in rows) {
-      if (row['client_id']?.toString() == clientId) {
+      if (row['client_id']?.toString() == clientId &&
+          row['owner_id']?.toString() == owner) {
         await local.upsertCourse({
           ...row,
           'server_id': serverId,
@@ -149,8 +163,11 @@ class PersonalCourseService {
 
   Future<void> _migrerCoursServeurUneFois() async {
     if (await local.getState('migration_cours_serveur_v1') == '1') return;
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
     try {
       final serveur = await _api.getCourses();
+      if (AccountScope.currentOwnerId != owner) return;
       for (final item in serveur) {
         if (item['scope']?.toString() != 'personal') continue;
         final serverId = (item['id'] as num?)?.toInt();
@@ -170,7 +187,7 @@ class PersonalCourseService {
           'nom': item['nom'] ?? 'Cours personnel',
           'description': item['description'] ?? '',
           'scope': 'personal',
-          'owner_id': AccountScope.currentOwnerId,
+          'owner_id': owner,
           'updated_at':
               item['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
           'dirty': 0,
@@ -187,6 +204,11 @@ class PersonalCourseService {
     required String nom,
     String description = '',
   }) async {
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) {
+      throw ApiException('Session expirée. Reconnectez-vous.',
+          type: ApiExceptionType.unauthorized);
+    }
     final doublon = await trouverDoublon(nom);
     if (doublon != null) {
       throw ApiException(
@@ -203,11 +225,16 @@ class PersonalCourseService {
       'nom': nom.trim(),
       'description': description.trim(),
       'scope': 'personal',
-      'owner_id': AccountScope.currentOwnerId,
+      'owner_id': owner,
       'updated_at': maintenant,
       'dirty': 1,
       'deleted': 0,
     };
+    // Ne jamais écrire si le compte a changé pendant l'opération.
+    if (AccountScope.currentOwnerId != owner) {
+      throw ApiException('Compte modifié pendant la création.',
+          type: ApiExceptionType.unauthorized);
+    }
     await local.upsertCourse(cours);
     return cours;
   }
@@ -224,18 +251,22 @@ class PersonalCourseService {
         type: ApiExceptionType.server,
       );
     }
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
     final maintenant = DateTime.now().toUtc().toIso8601String();
     final existants = await listCoursesLocal();
     final ancien = existants.firstWhere(
       (c) => c['client_id'] == clientId,
       orElse: () => <String, dynamic>{'client_id': clientId},
     );
+    if (ancien['client_id'] == null) return;
+    if (AccountScope.currentOwnerId != owner) return;
     await local.upsertCourse({
       ...ancien,
       'client_id': clientId,
       'nom': nom.trim(),
       'description': description.trim(),
-      'owner_id': ancien['owner_id'] ?? AccountScope.currentOwnerId,
+      'owner_id': ancien['owner_id'] ?? owner,
       'updated_at': maintenant,
       'dirty': 0,
       'deleted': 0,
@@ -243,7 +274,15 @@ class PersonalCourseService {
   }
 
   Future<void> deleteCourse(String clientId) async {
-    final maintenant = DateTime.now().toUtc().toIso8601String();
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return;
+    final autorises = await listCoursesLocal();
+    if (!autorises.any((c) =>
+        c['client_id']?.toString() == clientId &&
+        c['owner_id']?.toString() == owner)) {
+      return; // n'appartient pas au compte actif
+    }
+    if (AccountScope.currentOwnerId != owner) return;
     await local.deleteLocalCourse(clientId);
   }
 
@@ -252,6 +291,8 @@ class PersonalCourseService {
       {String? exclureClientId}) async {
     final cible = _normaliser(nom);
     if (cible.isEmpty) return null;
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return null;
     final locaux = await listCoursesLocal();
     for (final cours in locaux) {
       if (exclureClientId != null && cours['client_id'] == exclureClientId) {

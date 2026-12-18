@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:resume_plus_clean/features/summaries/providers/summary_feed_provider.dart';
 import 'package:resume_plus_clean/models/summary.dart';
 import 'package:resume_plus_clean/services/personal_content_store.dart';
+import 'package:resume_plus_clean/services/personal_course_service.dart';
 import 'package:resume_plus_clean/utils/unique_append.dart';
 
 Summary _resume(int id, String titre, {bool gratuit = false}) => Summary(
@@ -87,5 +88,18 @@ void main() {
     expect(
         PersonalContentStore.resumeCorrespondAuCours(payload, -3, 'Physique'),
         isFalse);
+  });
+
+  test('cours filtrés strictement par owner_id (doublons entre comptes)', () {
+    final rows = [
+      {'client_id': 'a1', 'nom': 'Mathématiques', 'owner_id': '101'},
+      {'client_id': 'b1', 'nom': 'Mathématiques', 'owner_id': '202'},
+      {'client_id': 'x', 'nom': 'Ancien', 'owner_id': null},
+    ];
+    final a = PersonalCourseService.filtrerCoursDuCompte(rows, '101');
+    expect(a.map((r) => r['client_id']), ['a1']);
+    final b = PersonalCourseService.filtrerCoursDuCompte(rows, '202');
+    expect(b.map((r) => r['client_id']), ['b1']);
+    expect(PersonalCourseService.filtrerCoursDuCompte(rows, null), isEmpty);
   });
 }

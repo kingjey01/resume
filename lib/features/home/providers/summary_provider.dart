@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/summary.dart' as model;
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/personal_content_store.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/utils/search_debouncer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,6 +64,7 @@ final summariesProvider =
 final recentSummariesProvider =
     FutureProvider.autoDispose<List<model.Summary>>((ref) async {
   final apiService = ref.watch(apiServiceProvider);
+  final owner = AccountScope.currentOwnerId;
   List<model.Summary> serveur = [];
   try {
     final page = await apiService.getSummariesPage(
@@ -72,6 +74,7 @@ final recentSummariesProvider =
     );
     serveur = page.items;
   } catch (_) {}
+  if (AccountScope.currentOwnerId != owner) return [];
   // Les résumés personnels archivés localement restent visibles même après
   // la purge serveur (local-first, indépendant du serveur).
   final locaux = await PersonalContentStore.listSummaries();

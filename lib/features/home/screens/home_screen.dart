@@ -13,6 +13,7 @@ import 'package:resume_plus_clean/features/upload/screens/upload_choice_screen.d
 import 'package:resume_plus_clean/features/upload/screens/audio_sessions_screen.dart';
 import 'package:resume_plus_clean/features/settings/screens/settings_screen.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/services/personal_course_service.dart';
 import 'package:resume_plus_clean/features/auth/screens/profile_completion_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
@@ -437,6 +438,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _loadCourses() async {
     // Cours personnels du compte actif (SQLite) + catalogue partagé serveur.
+    final owner = AccountScope.currentOwnerId;
     final cours = <Map<String, dynamic>>[];
     try {
       final locaux = await PersonalCourseService().listCourses();
@@ -476,7 +478,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     } catch (e) {
       print('⚠️ Catalogue partagé indisponible: $e');
     }
-    if (!mounted) return;
+    if (!mounted || AccountScope.currentOwnerId != owner) return;
     setState(() {
       _courses = cours;
       _isLoadingCourses = false;

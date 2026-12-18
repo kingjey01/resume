@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/models/summary.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/personal_content_store.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/utils/unique_append.dart';
 
 /// Filtres partagés par les onglets de l'écran Résumés (tâche 60, axe 2).
@@ -113,6 +114,7 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
   }) async {
     final filtre = filter ?? state.filter;
     final generation = ++_generation;
+    final owner = AccountScope.currentOwnerId;
 
     state = state.copyWith(
       tab: tab,
@@ -141,7 +143,9 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
         dateFin: filtre.dateFin,
         ordering: '-created_at',
       );
-      if (!mounted || generation != _generation) return;
+      if (!mounted ||
+          generation != _generation ||
+          AccountScope.currentOwnerId != owner) return;
       // Les résumés personnels locaux restent visibles dans l'onglet Résumé
       // même après la purge serveur ; dédoublonnés par identifiant.
       final fusion = appendUnique(locaux, page.items, (s) => s.id);
@@ -155,7 +159,9 @@ class SummaryFeedNotifier extends StateNotifier<SummaryFeedState> {
         clearError: true,
       );
     } catch (e) {
-      if (!mounted || generation != _generation) return;
+      if (!mounted ||
+          generation != _generation ||
+          AccountScope.currentOwnerId != owner) return;
       if (locaux.isNotEmpty) {
         state = state.copyWith(
           items: locaux,

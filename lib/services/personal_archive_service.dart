@@ -40,6 +40,7 @@ class PersonalArchiveService {
       final summary = Map<String, dynamic>.from(summaryRaw);
       final summaryId = (summary['id'] as num?)?.toInt();
       if (summaryId == null) return false;
+      if (AccountScope.currentOwnerId != owner) return false;
 
       // 1) Résumé vérifié dans SQLite (écriture + relecture réelle).
       final texteResume = (summary['texte_resume'] ?? '').toString();
@@ -203,7 +204,9 @@ class PersonalArchiveService {
         return false;
       }
 
-      // 7) Confirmation explicite au serveur (idempotente côté serveur).
+      // 7) Confirmation explicite au serveur (idempotente côté serveur),
+      // uniquement si le compte actif n'a pas changé entre-temps.
+      if (AccountScope.currentOwnerId != owner) return false;
       await _api.confirmLocalArchive(sessionId);
       return true;
     } catch (_) {
