@@ -90,7 +90,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
         children: [
           // Header avec gradient bleu
           Container(
-            padding: EdgeInsets.only(top: topPadding + 16, left: 20, right: 20, bottom: 0),
+            padding: EdgeInsets.only(
+                top: topPadding + 16, left: 20, right: 20, bottom: 0),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -124,7 +125,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                         ref.read(purchasedSummariesProvider.notifier).refresh();
                         ref.read(purchaseHistoryProvider.notifier).refresh();
                       },
-                      icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                      icon: const Icon(Icons.refresh_rounded,
+                          color: Colors.white),
                       tooltip: 'Rafraîchir',
                     ),
                   ],
@@ -142,11 +144,15 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: 'Rechercher...',
-                      hintStyle: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 14),
-                      prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.8)),
+                      hintStyle: TextStyle(
+                          color: Colors.white.withOpacity(0.7), fontSize: 14),
+                      prefixIcon: Icon(Icons.search_rounded,
+                          color: Colors.white.withOpacity(0.8)),
                       suffixIcon: _searchDraft.isNotEmpty
                           ? IconButton(
-                              icon: Icon(Icons.close_rounded, color: Colors.white.withOpacity(0.8), size: 20),
+                              icon: Icon(Icons.close_rounded,
+                                  color: Colors.white.withOpacity(0.8),
+                                  size: 20),
                               onPressed: () {
                                 _searchController.clear();
                                 _searchDebouncer.clear();
@@ -160,7 +166,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
                       filled: false,
                     ),
                     onChanged: (value) {
@@ -179,8 +186,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   indicatorWeight: 3,
                   indicatorSize: TabBarIndicatorSize.label,
                   dividerColor: Colors.transparent,
-                  labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                  unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                  labelStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                  unselectedLabelStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w500),
                   tabs: const [
                     Tab(text: 'Résumés Achetés'),
                     Tab(text: 'Historique Paiements'),
@@ -189,7 +198,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
               ],
             ),
           ),
-          
+
           // Contenu des onglets
           Expanded(
             child: TabBarView(
@@ -236,7 +245,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     final summary = _toSummaryForOpen(raw);
     if (summary == null) return const SizedBox.shrink();
 
-    final amountText = summary.price > 0
+    final estPersonnel = raw is Map && raw['scope'] == 'personal';
+    final amountText = !estPersonnel && summary.price > 0
         ? '${summary.price.toStringAsFixed(0)} CDF'
         : null;
 
@@ -261,19 +271,21 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: AppTheme.success.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(Icons.check_circle_rounded, size: 14, color: AppTheme.success),
-                          SizedBox(width: 4),
+                        children: [
+                          const Icon(Icons.check_circle_rounded,
+                              size: 14, color: AppTheme.success),
+                          const SizedBox(width: 4),
                           Text(
-                            'ACHETÉ',
-                            style: TextStyle(
+                            estPersonnel ? 'ACQUIS À VIE' : 'ACHETÉ',
+                            style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: AppTheme.success,
@@ -322,7 +334,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                   child: ElevatedButton.icon(
                     onPressed: () => _openPurchasedSummary(summary),
                     icon: const Icon(Icons.visibility_rounded, size: 17),
-                    label: const Text('Consulter', style: TextStyle(fontSize: 13)),
+                    label:
+                        const Text('Consulter', style: TextStyle(fontSize: 13)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primaryBlue,
                       foregroundColor: Colors.white,
@@ -438,7 +451,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     final items = state.items.where(extraFilter).toList();
 
     if (items.isEmpty) {
-      return _buildEmptyState(icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle);
+      return _buildEmptyState(
+          icon: emptyIcon, title: emptyTitle, subtitle: emptySubtitle);
     }
 
     // Un élément supplémentaire en fin de liste : footer indicateur visuel.
@@ -456,7 +470,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
             child: Center(
               child: state.isLoadingMore
                   ? const SizedBox(
-                      width: 26, height: 26,
+                      width: 26,
+                      height: 26,
                       child: CircularProgressIndicator(strokeWidth: 3),
                     )
                   : const Text(
@@ -473,20 +488,20 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
 
   Widget _buildPaymentHistoryCard(dynamic purchase) {
     final theme = Theme.of(context);
-    
+
     final status = _getPropertySafely(purchase, 'status', 'pending');
     final amount = _getAmountSafely(purchase);
     final rawSummaryTitle = _getPropertySafely(purchase, 'summary_title', '');
     final serviceName = _getPropertySafely(purchase, 'service_name', '');
-    final summaryTitle = rawSummaryTitle.isNotEmpty 
-        ? rawSummaryTitle 
-        : serviceName.isNotEmpty 
-            ? 'Abonnement: $serviceName' 
+    final summaryTitle = rawSummaryTitle.isNotEmpty
+        ? rawSummaryTitle
+        : serviceName.isNotEmpty
+            ? 'Abonnement: $serviceName'
             : 'Paiement';
     final createdAt = _getPropertySafely(purchase, 'created_at', '');
     final paymentMethod = _getPropertySafely(purchase, 'payment_method', '');
     final transactionId = _getPropertySafely(purchase, 'transaction_id', '');
-    
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12, left: 20, right: 20),
       padding: const EdgeInsets.all(16),
@@ -501,7 +516,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: _getStatusColor(status).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(20),
@@ -525,9 +541,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
               ),
             ],
           ),
-          
           const SizedBox(height: 12),
-          
           Text(
             summaryTitle,
             style: theme.textTheme.titleSmall?.copyWith(
@@ -537,38 +551,46 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          
           const SizedBox(height: 10),
-          
           Row(
             children: [
-              Icon(Icons.calendar_today_rounded, size: 13, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+              Icon(Icons.calendar_today_rounded,
+                  size: 13,
+                  color: theme.colorScheme.onSurface.withOpacity(0.7)),
               const SizedBox(width: 4),
               Text(
                 'Payé le ${_formatDate(createdAt)}',
-                style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.7), fontSize: 12),
+                style: TextStyle(
+                    color: theme.colorScheme.onSurface.withOpacity(0.7),
+                    fontSize: 12),
               ),
             ],
           ),
-          
           const SizedBox(height: 4),
-          
           Row(
             children: [
-              Icon(Icons.payment_rounded, size: 13, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+              Icon(Icons.payment_rounded,
+                  size: 13,
+                  color: theme.colorScheme.onSurface.withOpacity(0.7)),
               const SizedBox(width: 4),
               Text(
                 _getPaymentMethodText(paymentMethod),
-                style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.7), fontSize: 12),
+                style: TextStyle(
+                    color: theme.colorScheme.onSurface.withOpacity(0.7),
+                    fontSize: 12),
               ),
               if (transactionId.isNotEmpty) ...[
                 const SizedBox(width: 16),
-                Icon(Icons.receipt_rounded, size: 13, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                Icon(Icons.receipt_rounded,
+                    size: 13,
+                    color: theme.colorScheme.onSurface.withOpacity(0.7)),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
                     'ID: $transactionId',
-                    style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.7), fontSize: 12),
+                    style: TextStyle(
+                        color: theme.colorScheme.onSurface.withOpacity(0.7),
+                        fontSize: 12),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -589,8 +611,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
         return obj[key]?.toString() ?? defaultValue;
       }
       // Si c'est un objet avec des propriétés
-      final value = obj.runtimeType.toString().contains('Purchase') 
-          ? _getPurchaseProperty(obj, key) 
+      final value = obj.runtimeType.toString().contains('Purchase')
+          ? _getPurchaseProperty(obj, key)
           : null;
       return value?.toString() ?? defaultValue;
     } catch (e) {
@@ -686,7 +708,7 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
 
   String _formatDate(String? dateString) {
     if (dateString == null) return 'Date inconnue';
-    
+
     try {
       final date = DateTime.parse(dateString);
       return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
@@ -718,7 +740,10 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
             const SizedBox(height: 20),
             Text(
               title,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+              style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary),
             ),
             const SizedBox(height: 8),
             Text(
@@ -746,12 +771,19 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
                 color: AppTheme.error.withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.error_outline_rounded, size: 36, color: AppTheme.error),
+              child: const Icon(Icons.error_outline_rounded,
+                  size: 36, color: AppTheme.error),
             ),
             const SizedBox(height: 20),
-            const Text('Erreur de chargement', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+            const Text('Erreur de chargement',
+                style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary)),
             const SizedBox(height: 8),
-            Text(error, style: const TextStyle(color: AppTheme.textLight, fontSize: 13), textAlign: TextAlign.center),
+            Text(error,
+                style: const TextStyle(color: AppTheme.textLight, fontSize: 13),
+                textAlign: TextAlign.center),
             const SizedBox(height: 20),
             ElevatedButton(
               // Les deux onglets rafraîchissent les deux listes : simple et sûr

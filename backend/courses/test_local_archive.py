@@ -209,3 +209,22 @@ class ConfirmLocalArchiveTests(TestCase):
     def test_filtre_cours_non_numerique_refuse(self):
         r = self.client.get('/api/summaries/?course=local-abc')
         self.assertEqual(r.status_code, 400)
+
+    def test_resumes_achetes_incluent_personnels_du_compte_uniquement(self):
+        self.summary.is_validated = False
+        self.summary.save(update_fields=['is_validated'])
+        r = self.client.get('/api/summaries/achetes/')
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        items = data if isinstance(data, list) else data.get('results', [])
+        ids = [x['id'] for x in items]
+        self.assertIn(self.summary.id, ids)
+        # Un autre compte ne voit pas le résumé personnel.
+        autre = User.objects.create_user(username='autre_ach', password='x')
+        UserProfile.objects.create(user=autre, groupe='ETUDIANT')
+        c = APIClient(); c.force_authenticate(user=autre)
+        r2 = c.get('/api/summaries/achetes/')
+        self.assertEqual(r2.status_code, 200)
+        data2 = r2.json()
+        items2 = data2 if isinstance(data2, list) else data2.get('results', [])
+        self.assertNotIn(self.summary.id, [x['id'] for x in items2])

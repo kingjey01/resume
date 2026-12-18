@@ -1,3 +1,5 @@
+import 'package:resume_plus_clean/services/personal_content_store.dart';
+import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/utils/unique_append.dart';
@@ -49,7 +51,8 @@ enum PurchasedListSource { achetes, purchases }
 
 /// Notifier paginé : `refresh()` recharge la page 1, `loadMore()` ajoute
 /// la page suivante (appelé automatiquement au défilement).
-class PurchasedSummariesNotifier extends StateNotifier<PurchasedSummariesState> {
+class PurchasedSummariesNotifier
+    extends StateNotifier<PurchasedSummariesState> {
   PurchasedSummariesNotifier({required this.source})
       : super(const PurchasedSummariesState());
 
@@ -63,6 +66,27 @@ class PurchasedSummariesNotifier extends StateNotifier<PurchasedSummariesState> 
   int _generation = 0;
 
   String get search => _search;
+
+  Future<List<dynamic>> _resumesPersonnelsLocaux() async {
+    if (source != PurchasedListSource.achetes) return [];
+    final owner = AccountScope.currentOwnerId;
+    if (owner == null) return [];
+    try {
+      final locaux = await PersonalContentStore.listSummaries();
+      if (AccountScope.currentOwnerId != owner) return [];
+      final q = _search.trim().toLowerCase();
+      return locaux
+          .where((s) =>
+              q.isEmpty ||
+              s.title.toLowerCase().contains(q) ||
+              s.content.toLowerCase().contains(q))
+          .map(
+              (s) => {...s.toJson(), 'scope': 'personal', 'is_purchased': true})
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
 
   Future<PurchasesPage> _fetch(int page) async {
     return switch (source) {
@@ -101,12 +125,33 @@ class PurchasedSummariesNotifier extends StateNotifier<PurchasedSummariesState> 
     final generation = ++_generation;
     _page = 1;
     state = state.copyWith(isLoading: true, clearError: true);
+    final owner = AccountScope.currentOwnerId;
+    final locaux = await _resumesPersonnelsLocaux();
     try {
       final page = await _fetch(1);
-      if (!mounted || generation != _generation) return;
-      state = PurchasedSummariesState(items: page.items, count: page.count);
+      if (!mounted ||
+          generation != _generation ||
+          AccountScope.currentOwnerId != owner) return;
+      // « Résumé acheté » = résumés personnels générés (acquis à vie) +
+      // éventuels achats individuels historiques, dédoublonnés.
+      final idsServeur =
+          page.items.whereType<Map>().map((e) => e['id']).toSet();
+      final fusion = [
+        ...locaux,
+        ...page.items.where((e) => e is! Map || !idsServeur.contains(e['id'])),
+      ];
+      final idsFusion = fusion.whereType<Map>().map((e) => e['id']).toSet();
+      state = PurchasedSummariesState(
+          items: fusion,
+          count: page.count + idsFusion.length - idsServeur.length);
     } catch (e) {
-      if (!mounted || generation != _generation) return;
+      if (!mounted ||
+          generation != _generation ||
+          AccountScope.currentOwnerId != owner) return;
+      if (locaux.isNotEmpty) {
+        state = PurchasedSummariesState(items: locaux, count: locaux.length);
+        return;
+      }
       state = state.copyWith(
           isLoading: false, error: 'Impossible de charger la liste: $e');
     }
@@ -143,7 +188,8 @@ class PurchasedSummariesNotifier extends StateNotifier<PurchasedSummariesState> 
 final purchasedSummariesProvider =
     StateNotifierProvider<PurchasedSummariesNotifier, PurchasedSummariesState>(
   (ref) {
-    final notifier = PurchasedSummariesNotifier(source: PurchasedListSource.achetes);
+    final notifier =
+        PurchasedSummariesNotifier(source: PurchasedListSource.achetes);
     Future.microtask(notifier.refresh); // chargement initial page 1
     return notifier;
   },
@@ -154,7 +200,8 @@ final purchasedSummariesProvider =
 final purchaseHistoryProvider =
     StateNotifierProvider<PurchasedSummariesNotifier, PurchasedSummariesState>(
   (ref) {
-    final notifier = PurchasedSummariesNotifier(source: PurchasedListSource.purchases);
+    final notifier =
+        PurchasedSummariesNotifier(source: PurchasedListSource.purchases);
     Future.microtask(notifier.refresh); // chargement initial page 1
     return notifier;
   },

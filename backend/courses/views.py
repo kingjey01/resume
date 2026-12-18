@@ -729,13 +729,21 @@ class SummaryAchetesView(SummaryPurchasedIdsMixin, generics.ListAPIView):
             summary__isnull=False
         ).values_list('summary_id', flat=True)
         
-        # Retourner uniquement ces résumés, avec les relations préchargées
+        # Résumés du catalogue achetés individuellement (ancien système,
+        # conservé) + résumés personnels générés par ce compte : un résumé
+        # personnel généré avec un forfait/des heures valides reste acquis à
+        # vie, sans achat individuel ni condition de solde.
+        achats_partages = Q(
+            id__in=purchased_summary_ids,
+            course__scope='shared',
+            course__is_archived=False,
+        )
+        personnels = Q(
+            course__scope='personal',
+            course__owner=user,
+        ) & (Q(author_user=user) | Q(author_user__isnull=True))
         return _summaries_optimises(
-            Summary.objects.filter(
-                id__in=purchased_summary_ids,
-                course__scope='shared',
-                course__is_archived=False,
-            )
+            Summary.objects.filter(achats_partages | personnels)
         )
 
 
