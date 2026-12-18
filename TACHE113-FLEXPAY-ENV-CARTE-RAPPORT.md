@@ -51,3 +51,14 @@ fournisseur, l'initiation renvoie 202 « vérification en cours » sans
   le bon domaine, puis `code=0 orderNumber=… url_present=True` Pour carte.
 - Vérifier avec le vrai jeton que `apicheck.flexpaie.com` authentifie
   correctement (réponse code/transaction) sans exposer le token.
+
+## Déploiement 1.1.88 (2026-12-18)
+
+- Backend : `hours_views.py`, `flexpay_integration.py` (logs `[FlexPay][init]`
+  sans secret) copiés ; `backend/.env` production : URL FlexPay remplacée par
+  `https://corporateapi.flexpay.cd/api/rest/v1/paymentService` (1 remplacement,
+  clés/token inchangés).
+- Valeurs effectives vérifiées : `api_url=corporateapi.flexpay.cd`,
+  `check_url=apicheck.flexpaie.com`, `token_present=True`.
+- WSGI rechargé, `/api/health/` 200 ; worker Celery redémarré (1 node online).
+- PWA **1.1.88+138** live (`version.json` vérifié, accueil 200).
