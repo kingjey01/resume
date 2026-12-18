@@ -86,3 +86,11 @@ Date : 2026-12-18
   bancaire » (hors cadeau), redirection vers la page FlexPay sécurisée puis
   écran de suivi centralisé ; `ApiService.initiateSubscriptionPayment` transmet
   `payment_method`. Flutter 185/185 OK.
+
+## Déploiement 1.1.86 (2026-12-18)
+
+- Backend : `payments/flexpay_integration.py` (abonnements carte `type=2`,
+  `payment_url`, vérification avant activation) copié ; WSGI rechargé,
+  `/api/health/` 200 ; aucune migration ni redémarrage Celery requis.
+- PWA **1.1.86+136** live (`version.json` vérifié, accueil 200) avec l'option
+  carte pour les abonnements dans Paramètres → Abonnement.
