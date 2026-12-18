@@ -1,3 +1,4 @@
+import 'package:resume_plus_clean/utils/profile_picture_url.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
@@ -97,11 +98,7 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
         }[rawRole] ??
         rawRole;
     final rawPicture = _userProfile!['profile']?['profile_picture'];
-    final profilePicture = rawPicture != null && rawPicture.isNotEmpty
-        ? (rawPicture.startsWith('http')
-            ? rawPicture
-            : '${ApiService.baseUrl.replaceAll('/api', '')}$rawPicture')
-        : null;
+    final profilePicture = resolveProfilePictureUrl(rawPicture);
     final firstName = _userProfile!['first_name'] ?? '';
     final lastName = _userProfile!['last_name'] ?? '';
     final displayName = firstName.isNotEmpty || lastName.isNotEmpty

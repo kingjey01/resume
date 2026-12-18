@@ -16,6 +16,35 @@ class UserProfileSerializer(serializers.ModelSerializer):
     trial = serializers.SerializerMethodField()
     referral_code = serializers.CharField(source='public_id', read_only=True)
     referred_by_code = serializers.SerializerMethodField()
+    profile_picture = serializers.SerializerMethodField()
+
+    def get_profile_picture(self, obj):
+        """URL absolue de la photo, toujours en HTTPS pour les clients PWA.
+
+        Sans cela, derrière le reverse proxy Apache, `build_absolute_uri`
+        pouvait renvoyer `http://...` : le navigateur en HTTPS bloquait l'image
+        (contenu mixte) sans aucune erreur visible, et la photo semblait
+        avoir disparu."""
+        if not obj.profile_picture:
+            return None
+        try:
+            url = obj.profile_picture.url
+        except Exception:
+            return None
+        request = self.context.get('request')
+        if request is None:
+            return url
+        try:
+            absolue = request.build_absolute_uri(url)
+        except Exception:
+            absolue = url
+        if absolue.startswith('http://'):
+            from django.conf import settings as _settings
+            host_prod = 'resumecours.gestionhospitaliare.site' in absolue
+            if (not _settings.DEBUG or host_prod or
+                    request.META.get('HTTP_X_FORWARDED_PROTO') == 'https'):
+                absolue = 'https://' + absolue[len('http://'):]
+        return absolue
 
     def get_referred_by_code(self, obj):
         parrain = obj.referred_by

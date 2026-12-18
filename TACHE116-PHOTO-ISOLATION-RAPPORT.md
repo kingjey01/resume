@@ -61,3 +61,20 @@
 - Backend : `users/views.py` (URL absolue photo, validation, logs, conservation)
   copié ; WSGI rechargé, `/api/health/` 200 ; aucune migration ni Celery.
 - PWA **1.1.92+142** live (`version.json` vérifié, accueil 200).
+
+## Cause réelle photo « disparue » (2026-12-18 soir)
+
+Les logs montrent que l'upload réussissait bien (200, fichiers créés dans
+`media/profile_pictures/`). Le sérialiseur renvoyait une URL **absolue en
+`http://`** derrière le reverse proxy Apache ; l'application PWA servie en
+HTTPS bloquait l'image comme contenu mixte, **sans message d'erreur ni log**,
+et la photo semblait disparue.
+
+Corrections :
+- Backend `UserProfileSerializer.profile_picture` : champ SérializerMethodField
+  qui renvoie une URL absolue **HTTPS** (site de production / DEBUG=false /
+  X-Forwarded-Proto: https) ou relative en dernier recours.
+- Flutter `lib/utils/profile_picture_url.dart` : `resolveProfilePictureUrl`
+  force `https://`, convertit les URL relatives `/media/...` en URL complète
+  HTTPS, utilisé dans Modifier le profil et Paramètres → Profil.
+- Test photo backend OK ; Flutter de test complet à vérifier ci-dessous.

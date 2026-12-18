@@ -1,3 +1,4 @@
+import 'package:resume_plus_clean/utils/profile_picture_url.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -75,11 +76,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final groupe = profile['groupe']?.toString().toUpperCase() ?? 'ETUDIANT';
       _isFieldsLocked = groupe == 'ETUDIANT' || groupe == 'CP';
       final rawPic = profile['profile_picture'];
-      if (rawPic != null && rawPic.isNotEmpty) {
-        _currentProfileImageUrl = rawPic.startsWith('http')
-            ? rawPic
-            : '${ApiService.baseUrl.replaceAll('/api', '')}$rawPic';
-      }
+      _currentProfileImageUrl = resolveProfilePictureUrl(rawPic);
     }
   }
 
