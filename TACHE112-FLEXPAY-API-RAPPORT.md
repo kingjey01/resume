@@ -51,3 +51,14 @@ Date : 2026-12-18
   ajouté).
 - Vérifier en conditions réelles avec les identifiants de production (aucune
   clé modifiée) que les URLs répondent correctement avec le jeton.
+
+## Ajout paiement par carte côté Flutter (1.1.85)
+
+- `HourCreditsScreen` : le dialogue d'achat propose le choix **Mobile Money**
+  (numéro requis) ou **Carte bancaire** (pas de numéro ; ouverture de la page
+  de paiement sécurisée FlexPay via `url_launcher`, puis écran de suivi
+  centralisé). `ApiService.purchaseHourPack` transmet `payment_method` et
+  n'envoie le numéro que pour Mobile Money.
+- Le forfait n'est crédité qu'après vérification serveur (callback + Check
+  Transaction), comme pour Mobile Money.
+- Flutter : 185/185 tests OK.

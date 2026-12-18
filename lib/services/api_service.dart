@@ -1581,10 +1581,12 @@ class ApiService {
     return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
-  Future<Map<String, dynamic>> purchaseHourPack(
-      int packId, String phoneNumber) async {
-    final r = await _dio.post('/hour-packs/$packId/purchase/',
-        data: {'phone_number': phoneNumber});
+  Future<Map<String, dynamic>> purchaseHourPack(int packId, String phoneNumber,
+      {String paymentMethod = 'mobile_money'}) async {
+    final r = await _dio.post('/hour-packs/$packId/purchase/', data: {
+      'payment_method': paymentMethod,
+      if (paymentMethod == 'mobile_money') 'phone_number': phoneNumber,
+    });
     return Map<String, dynamic>.from(r.data as Map);
   }
 

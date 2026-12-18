@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/features/purchases/screens/payment_status_screen.dart';
@@ -82,37 +83,94 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
 
   Future<void> _acheter(Map<String, dynamic> pack) async {
     final phoneCtrl = TextEditingController();
-    final phone = await showDialog<String>(
+    final choix = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Acheter ${pack['nom']}'),
-        content: TextField(
-          controller: phoneCtrl,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: 'Numéro Mobile Money',
-            hintText: '0996816806',
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Annuler')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, phoneCtrl.text.trim()),
-            child: const Text('Payer'),
-          ),
-        ],
-      ),
+      builder: (ctx) {
+        var mode = 'mobile_money';
+        return StatefulBuilder(builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: Text('Acheter ${pack['nom']}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Moyen de paiement',
+                    style: TextStyle(fontSize: 12.5)),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                        value: 'mobile_money',
+                        icon: Icon(Icons.phone_android_rounded, size: 18),
+                        label: Text('Mobile Money')),
+                    ButtonSegment(
+                        value: 'card',
+                        icon: Icon(Icons.credit_card_rounded, size: 18),
+                        label: Text('Carte')),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (v) =>
+                      setDialogState(() => mode = v.first),
+                ),
+                const SizedBox(height: 12),
+                if (mode == 'mobile_money')
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Numéro Mobile Money',
+                      hintText: '0996816806',
+                    ),
+                  )
+                else
+                  const Text(
+                    'Vous serez redirigé vers la page de paiement sécurisée '
+                    'FlexPay pour saisir votre carte bancaire.',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Annuler')),
+              ElevatedButton(
+                onPressed: () {
+                  if (mode == 'mobile_money' && phoneCtrl.text.trim().isEmpty) {
+                    return;
+                  }
+                  Navigator.pop(ctx, {
+                    'method': mode,
+                    'phone':
+                        mode == 'mobile_money' ? phoneCtrl.text.trim() : '',
+                  });
+                },
+                child: Text(mode == 'card' ? 'Payer par carte' : 'Payer'),
+              ),
+            ],
+          );
+        });
+      },
     );
-    if (phone == null || phone.isEmpty) return;
+    if (choix == null) return;
+    final methode = choix['method'] ?? 'mobile_money';
+    final phone = choix['phone'] ?? '';
     final packId = pack['id'] as int;
     setState(() => _busyPackId = packId);
     try {
-      final r = await _api.purchaseHourPack(packId, phone);
+      final r =
+          await _api.purchaseHourPack(packId, phone, paymentMethod: methode);
       if (!mounted) return;
       final ref = (r['transaction_id'] ?? '').toString();
       final statut = (r['status'] ?? '').toString();
+      final paymentUrl = (r['payment_url'] ?? '').toString();
+      if (methode == 'card' && paymentUrl.isNotEmpty) {
+        try {
+          await launchUrl(Uri.parse(paymentUrl),
+              mode: LaunchMode.externalApplication);
+        } catch (_) {}
+      }
+      if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => PaymentStatusScreen(
