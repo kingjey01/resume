@@ -48,3 +48,11 @@ Date : 2026-12-18
   Résumé, Résumé acheté ; solde 0/expiration → consultation toujours possible ;
   nouvelle génération bloquée sans crédit ; reconnexion/rafraîchissement →
   résumés présents ; second compte → aucune donnée du premier.
+
+## Déploiement 1.1.91 (2026-12-18)
+
+- Backend : `courses/views.py` (`/summaries/achetes/` inclut les résumés
+  personnels du compte) copié ; WSGI rechargé, `/api/health/` 200 ; aucune
+  migration ni redémarrage Celery.
+- PWA **1.1.91+141** live (`version.json` vérifié, accueil 200) — inclut aussi
+  le renforcement de l'isolation des sessions (1.1.90).
