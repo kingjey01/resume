@@ -5,7 +5,6 @@ import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/services/auto_login_service.dart';
 import 'package:resume_plus_clean/services/otp_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
-import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/models/user.dart';
 import 'package:resume_plus_clean/services/fcm_service.dart';
 import 'package:resume_plus_clean/services/badge_service.dart';
@@ -221,7 +220,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         // navigation, sans attendre un aller-retour réseau.
         try {
           if (result['user'] is Map) {
-            await AccountScope.bind(User.fromJson(
+            await ref.read(authProvider.notifier).loginAs(User.fromJson(
                 Map<String, dynamic>.from(result['user'] as Map)));
           }
         } catch (_) {}

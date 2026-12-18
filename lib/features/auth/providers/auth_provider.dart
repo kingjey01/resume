@@ -8,6 +8,7 @@ import 'package:resume_plus_clean/services/account_scope.dart';
 import 'package:resume_plus_clean/services/notification_service.dart';
 import 'package:resume_plus_clean/services/fcm_service.dart';
 import 'package:resume_plus_clean/services/badge_service.dart';
+import 'package:resume_plus_clean/services/token_utils.dart';
 
 // Fournisseur pour le repository d'authentification
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -86,6 +87,9 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   // `state.isLoading` : l'état initial est `loading`, donc s'appuyer dessus
   // empêchait le tout premier chargement (cf. _loadCurrentUser).
   bool _isLoadingUser = false;
+  // Génération de session : toute opération async capturée sous une
+  // génération obsolète (ancien compte) est ignorée à son retour.
+  int _generation = 0;
 
   AuthNotifier(
     this._authRepository,
@@ -119,7 +123,28 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   /// simple perte de connexion renvoie l'utilisateur vers téléphone + OTP.
   Future<User?> _resolveCurrentUser() async {
     try {
+      String? tokenAvant;
+      String? tokenApres;
+      try {
+        tokenAvant = await _storageService.accessToken;
+      } catch (_) {}
+      final ownerAttendu = ownerIdFromJwt(tokenAvant);
       final user = await _authRepository.getCurrentUser();
+      // Le jeton a changé pendant la requête (changement de compte) : ce
+      // résultat appartient à une ancienne session, on l'ignore.
+      try {
+        tokenApres = await _storageService.accessToken;
+      } catch (_) {
+        tokenApres = tokenAvant;
+      }
+      if (tokenApres != tokenAvant) return null;
+      if (ownerAttendu != null &&
+          user != null &&
+          user.id.toString() != ownerAttendu) {
+        debugPrint(
+            '⚠️ [Auth] Profil ${user.id} ≠ jeton $ownerAttendu — ignoré');
+        return null;
+      }
 
       if (user == null) {
         // Plus aucun token, ou session rejetée : on s'assure qu'il ne reste
@@ -135,7 +160,14 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       final cached = await _storageService.getCachedUserProfile();
       if (cached != null) {
         try {
-          return User.fromJson(cached);
+          final u = User.fromJson(cached);
+          String? token;
+          try {
+            token = await _storageService.accessToken;
+          } catch (_) {}
+          final attendu = ownerIdFromJwt(token);
+          if (attendu != null && u.id.toString() != attendu) return null;
+          return u;
         } catch (parseError) {
           debugPrint('⚠️ [Auth] Profil en cache illisible : $parseError');
         }
@@ -146,20 +178,16 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   }
 
   Future<void> _loadCurrentUser() async {
-    // Garde anti-concurrence sur un booléen DÉDIÉ, et non sur `state.isLoading`.
-    // L'état initial de ce notifier EST `loading` : l'ancien
-    // `if (state.isLoading) return;` renvoyait donc immédiatement au démarrage
-    // et le profil n'était jamais restauré depuis le stockage — l'app restait
-    // bloquée en `loading` jusqu'à un rafraîchissement manuel.
     if (_isLoadingUser) return;
     _isLoadingUser = true;
-
+    final generation = ++_generation;
     state = const AsyncValue.loading();
 
     try {
-      // Ne lève jamais : renvoie null si la session est réellement perdue.
       final user = await _resolveCurrentUser();
+      if (generation != _generation) return; // session remplacée entre-temps
       await AccountScope.bind(user);
+      if (generation != _generation) return;
       NotificationService().resetUnread();
       state = AsyncValue.data(user);
     } finally {
@@ -167,8 +195,23 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     }
   }
 
+  /// Connexion explicite (OTP) : fixe immédiatement le compte actif à partir
+  /// de l'identité authentifiée reçue du serveur, invalide toute session
+  /// précédente et les caches de jetons de tous les ApiService.
+  Future<void> loginAs(User user) async {
+    ++_generation;
+    _isLoadingUser = false;
+    ApiService.invalidateAllSessionCaches();
+    await AccountScope.bind(user);
+    NotificationService().resetUnread();
+    state = AsyncValue.data(user);
+  }
+
   Future<void> logout() async {
     try {
+      ++_generation;
+      _isLoadingUser = false;
+      NotificationService().stopPolling();
       await AccountScope.clear();
       NotificationService().resetUnread();
       // Ne pas afficher l'état de chargement pour éviter les clignotements inutiles
@@ -219,11 +262,11 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   }
 
   Future<void> refreshUser() async {
-    // Passe par _resolveCurrentUser : un échec réseau ne met plus l'état en
-    // erreur (ce qui équivalait à « non authentifié » chez les consommateurs,
-    // juste après l'OTP notamment) — on retombe sur le profil en cache.
+    final generation = ++_generation;
     final user = await _resolveCurrentUser();
+    if (generation != _generation) return; // réponse d'une ancienne session
     await AccountScope.bind(user);
+    if (generation != _generation) return;
     NotificationService().resetUnread();
     state = AsyncValue.data(user);
   }
@@ -238,11 +281,11 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   ///
   /// Renvoie true si le profil a bien été rechargé.
   Future<bool> refreshCurrentUser() async {
-    // _resolveCurrentUser ne lève jamais et retombe sur le profil en cache :
-    // hors-ligne, l'état précédent est donc conservé plutôt que vidé.
+    final generation = _generation;
     final user = await _resolveCurrentUser();
-    if (user == null) return false;
+    if (user == null || generation != _generation) return false;
     await AccountScope.bind(user);
+    if (generation != _generation) return false;
     NotificationService().resetUnread();
     state = AsyncValue.data(user);
     return true;

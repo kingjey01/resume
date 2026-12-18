@@ -32,6 +32,7 @@ import 'package:resume_plus_clean/providers/purchase_badge_provider.dart';
 import 'package:resume_plus_clean/features/subscriptions/providers/subscription_provider.dart';
 import 'package:resume_plus_clean/features/subscriptions/providers/service_provider.dart';
 import 'package:resume_plus_clean/features/exercises/providers/personalized_exercise_provider.dart';
+import 'package:resume_plus_clean/features/summaries/providers/summary_feed_provider.dart';
 import 'package:resume_plus_clean/services/web_viewport_sync_stub.dart'
     if (dart.library.js_interop) 'package:resume_plus_clean/services/web_viewport_sync_web.dart'
     as web_viewport_sync;
@@ -124,6 +125,7 @@ class MyApp extends ConsumerWidget {
         // Vider la session API en mémoire (token + caches universités/filières)
         ref.read(apiServiceProvider).clearSession();
         ref.invalidate(recentSummariesProvider);
+        ref.invalidate(summaryFeedProvider);
         ref.invalidate(validatedSummariesBadgeProvider);
         ref.invalidate(createdSummariesBadgeProvider);
         ref.invalidate(unreadCountProvider);

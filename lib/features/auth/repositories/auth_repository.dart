@@ -3,6 +3,7 @@ import 'package:resume_plus_clean/exceptions/api_exception.dart';
 import 'package:resume_plus_clean/models/user.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/services/token_utils.dart';
 import 'package:dio/dio.dart';
 
 class AuthRepository {
@@ -12,8 +13,8 @@ class AuthRepository {
   AuthRepository({
     ApiService? apiService,
     StorageService? storageService,
-  }) : _apiService = apiService ?? ApiService(),
-       _storageService = storageService ?? StorageService();
+  })  : _apiService = apiService ?? ApiService(),
+        _storageService = storageService ?? StorageService();
 
   /// Récupère l'utilisateur actuellement connecté
   ///
@@ -29,14 +30,25 @@ class AuthRepository {
     try {
       final tokens = await _storageService.readTokens();
       if (tokens['access'] == null) return null;
+      final tokenAvant = tokens['access'];
+      final ownerAttendu = ownerIdFromJwt(tokenAvant);
 
       final userProfile = await _apiService.getUserProfile();
-
-      // Mémoriser le profil : il permet de rouvrir l'espace personnel hors-ligne
-      // (cf. AuthNotifier._resolveCurrentUser).
+      String? tokenApres;
+      try {
+        tokenApres = await _storageService.accessToken;
+      } catch (_) {
+        tokenApres = tokenAvant;
+      }
+      final user = User.fromJson(userProfile);
+      // Ne jamais mettre en cache le profil d'un autre compte si le jeton a
+      // changé pendant la requête, ni si l'identité ne correspond pas au jeton.
+      if (tokenApres != tokenAvant) return null;
+      if (ownerAttendu != null && user.id.toString() != ownerAttendu) {
+        return null;
+      }
       await _storageService.cacheUserProfile(userProfile);
-
-      return User.fromJson(userProfile);
+      return user;
     } on DioException catch (e) {
       // Seul un 401 prouve que la session est morte.
       if (e.response?.statusCode == 401) {
@@ -80,7 +92,8 @@ class AuthRepository {
 
   Future<User> updateProfile(Map<String, dynamic> profileData) async {
     try {
-      final response = await _apiService.put('/auth/profile/', data: profileData);
+      final response =
+          await _apiService.put('/auth/profile/', data: profileData);
       return User.fromJson(response.data);
     } catch (e) {
       throw Exception('Profile update failed: $e');

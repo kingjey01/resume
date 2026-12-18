@@ -60,6 +60,15 @@ class ApiService {
   Completer<String?>? _refreshCompleter;
   String? _currentAccessToken;
   String? _currentRefreshToken;
+  int _cachedTokenGeneration = -1;
+  static int _sessionGeneration = 0;
+
+  /// Invalide le cache de jeton de TOUTES les instances ApiService
+  /// (changement de compte / déconnexion) : aucune requête ne doit continuer
+  /// avec le jeton ou l'identité du compte précédent.
+  static void invalidateAllSessionCaches() {
+    _sessionGeneration++;
+  }
 
   // Cache avec expiration (10 minutes)
   static const Duration _cacheExpiration = Duration(minutes: 10);
@@ -137,6 +146,7 @@ class ApiService {
   void clearSession() {
     _currentAccessToken = null;
     _currentRefreshToken = null;
+    _cachedTokenGeneration = -1;
     _refreshCompleter = null;
     _cachedUniversites = null;
     _cachedFilieresByUniversite.clear();
@@ -246,10 +256,11 @@ class ApiService {
 
     if (!isPublicEndpoint) {
       String? token = _currentAccessToken;
-      if (token == null) {
+      if (token == null || _cachedTokenGeneration != _sessionGeneration) {
         try {
           token = await _storageService.accessToken;
           _currentAccessToken = token;
+          _cachedTokenGeneration = _sessionGeneration;
           debugPrint('🔑 [API] Token récupéré: ${token != null ? "✅" : "❌"}');
         } catch (e) {
           AppLogger.error('Erreur storage dans _onRequest', e);
@@ -361,6 +372,7 @@ class ApiService {
       if (response.statusCode == 200) {
         final newAccessToken = response.data['access'];
         _currentAccessToken = newAccessToken;
+        _cachedTokenGeneration = _sessionGeneration;
         await _storageService.saveAccessToken(newAccessToken);
         // Rotation du refresh token : le backend (ROTATE_REFRESH_TOKENS +
         // BLACKLIST_AFTER_ROTATION) renvoie un NOUVEAU refresh token et
