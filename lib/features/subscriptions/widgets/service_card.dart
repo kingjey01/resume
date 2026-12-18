@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/purchases/widgets/apple_purchase_button.dart';
 import 'package:resume_plus_clean/models/service.dart';
@@ -238,6 +239,7 @@ class ServiceCard extends ConsumerWidget {
         PaymentMethod.availableMethods.first; // Mobile Money par défaut
     PaymentDetails? _paymentDetails;
     bool _isProcessing = false;
+    bool _payByCard = false;
     String _paymentCurrency = service.currency;
 
     final _cardNumberController = TextEditingController();
@@ -441,6 +443,19 @@ class ServiceCard extends ConsumerWidget {
                         );
                       }).toList(),
 
+                      if (!recipient.isGift) ...[
+                        const SizedBox(height: 8),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _payByCard,
+                          onChanged: (v) =>
+                              setState(() => _payByCard = v == true),
+                          title: const Text('Payer par carte bancaire'),
+                          subtitle: const Text(
+                              'Redirection vers la page sécurisée FlexPay'),
+                          controlAffinity: ListTileControlAffinity.leading,
+                        ),
+                      ],
                       // Formulaire de paiement
                       if (_selectedPaymentMethod != null) ...[
                         const SizedBox(height: 16),
@@ -498,6 +513,7 @@ class ServiceCard extends ConsumerWidget {
                     ? null
                     : () async {
                         final isGift = recipient.isGift;
+                        final payByCard = _payByCard && !isGift;
                         final phoneNumber = isGift
                             ? recipient.payerPhone.trim()
                             : (_paymentDetails?.details['phoneNumber'] ?? '');
@@ -511,7 +527,7 @@ class ServiceCard extends ConsumerWidget {
                         if (formKey.currentState!.validate() &&
                             _selectedPaymentMethod != null &&
                             (isGift || _paymentDetails != null) &&
-                            phoneNumber.isNotEmpty) {
+                            (phoneNumber.isNotEmpty || payByCard)) {
                           setState(() {
                             _isProcessing = true;
                           });
@@ -522,10 +538,12 @@ class ServiceCard extends ConsumerWidget {
                             // Log des données envoyées (sans exposer les numéros complets)
                             final paymentData = {
                               'service_id': service.id,
-                              'phone_number': phoneNumber,
+                              if (phoneNumber.isNotEmpty)
+                                'phone_number': phoneNumber,
                               'payment_currency': _paymentCurrency,
-                              'payment_method':
-                                  _selectedPaymentMethod!.typeString,
+                              'payment_method': payByCard
+                                  ? 'card'
+                                  : _selectedPaymentMethod!.typeString,
                               if (isGift)
                                 'beneficiary_phone':
                                     recipient.beneficiaryPhone.trim(),
@@ -564,6 +582,15 @@ class ServiceCard extends ConsumerWidget {
                                       service.prix.toStringAsFixed(0);
                               final currency =
                                   responseData['currency']?.toString() ?? 'CDF';
+                              final paymentUrl =
+                                  (responseData['payment_url'] ?? '')
+                                      .toString();
+                              if (payByCard && paymentUrl.isNotEmpty) {
+                                try {
+                                  await launchUrl(Uri.parse(paymentUrl),
+                                      mode: LaunchMode.externalApplication);
+                                } catch (_) {}
+                              }
 
                               if (context.mounted) {
                                 Navigator.of(context).pop(); // fermer le dialog

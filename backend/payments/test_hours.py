@@ -1,3 +1,9 @@
+import sys
+try:
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+except Exception:
+    pass
 """Crédits d'heures : forfaits, portefeuille, barème, parrainage, cache."""
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
@@ -18,7 +24,8 @@ from payments.hours import (
     forfaits_actifs, get_wallet,
 )
 from payments.models import (
-    HourCreditTransaction, HourPack, HourWallet, Purchase, ReferralConfig,
+    Abonnement, HourCreditTransaction, HourPack, HourWallet, Purchase,
+    ReferralConfig, Service,
 )
 from payments.trials import configuration_essai
 from users.models import UserProfile
@@ -234,6 +241,39 @@ class HourCreditsTests(TestCase):
         self.assertEqual(p.payment_method, 'card')
         self.assertEqual(p.provider_order_number, 'CARD-1')
         self.assertEqual(get_wallet(self.user).available_seconds, 0)
+
+    @override_settings(DEBUG=False, FLEXPAY_API_TOKEN='jeton-test',
+                       FLEXPAY_CHECK_URL='')
+    @patch('payments.flexpay_integration.requests.post')
+    def test_abonnement_par_carte(self, mock_post):
+        service = Service.objects.create(
+            nom='Abo carte', description='', type='premium', price=1000,
+            currency='CDF', duree_mois=1, allow_summary_generation=True,
+            quota_resumes_mensuel=5)
+        r = MagicMock()
+        r.status_code = 200
+        r.raise_for_status.return_value = None
+        r.json.return_value = {
+            'code': 0, 'message': 'ok', 'orderNumber': 'SUB-CARD-1',
+            'url': 'https://paiement.flexpay.cd/card/SUB-CARD-1'}
+        mock_post.return_value = r
+        self.client.force_authenticate(user=self.user)
+        rep = self.client.post('/api/initiate-subscription-payment/', {
+            'service_id': service.id, 'payment_method': 'card',
+        }, format='json')
+        self.assertEqual(rep.status_code, 200, rep.data)
+        self.assertEqual(rep.data['payment_url'],
+                         'https://paiement.flexpay.cd/card/SUB-CARD-1')
+        import json as _json
+        payload = _json.loads(mock_post.call_args.kwargs['data'])
+        self.assertEqual(payload['type'], '2')
+        self.assertIn('approve_url', payload)
+        self.assertNotIn('phone', payload)
+        achat = Purchase.objects.filter(service=service).first()
+        self.assertEqual(achat.payment_method, 'card')
+        self.assertEqual(achat.provider_order_number, 'SUB-CARD-1')
+        self.assertEqual(achat.status, 'pending')
+        self.assertEqual(Abonnement.objects.filter(service=service).count(), 0)
 
     @patch('payments.hours_views.requests.post')
     def test_timeout_fournisseur_garde_paiement_en_attente(self, mock_post):

@@ -2060,12 +2060,14 @@ class ApiService {
     int serviceId,
     String phoneNumber, {
     String? beneficiaryPhone,
+    String paymentMethod = 'mobile_money',
   }) async {
     try {
       final response =
           await _dio.post('/initiate-subscription-payment/', data: {
         'service_id': serviceId,
-        'phone_number': phoneNumber,
+        if (phoneNumber.isNotEmpty) 'phone_number': phoneNumber,
+        'payment_method': paymentMethod,
         if (beneficiaryPhone != null && beneficiaryPhone.isNotEmpty)
           'beneficiary_phone': beneficiaryPhone,
       });

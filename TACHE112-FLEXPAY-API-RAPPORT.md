@@ -74,3 +74,15 @@ Date : 2026-12-18
 - Worker Celery redémarré (nouveau PID, `inspect ping` : 1 node online).
 - PWA **1.1.85+135** live (`version.json` vérifié, accueil 200) avec choix
   Mobile Money / Carte bancaire pour les forfaits d'heures.
+
+## Paiement par carte des abonnements (1.1.86)
+
+- Backend `_process_subscription_payment` : `payment_method: 'card'` accepté
+  (numéro non requis), `type=2`, `approve_url`/`cancel_url`/`decline_url`,
+  `orderNumber` et réponse enregistrés, `payment_url` retourné, abonnement
+  créé uniquement après vérification callback/Check API. Test
+  `test_abonnement_par_carte` ajouté.
+- Flutter `ServiceCard` (Paramètres → Abonnement) : case « Payer par carte
+  bancaire » (hors cadeau), redirection vers la page FlexPay sécurisée puis
+  écran de suivi centralisé ; `ApiService.initiateSubscriptionPayment` transmet
+  `payment_method`. Flutter 185/185 OK.

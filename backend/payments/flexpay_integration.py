@@ -104,25 +104,29 @@ def _process_subscription_payment(user, data):
 
         service_id = data.get('service_id')
         phone_number_raw = data.get('phone_number')
+        payment_method = str(data.get('payment_method') or 'mobile_money').lower()
+        if payment_method not in ('mobile_money', 'card'):
+            payment_method = 'mobile_money'
+        is_card = payment_method == 'card'
 
         print(f"🔍 service_id: {service_id}")
-        print(f"📱 phone_number: {phone_number_raw}")
+        print(f"📱 phone_number présent: {bool(phone_number_raw)}")
 
         if not service_id:
             print("❌ ID du service manquant")
             return Response({'error': 'ID du service requis'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if not phone_number_raw:
-            print("❌ Numéro de téléphone manquant")
-            return Response({'error': 'Numéro de téléphone requis'}, status=status.HTTP_400_BAD_REQUEST)
-
-        # VALIDATION CÔTÉ SERVEUR : numéro du payeur.
-        payer_phone = normaliser_numero_paiement(phone_number_raw)
-        if not payer_phone:
-            return Response(
-                {'error': 'Numéro du payeur invalide.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        payer_phone = ''
+        if not is_card:
+            if not phone_number_raw:
+                print("❌ Numéro de téléphone manquant")
+                return Response({'error': 'Numéro de téléphone requis'}, status=status.HTTP_400_BAD_REQUEST)
+            payer_phone = normaliser_numero_paiement(phone_number_raw)
+            if not payer_phone:
+                return Response(
+                    {'error': 'Numéro du payeur invalide.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         try:
             service = Service.objects.get(id=service_id, is_active=True)
@@ -177,11 +181,12 @@ def _process_subscription_payment(user, data):
                 )
 
         # Format attendu par FlexPay (243XXXXXXXXX).
-        phone_number = f"243{payer_phone[1:]}"
+        phone_number = f"243{payer_phone[1:]}" if payer_phone else ''
         print(f"📱 Numéro payeur normalisé: {payer_phone} → {phone_number}")
 
         # Générer une référence unique
-        reference = f"{get_random_string(8)}{phone_number}"
+        reference = (f"{get_random_string(12)}" if is_card
+                     else f"{get_random_string(8)}{phone_number}")
         print(f"🔗 Référence générée: {reference}")
 
         # Devise de paiement et conversion administrable (FC/USD).
@@ -199,7 +204,7 @@ def _process_subscription_payment(user, data):
             taux if payment_currency != service.currency else None)
 
         # ===== MODE SIMULATION (DEBUG) =====
-        if settings.DEBUG:
+        if settings.DEBUG and not is_card:
             print(f"🧪 Mode simulation activé pour {service.nom}")
             paiement = Purchase.objects.create(
                 user=beneficiaire,
@@ -284,14 +289,23 @@ def _process_subscription_payment(user, data):
             callback_url = "https://resumecours.gestionhospitaliare.site/api/flexpay-callback/"
 
         flexpay_data = {
-            "merchant": "DJANGO",
-            "type": "1",
-            "phone": phone_number,
+            "merchant": getattr(settings, 'FLEXPAY_MERCHANT', 'DJANGO'),
+            "type": "2" if is_card else "1",
             "reference": reference,
             "amount": str(service.price),
             "currency": service.currency,
             "callback_url": callback_url,
         }
+        if is_card:
+            retour = getattr(settings, 'FLEXPAY_CARD_RETURN_URL',
+                             'https://app.muhtasari.com/#/paiement')
+            flexpay_data.update({
+                'approve_url': f'{retour}/approuve',
+                'cancel_url': f'{retour}/annule',
+                'decline_url': f'{retour}/refuse',
+            })
+        else:
+            flexpay_data['phone'] = phone_number
 
         print(f"📤 Données FlexPay: {flexpay_data}")
 
@@ -331,7 +345,7 @@ def _process_subscription_payment(user, data):
                     service_amount=service.price,
                     payment_currency=payment_currency,
                     exchange_rate=exchange_rate,
-                    payment_method='mobile_money',
+                    payment_method=payment_method,
                     status='pending',
                     transaction_id=reference,
                     provider_order_number=(
@@ -341,7 +355,7 @@ def _process_subscription_payment(user, data):
                 )
                 print(f"💳 Paiement créé: ID {paiement.id}")
 
-                return Response({
+                reponse_sub = {
                     'success': True,
                     'message': jsonRes.get("message", "Paiement initié"),
                     'reference': reference,
@@ -352,7 +366,12 @@ def _process_subscription_payment(user, data):
                     'service_currency': service.currency,
                     'exchange_rate': str(taux) if exchange_rate else None,
                     'service': service.nom,
-                    'debug': {
+                    'payment_method': payment_method,
+                }
+                url_carte = jsonRes.get('url') or jsonRes.get('paymentUrl')
+                if is_card and url_carte:
+                    reponse_sub['payment_url'] = url_carte
+                return Response({**reponse_sub, 'debug': {
                         'mode': 'production',
                         'service_id': service_id,
                         'service_name': service.nom,
