@@ -55,3 +55,9 @@
   `ProfilePicturePersistenceTest` (upload photo → relecture `/auth/user/`
   identique → mise à jour d'un autre champ → photo conservée).
 - Flutter : **187/187 OK**, analyse sans erreur.
+
+## Déploiement 1.1.92 (2026-12-18)
+
+- Backend : `users/views.py` (URL absolue photo, validation, logs, conservation)
+  copié ; WSGI rechargé, `/api/health/` 200 ; aucune migration ni Celery.
+- PWA **1.1.92+142** live (`version.json` vérifié, accueil 200).
