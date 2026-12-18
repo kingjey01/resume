@@ -62,3 +62,15 @@ Date : 2026-12-18
 - Le forfait n'est crédité qu'après vérification serveur (callback + Check
   Transaction), comme pour Mobile Money.
 - Flutter : 185/185 tests OK.
+
+## Déploiement 1.1.85 (2026-12-18)
+
+- Backend : `flexpay_integration.py`, `flexpay_reconciliation.py`,
+  `hours_views.py`, `models.py` copiés ; `backend/settings.py` production :
+  valeurs par défaut URL init `corporateapi.flexpay.cd` et
+  `FLEXPAY_CHECK_URL` `apicheck.flexpaie.com` (clés/token inchangés).
+- Migration `payments.0021_purchase_card_method` appliquée ; WSGI rechargé,
+  `/api/health/` 200.
+- Worker Celery redémarré (nouveau PID, `inspect ping` : 1 node online).
+- PWA **1.1.85+135** live (`version.json` vérifié, accueil 200) avec choix
+  Mobile Money / Carte bancaire pour les forfaits d'heures.
