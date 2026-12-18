@@ -40,6 +40,42 @@ def normaliser_numero_paiement(value):
     return None
 
 
+def normaliser_numero_flexpay(value):
+    """Normalise un numéro congolais vers le format FlexPay international.
+
+    Accepte : `0996816806`, `996816806`, `243996816806`,
+    `+243996816806`, `00243996816806`, avec espaces, tirets, points ou
+    parenthèses (`+243 996 816 806`, `0996-816-806`).
+    Retourne `243XXXXXXXXX` (12 chiffres) ou `None` si le numéro est invalide.
+    La validation et la transformation sont faites AVANT tout appel FlexPay.
+    """
+    import re as _re
+    raw = str(value or '').strip()
+    if not raw:
+        return None
+    # Retirer espaces, tirets, points, parenthèses
+    nettoye = _re.sub(r'[\s\-\.\(\)]', '', raw)
+    if nettoye.startswith('+'):
+        nettoye = nettoye[1:]
+    if nettoye.startswith('00'):
+        nettoye = nettoye[2:]
+    if not nettoye.isdigit():
+        return None
+    if nettoye.startswith('243') and len(nettoye) == 12:
+        international = nettoye
+    elif len(nettoye) == 10 and nettoye.startswith('0'):
+        international = '243' + nettoye[1:]
+    elif len(nettoye) == 9:
+        international = '243' + nettoye
+    else:
+        return None
+    # Après 243 : 9 chiffres commençant par 8 ou 9 (plages mobiles RDC)
+    if not (len(international) == 12 and international.startswith('243')
+            and international[3] in ('8', '9')):
+        return None
+    return international
+
+
 def masquer_numero(numero):
     """Masque un numéro pour l'affichage (`09****456`)."""
     if not numero or len(numero) < 6:

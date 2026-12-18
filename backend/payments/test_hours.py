@@ -278,6 +278,38 @@ class HourCreditsTests(TestCase):
         self.assertEqual(achat.status, 'pending')
         self.assertEqual(Abonnement.objects.filter(service=service).count(), 0)
 
+
+    @patch('payments.hours_views.requests.post')
+    def test_formats_numero_mobile_money_acceptes(self, mock_post):
+        from payments.beneficiary import normaliser_numero_flexpay
+        for saisi in ['0996816806', '996816806', '243996816806',
+                      '+243996816806', '+243 996 816 806', '0996-816-806',
+                      '00243996816806', ' (099) 681.6806 ']:
+            self.assertEqual(normaliser_numero_flexpay(saisi),
+                             '243996816806', saisi)
+        for invalide in ['', '12345', '099681680', '2430996816806',
+                         'abcdefghij', '0731234567']:
+            self.assertIsNone(normaliser_numero_flexpay(invalide), invalide)
+
+        reponse = MagicMock()
+        reponse.status_code = 200
+        reponse.raise_for_status.return_value = None
+        reponse.json.return_value = {'code': 0, 'orderNumber': 'ORD-TEL'}
+        mock_post.return_value = reponse
+        r = self.client.post(
+            f'/api/hour-packs/{self.p3h.id}/purchase/',
+            {'phone_number': '+243 996 816 806'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(mock_post.call_args.kwargs['json']['phone'],
+                         '243996816806')
+
+        mock_post.reset_mock()
+        r2 = self.client.post(
+            f'/api/hour-packs/{self.p3h.id}/purchase/',
+            {'phone_number': '12345'}, format='json')
+        self.assertEqual(r2.status_code, 400)
+        mock_post.assert_not_called()
+
     @patch('payments.hours_views.requests.post')
     def test_timeout_fournisseur_garde_paiement_en_attente(self, mock_post):
         import requests as _rq

@@ -17,6 +17,7 @@ from .models import Service, Abonnement, Purchase
 from .serializers import AbonnementSerializer
 from .beneficiary import (
     BeneficiaryError,
+    normaliser_numero_flexpay,
     normaliser_numero_paiement,
     resoudre_beneficiaire,
 )
@@ -117,16 +118,19 @@ def _process_subscription_payment(user, data):
             return Response({'error': 'ID du service requis'}, status=status.HTTP_400_BAD_REQUEST)
 
         payer_phone = ''
+        phone_number = ''
         if not is_card:
             if not phone_number_raw:
                 print("❌ Numéro de téléphone manquant")
                 return Response({'error': 'Numéro de téléphone requis'}, status=status.HTTP_400_BAD_REQUEST)
-            payer_phone = normaliser_numero_paiement(phone_number_raw)
-            if not payer_phone:
+            phone_number = normaliser_numero_flexpay(phone_number_raw) or ''
+            if not phone_number:
                 return Response(
-                    {'error': 'Numéro du payeur invalide.'},
+                    {'error': 'Numéro du payeur invalide. Formats acceptés : '
+                              '0996816806, 996816806, 243996816806, +243996816806.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+            payer_phone = '0' + phone_number[3:]
 
         try:
             service = Service.objects.get(id=service_id, is_active=True)
@@ -181,8 +185,7 @@ def _process_subscription_payment(user, data):
                 )
 
         # Format attendu par FlexPay (243XXXXXXXXX).
-        phone_number = f"243{payer_phone[1:]}" if payer_phone else ''
-        print(f"📱 Numéro payeur normalisé: {payer_phone} → {phone_number}")
+        print(f"📱 Numéro payeur normalisé FlexPay: {phone_number}")
 
         # Générer une référence unique
         reference = (f"{get_random_string(12)}" if is_card

@@ -77,3 +77,15 @@ fournisseur, l'initiation renvoie 202 « vérification en cours » sans
   petit écran. Rappel : la carte n'est disponible que dans la version 1.1.85+
   (fermer complètement la PWA / mettre à jour l'APK pour la voir).
 - Tests backend `test_hours` : 14/14 OK ; Flutter 185/185 OK.
+
+## Normalisation complète des numéros FlexPay (2026-12-18)
+
+- Nouveau `normaliser_numero_flexpay` (`payments/beneficiary.py`) :
+  accepte `0996816806`, `996816806`, `243996816806`, `+243996816806`,
+  `00243996816806`, avec espaces/tirets/points/parenthèses ; transforme en
+  `243XXXXXXXXX` (12 chiffres, mobile 8/9) ou refuse avant tout appel.
+- Utilisé par l'achat des forfaits d'heures **et** l'initiation d'abonnement :
+  validation/transformation côté serveur avant FlexPay ; numéro invalide →
+  400 avec formats acceptés, aucune requête réseau envoyée.
+- Tests : 60/60 OK (formats valides, invalides, payload `243996816806`,
+  numéro invalide → 400 sans appel FlexPay).

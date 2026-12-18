@@ -90,22 +90,18 @@ def purchase_hour_pack_view(request, pack_id):
         status='pending', transaction_id=reference,
     )
     try:
-        from .flexpay_integration import (
-            _flexpay_configuration, normaliser_numero_paiement,
-        )
+        from .flexpay_integration import _flexpay_configuration
+        from .beneficiary import normaliser_numero_flexpay
     except Exception:
         _flexpay_configuration = None
-        normaliser_numero_paiement = lambda x: x
-    phone_norm = normaliser_numero_paiement(phone) or phone
+        normaliser_numero_flexpay = lambda x: None
+    phone_norm = ''
     if payment_method == 'mobile_money':
-        if phone_norm.startswith('0') and len(phone_norm) == 10:
-            phone_norm = '243' + phone_norm[1:]
-        elif phone_norm.startswith('+'):
-            phone_norm = phone_norm[1:]
-        if not (phone_norm.startswith('243') and len(phone_norm) == 12
-                and phone_norm.isdigit()):
+        phone_norm = normaliser_numero_flexpay(phone) or ''
+        if not phone_norm:
             return Response({
-                'error': 'Numéro de téléphone invalide (format attendu : 0996816806).'
+                'error': 'Numéro de téléphone invalide. Formats acceptés : '
+                         '0996816806, 996816806, 243996816806, +243996816806.'
             }, status=400)
     url_token = _flexpay_configuration() if _flexpay_configuration else (None, None)
     url, token = url_token if isinstance(url_token, tuple) else (None, None)
