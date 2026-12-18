@@ -38,7 +38,7 @@ def _flexpay_configuration():
     url = getattr(
         settings,
         'FLEXPAY_API_URL',
-        'https://backend.flexpay.cd/api/rest/v1/paymentService',
+        'https://corporateapi.flexpay.cd/api/rest/v1/paymentService',
     )
     token = (getattr(settings, 'FLEXPAY_API_TOKEN', '') or '').strip()
     return url, token
@@ -274,7 +274,10 @@ def _process_subscription_payment(user, data):
 
         try:
             callback_urls = getattr(settings, 'URL_CALLBACK', ['https://resumecours.gestionhospitaliare.site'])
-            callback_url = f"{callback_urls[0]}/api/flexpay-callback/"
+            cb_host = ('https://resumecours.gestionhospitaliare.site'
+                       if 'https://resumecours.gestionhospitaliare.site' in callback_urls
+                       else callback_urls[0])
+            callback_url = f"{cb_host}/api/flexpay-callback/"
             print(f"🔗 URL de callback: {callback_url}")
         except Exception as e:
             print(f"⚠️ Erreur configuration URL_CALLBACK: {e}")
@@ -287,7 +290,7 @@ def _process_subscription_payment(user, data):
             "reference": reference,
             "amount": str(service.price),
             "currency": service.currency,
-            "callbackUrl": callback_url,
+            "callback_url": callback_url,
         }
 
         print(f"📤 Données FlexPay: {flexpay_data}")
@@ -308,8 +311,15 @@ def _process_subscription_payment(user, data):
             print(f"✅ Réponse FlexPay status: {response.status_code}")
             jsonRes = response.json()
             print(f"📄 Réponse FlexPay: {jsonRes}")
+            logger_fp = __import__('logging').getLogger(__name__)
+            logger_fp.info(
+                '[FlexPay][init] ref=%s type=1 amount=%s currency=%s '
+                'endpoint=%s code=%s message=%s orderNumber=%s',
+                reference, montant_paye, payment_currency, url,
+                jsonRes.get('code'), jsonRes.get('message'),
+                jsonRes.get('orderNumber'))
 
-            if jsonRes.get("code") == "0":
+            if str(jsonRes.get("code")) == "0":
                 paiement = Purchase.objects.create(
                     user=beneficiaire,
                     payer=user,
@@ -327,6 +337,7 @@ def _process_subscription_payment(user, data):
                     provider_order_number=(
                         jsonRes.get('orderNumber') or None
                     ),
+                    provider_last_response=jsonRes,
                 )
                 print(f"💳 Paiement créé: ID {paiement.id}")
 
@@ -505,6 +516,13 @@ def _process_summary_purchase(user, data, summary):
 
             jsonRes = response.json()
             print(f"📄 Réponse FlexPay: {jsonRes}")
+            logger_fp = __import__('logging').getLogger(__name__)
+            logger_fp.info(
+                '[FlexPay][init] ref=%s type=1 amount=%s currency=%s '
+                'endpoint=%s code=%s message=%s orderNumber=%s',
+                reference, montant_paye, payment_currency, url,
+                jsonRes.get('code'), jsonRes.get('message'),
+                jsonRes.get('orderNumber'))
 
             if jsonRes.get('code') == '0':
                 paiement = Purchase.objects.create(
@@ -520,6 +538,7 @@ def _process_summary_purchase(user, data, summary):
                     provider_order_number=(
                         jsonRes.get('orderNumber') or None
                     ),
+                    provider_last_response=jsonRes,
                 )
                 print(f"💳 Achat créé en attente: ID {paiement.id}")
                 return Response({
@@ -679,65 +698,55 @@ def flexpay_callback(request):
         print(f"🔍 Référence transaction: {reference}")
 
         if code == "0":
-            print("✅ Paiement réussi - Traitement en cours...")
-            # Paiement réussi.
-            #
-            # Idempotence : la ligne est verrouillée et le statut 'pending'
-            # fait office de verrou logique. Deux callbacks simultanés pour la
-            # même référence ne peuvent pas créditer deux fois ; un callback
-            # répété sur une transaction déjà complétée répond « succès »
-            # (le fournisseur ne doit pas réessayer indéfiniment).
+            print("✅ Callback FlexPay reçu - vérification obligatoire...")
+            from .flexpay_reconciliation import verifier_purchase_flexpay
+            import logging as _logging
+            _log = _logging.getLogger(__name__)
             try:
-                with transaction.atomic():
-                    purchase = (
-                        Purchase.objects.select_for_update()
-                        .select_related('user', 'service', 'summary')
-                        .get(transaction_id=reference, status='pending')
-                    )
-                    print(f"🎯 Achat trouvé: ID {purchase.id}, Bénéficiaire: {purchase.user.username}")
+                purchase = Purchase.objects.filter(
+                    transaction_id=reference).first()
+                if purchase is None:
+                    return JsonResponse({'msg': 'Paiement non trouvé', 'id': '0'})
+                order_cb = data.get('orderNumber') or data.get('order_number')
+                if order_cb and not purchase.provider_order_number:
+                    purchase.provider_order_number = str(order_cb)
+                    purchase.save(update_fields=['provider_order_number'])
+                infos_cb = {
+                    k: data.get(k) for k in (
+                        'code', 'reference', 'provider_reference',
+                        'orderNumber', 'amount', 'amountCustomer', 'phone',
+                        'currency', 'createdAt', 'channel')
+                    if k in data
+                }
+                achat_existant = (purchase.provider_last_response or {})
+                if not isinstance(achat_existant, dict):
+                    achat_existant = {}
+                achat_existant['callback'] = infos_cb
+                purchase.provider_last_response = achat_existant
+                purchase.save(update_fields=['provider_last_response'])
+                _log.info(
+                    '[FlexPay][callback] ref=%s order=%s code=%s amount=%s '
+                    'currency=%s purchase=%s',
+                    reference, purchase.provider_order_number, code,
+                    data.get('amount'), data.get('currency'), purchase.id)
 
-                    purchase.status = 'completed'
-                    purchase.completed_at = timezone.now()
-                    # Tâche 78 : le callback clôt aussi la réconciliation ;
-                    # une vérification planifiée ne doit plus interroger
-                    # FlexPay pour cette ligne.
-                    purchase.last_checked_at = purchase.completed_at
-                    purchase.next_check_at = None
-                    purchase.needs_review = False
-                    purchase.reconciliation_note = (
-                        'Confirmé par callback FlexPay.'
-                    )
-                    purchase.save(update_fields=[
-                        'status', 'completed_at', 'last_checked_at',
-                        'next_check_at', 'needs_review',
-                        'reconciliation_note',
-                    ])
-
-                    print(f"💰 Achat {purchase.id} marqué comme complété")
-
-                    if purchase.hour_pack_id:
-                        from .hours import crediter_forfait_purchase
-                        crediter_forfait_purchase(purchase)
-                    abonnement = _activer_abonnement_apres_paiement(purchase)
-                    if abonnement:
-                        print(f"✅ Abonnement créé: ID {abonnement.id}, Bénéficiaire: {abonnement.user.username}")
-                    elif purchase.service and not purchase.summary:
-                        print("⚠️ Abonnement actif déjà existant, non recréé")
-                    elif purchase.summary:
-                        print(f"📚 Résumé attribué à {purchase.user.username}: {purchase.summary.titre}")
-
-                response_data = {'msg': 'Paiement confirmé avec succès', 'id': '1'}
-                print(f"📤 Réponse envoyée: {response_data}")
-                return JsonResponse(response_data)
-
-            except Purchase.DoesNotExist:
-                # Callback répété : la transaction est déjà complétée.
-                if Purchase.objects.filter(
-                    transaction_id=reference, status='completed'
-                ).exists():
+                if purchase.status == 'completed':
                     return JsonResponse({'msg': 'Paiement déjà confirmé', 'id': '1'})
-                print(f"❌ Achat non trouvé pour la référence: {reference}")
-                return JsonResponse({'msg': 'Paiement non trouvé', 'id': '0'})
+                if purchase.status in ('failed', 'refunded'):
+                    return JsonResponse({'msg': 'Transaction déjà terminée', 'id': '1'})
+                resultat = verifier_purchase_flexpay(purchase.id)
+                _log.info(
+                    '[FlexPay][callback] verification purchase=%s result=%s',
+                    purchase.id, resultat)
+                if resultat == 'completed':
+                    return JsonResponse({'msg': 'Paiement confirmé avec succès', 'id': '1'})
+                return JsonResponse({
+                    'msg': 'Notification reçue, vérification en cours',
+                    'id': '1' if resultat != 'failed' else '0'})
+            except Exception as e:
+                _log.warning('[FlexPay][callback] erreur ref=%s type=%s',
+                             reference, type(e).__name__)
+                return JsonResponse({'msg': 'Notification reçue', 'id': '1'})
 
         else:
             print(f"❌ Paiement échoué - Code: {code}")

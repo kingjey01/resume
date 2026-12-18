@@ -195,6 +195,46 @@ class HourCreditsTests(TestCase):
             self.assertEqual(p.price, 0)
 
 
+    @override_settings(FLEXPAY_CHECK_URL='')
+    def test_urls_officielles_flexpay(self):
+        from payments.flexpay_reconciliation import _url_check
+        from payments.flexpay_integration import _flexpay_configuration
+        url_init, _ = _flexpay_configuration()
+        self.assertEqual(
+            url_init,
+            'https://corporateapi.flexpay.cd/api/rest/v1/paymentService')
+        self.assertEqual(
+            _url_check('ORD 1'),
+            'https://apicheck.flexpaie.com/api/rest/v1/check/ORD%201')
+
+    @patch('payments.hours_views.requests.post')
+    def test_achat_carte_retourne_url_et_payload_officiel(self, mock_post):
+        reponse = MagicMock()
+        reponse.status_code = 200
+        reponse.raise_for_status.return_value = None
+        reponse.json.return_value = {
+            'code': 0, 'orderNumber': 'CARD-1',
+            'url': 'https://paiement.flexpay.cd/card/CARD-1'}
+        mock_post.return_value = reponse
+        self.client.force_authenticate(user=self.user)
+        r = self.client.post(
+            f'/api/hour-packs/{self.p3h.id}/purchase/',
+            {'payment_method': 'card'}, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data['payment_url'],
+                         'https://paiement.flexpay.cd/card/CARD-1')
+        payload = mock_post.call_args.kwargs['json']
+        self.assertEqual(payload['type'], '2')
+        self.assertIn('callback_url', payload)
+        self.assertIn('approve_url', payload)
+        self.assertIn('cancel_url', payload)
+        self.assertIn('decline_url', payload)
+        self.assertNotIn('phone', payload)
+        p = Purchase.objects.get(id=r.data['purchase_id'])
+        self.assertEqual(p.payment_method, 'card')
+        self.assertEqual(p.provider_order_number, 'CARD-1')
+        self.assertEqual(get_wallet(self.user).available_seconds, 0)
+
     @patch('payments.hours_views.requests.post')
     def test_timeout_fournisseur_garde_paiement_en_attente(self, mock_post):
         import requests as _rq

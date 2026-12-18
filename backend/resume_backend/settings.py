@@ -430,6 +430,10 @@ PERSONAL_AUDIO_PURGE_AFTER_PROCESSING = config(
 
 # Interrupteur global E2EE : désactivé par défaut jusqu'à activation validée.
 E2EE_ENABLED = config('E2EE_ENABLED', default=False, cast=bool)
+# Clé Ed25519 (seed base64 32 octets) qui authentifie le service sur le
+# canal IA éphémère. Si vide, une clé de développement est dérivée de SECRET_KEY ;
+# la production doit fournir une clé dédiée et la publier au client.
+E2EE_SERVICE_SIGNING_KEY = config('E2EE_SERVICE_SIGNING_KEY', default='')
 
 # ═══════════════════════════════════════════════════════════════════
 # MODE DE TEST GOOGLE PLAY (OTP fixe sans SMS)
@@ -527,9 +531,13 @@ if not hasattr(URL_CALLBACK, '__iter__') or len(URL_CALLBACK) == 0:
 # FlexPay — jeton lu depuis l'environnement, JAMAIS dans le dépôt.
 FLEXPAY_API_URL = config(
     'FLEXPAY_API_URL',
-    default='https://backend.flexpay.cd/api/rest/v1/paymentService',
+    default='https://corporateapi.flexpay.cd/api/rest/v1/paymentService',
 )
 FLEXPAY_API_TOKEN = config('FLEXPAY_API_TOKEN', default='')
+FLEXPAY_CHECK_URL = config(
+    'FLEXPAY_CHECK_URL',
+    default='https://apicheck.flexpaie.com/api/rest/v1/check/{order_number}',
+)
 
 # ========================================
 # APPLE IN-APP PURCHASE (tâche 71)

@@ -34,7 +34,7 @@ class FlexPayStatusError(Exception):
 def _configuration():
     url = (
         getattr(settings, 'FLEXPAY_API_URL', '') or
-        'https://backend.flexpay.cd/api/rest/v1/paymentService'
+        'https://corporateapi.flexpay.cd/api/rest/v1/paymentService'
     )
     token = (getattr(settings, 'FLEXPAY_API_TOKEN', '') or '').strip()
     return url, token
@@ -51,8 +51,8 @@ def _url_check(order_number):
     order = quote(str(order_number), safe='')
     if template:
         return template.format(order_number=order)
-    base = _configuration()[0].rsplit('/', 1)[0]
-    return f'{base}/check/{order}'
+    # Nouveau domaine officiel de vérification (distinct de l'API paiement).
+    return f'https://apicheck.flexpaie.com/api/rest/v1/check/{order}'
 
 
 def _champ(data, *noms):
@@ -188,6 +188,16 @@ def verifier_purchase_flexpay(purchase_id):
         return 'error'
 
     audit = _reponse_audit(data)
+    import logging as _logging
+    _log = _logging.getLogger(__name__)
+    _log.info(
+        '[FlexPay][check] purchase=%s order=%s url=%s http=%s code=%s status=%s',
+        purchase.id, purchase.provider_order_number,
+        _url_check(purchase.provider_order_number),
+        getattr(response, 'status_code', '?'),
+        _champ(data, 'code', 'Code'),
+        _champ((_champ(data, 'transaction', 'Transaction') or {}),
+               'status', 'Status'))
     code = str(_champ(data, 'code', 'Code') or '')
     # Attention : ne pas nommer cette variable `transaction`, qui masquerait
     # `django.db.transaction` utilisé plus bas pour le verrouillage.
@@ -216,6 +226,17 @@ def verifier_purchase_flexpay(purchase_id):
             _marquer_review(
                 purchase,
                 'Référence FlexPay différente de la transaction locale.',
+                reponse=audit,
+            )
+            return 'needs_review'
+
+        order_recu = str(_champ(transaction_flexpay, 'orderNumber',
+                                'OrderNumber', 'order_number') or '')
+        if (order_recu and purchase.provider_order_number and
+                order_recu != str(purchase.provider_order_number)):
+            _marquer_review(
+                purchase,
+                f'orderNumber FlexPay ({order_recu}) différent de la commande locale.',
                 reponse=audit,
             )
             return 'needs_review'
@@ -312,6 +333,34 @@ def verifier_purchase_flexpay(purchase_id):
                 'next_check_at', 'needs_review', 'reconciliation_note',
                 'provider_last_response',
             ])
+        return 'failed'
+
+    if statut_flexpay == '2':
+        _planifier(purchase, 'Paiement FlexPay en attente (statut 2).',
+                   reponse=audit)
+        return 'pending'
+    if statut_flexpay == '3':
+        _planifier(purchase, 'Remboursement FlexPay en cours (statut 3).',
+                   reponse=audit)
+        return 'pending'
+    if statut_flexpay in ('4', '5'):
+        with transaction.atomic():
+            locked = Purchase.objects.select_for_update().get(pk=purchase.pk)
+            if locked.status == 'completed':
+                return 'completed'
+            if locked.status == 'pending':
+                locked.status = 'refunded' if statut_flexpay == '4' else 'failed'
+                locked.last_checked_at = timezone.now()
+                locked.next_check_at = None
+                locked.needs_review = False
+                locked.reconciliation_note = (
+                    'Paiement remboursé (statut 4).' if statut_flexpay == '4'
+                    else 'Transaction annulée par le marchand (statut 5).')
+                locked.provider_last_response = audit
+                locked.save(update_fields=[
+                    'status', 'last_checked_at', 'next_check_at',
+                    'needs_review', 'reconciliation_note',
+                    'provider_last_response'])
         return 'failed'
 
     _planifier(

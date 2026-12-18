@@ -1,0 +1,53 @@
+# Mise à jour intégration FlexPay — nouvelles API officielles
+
+Date : 2026-12-18
+
+## Anciennes URL trouvées
+- Init : `https://backend.flexpay.cd/api/rest/v1/paymentService`
+  (`flexpay_integration.py`, `flexpay_reconciliation.py`, settings).
+- Vérification : construite sur la même base `/check/<order>` (ancien domaine).
+- Payload : champ `callbackUrl` ; pas de support carte bancaire.
+
+## Nouvelles URL (testées joignables depuis le VPS : 403 sans jeton / 200)
+- Init : `https://corporateapi.flexpay.cd/api/rest/v1/paymentService`
+- Vérification : `https://apicheck.flexpaie.com/api/rest/v1/check/{ORDER_NUMBER}`
+  (domaine distinct conservé ; `FLEXPAY_CHECK_URL` surcharge possible).
+- Clés, token et marchand (`FLEXPAY_API_TOKEN`, `FLEXPAY_MERCHANT`) inchangés,
+  jamais loggés ni exposés.
+
+## Fichiers modifiés
+- `payments/flexpay_integration.py` : URL par défaut, `callback_url`,
+  code `str(code)=='0'`, `provider_order_number` + `provider_last_response`
+  enregistrés, logs corrélés (endpoint/type/référence/montant/devise/code/
+  message/orderNumber/url carte, aucun secret), callback de succès qui
+  **vérifie maintenant via l'API Check** avant toute confirmation (idempotent).
+- `payments/flexpay_reconciliation.py` : nouvelle URL Check par défaut,
+  vérification `transaction.orderNumber` vs commande locale, gestion des
+  statuts `0` succès, `1` échec, `2` attente, `3` remboursement en cours
+  (attente, pas de crédit), `4` remboursé, `5` annulé marchand ; contraste
+  `code` vs `transaction.status` respecté ; logs sans secret.
+- `payments/hours_views.py` : payload officiel `callback_url`, `type=1`
+  Mobile Money (téléphone), `type=2` carte (`approve_url`, `cancel_url`,
+  `decline_url`, `payment_method: 'card'`), retour `payment_url` issue du champ
+  `url`, `orderNumber` enregistré, logs corrélés, code int/str géré.
+- `payments/models.py` + migration `0021_purchase_card_method` : choix
+  `card` pour `Purchase.payment_method`.
+- `resume_backend/settings.py` : nouvelles valeurs par défaut API/Check.
+
+## Non-régression & sécurité
+- Crédit forfait/abonnement uniquement après vérification (callback ou
+  réconciliation) ; idempotence conservée ; aucune livraison sur statut 2/3/4/5
+  ni si référence/orderNumber/montant/devise divergent (revue manuelle).
+
+## Tests
+- `test_hours` (URLs officielles + achat carte `type=2` avec URL retour et
+  `payment_url`), `payments.tests`, `tests_reconciliation`, `test_referrals`,
+  `test_timeout` : **48/48 OK**.
+- Tests de non-régression Flutter inchangés (aucune modification Flutter).
+
+## Points restants
+- L'écran Flutter d'achat propose Mobile Money ; le backend carte retourne
+  `payment_url` (redirection navigateur à brancher si un bouton carte est
+  ajouté).
+- Vérifier en conditions réelles avec les identifiants de production (aucune
+  clé modifiée) que les URLs répondent correctement avec le jeton.

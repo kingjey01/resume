@@ -6,6 +6,7 @@ Exécuter avec les settings de test (tâches Celery synchrones) :
 """
 
 import json
+from unittest.mock import patch, MagicMock
 import sys
 
 # Les callbacks FlexPay contiennent des emojis dans leurs logs. La console
@@ -268,15 +269,29 @@ class PayForAnotherStudentTest(TestCase):
             404,
         )
 
-    def test_callback_repete_n_attribue_qu_une_fois(self):
+    @override_settings(FLEXPAY_API_TOKEN='jeton-test', FLEXPAY_CHECK_URL='')
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_callback_repete_n_attribue_qu_une_fois(self, get):
+        reponse = MagicMock()
+        reponse.status_code = 200
+        reponse.raise_for_status.return_value = None
+        reponse.json.return_value = {
+            'code': '0',
+            'transaction': {
+                'reference': 'callback-t70', 'orderNumber': 'ORD-T70',
+                'status': '0', 'amount': '5000', 'currency': 'CDF',
+            },
+        }
+        get.return_value = reponse
         achat = Purchase.objects.create(
             user=self.beneficiaire, payer=self.payeur,
             service=self.service, amount=5000,
             payment_method='mobile_money', status='pending',
-            transaction_id='callback-t70',
+            transaction_id='callback-t70', provider_order_number='ORD-T70',
         )
 
-        payload = json.dumps({'code': '0', 'reference': achat.transaction_id})
+        payload = json.dumps({'code': '0', 'reference': achat.transaction_id,
+                              'orderNumber': 'ORD-T70'})
         first = self.client.post(
             '/api/flexpay-callback/', data=payload,
             content_type='application/json',

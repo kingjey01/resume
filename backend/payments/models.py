@@ -256,6 +256,7 @@ class Abonnement(models.Model):
 class Purchase(models.Model):
     PAYMENT_METHODS = [
         ('mobile_money', 'Mobile Money'),
+        ('card', 'Carte bancaire'),
         ('apple', 'Apple In-App Purchase'),
         #('card', 'Carte Bancaire'),
         #('points', 'Points'),

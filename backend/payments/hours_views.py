@@ -73,8 +73,11 @@ def purchase_hour_pack_view(request, pack_id):
     pack = HourPack.objects.filter(pk=pack_id, is_active=True).first()
     if pack is None:
         return Response({'error': "Forfait indisponible."}, status=400)
+    payment_method = str(request.data.get('payment_method') or 'mobile_money').lower()
+    if payment_method not in ('mobile_money', 'card'):
+        payment_method = 'mobile_money'
     phone = str(request.data.get('phone_number') or '').strip()
-    if not phone:
+    if payment_method == 'mobile_money' and not phone:
         return Response({'error': 'Numéro de téléphone requis.'}, status=400)
     # Le client ne peut imposer ni prix ni volume : seuls pack.* comptent.
     reference = str(uuid.uuid4())
@@ -83,7 +86,7 @@ def purchase_hour_pack_view(request, pack_id):
         hour_pack=pack, hour_pack_name=pack.nom,
         hour_pack_minutes=pack.minutes, hour_pack_seconds=pack.seconds,
         amount=pack.price, service_amount=pack.price,
-        payment_currency=pack.currency, payment_method='mobile_money',
+        payment_currency=pack.currency, payment_method=payment_method,
         status='pending', transaction_id=reference,
     )
     try:
@@ -106,29 +109,65 @@ def purchase_hour_pack_view(request, pack_id):
             'message': 'Paiement en attente de confirmation fournisseur.',
         }, status=201)
     try:
+        import logging as _logging
+        import time as _time
+        _log = _logging.getLogger(__name__)
         callbacks = getattr(settings, 'URL_CALLBACK', [])
         callback_host = ('https://resumecours.gestionhospitaliare.site' if 'https://resumecours.gestionhospitaliare.site' in callbacks else (callbacks[0] if callbacks else ''))
         callback_url = f"{callback_host}/api/flexpay-callback/" if callback_host else ''
+        retour = getattr(
+            settings, 'FLEXPAY_CARD_RETURN_URL',
+            'https://app.muhtasari.com/#/paiement')
         payload = {
-            'merchant': 'DJANGO', 'type': '1', 'phone': phone_norm,
+            'merchant': getattr(settings, 'FLEXPAY_MERCHANT', 'DJANGO'),
+            'type': '2' if payment_method == 'card' else '1',
             'reference': reference, 'amount': str(pack.price),
-            'currency': pack.currency, 'callbackUrl': callback_url,
+            'currency': pack.currency, 'callback_url': callback_url,
         }
+        if payment_method == 'card':
+            payload.update({
+                'approve_url': f'{retour}/approuve',
+                'cancel_url': f'{retour}/annule',
+                'decline_url': f'{retour}/refuse',
+            })
+        else:
+            payload['phone'] = phone_norm
+        debut = _time.time()
+        _log.info('[FlexPay][init] ref=%s endpoint=%s type=%s amount=%s currency=%s',
+                  reference, url, payload['type'], pack.price, pack.currency)
         resp = requests.post(
             url, headers={'Content-Type': 'application/json',
                           'Authorization': f'Bearer {token}'},
-            data=json.dumps(payload), timeout=15)
+            json=payload, timeout=15)
+        duree = round(_time.time() - debut, 3)
+        _log.info('[FlexPay][init] ref=%s http=%s duration=%ss',
+                  reference, resp.status_code, duree)
         resp.raise_for_status()
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError:
+            data = {'raw': resp.text[:300]}
+        _log.info(
+            '[FlexPay][init] ref=%s code=%s message=%s orderNumber=%s url_present=%s',
+            reference, data.get('code'), data.get('message'),
+            data.get('orderNumber'), bool(data.get('url')))
+        purchase.provider_last_response = data
         if str(data.get('code')) == '0':
             purchase.provider_order_number = data.get('orderNumber') or None
-            purchase.save(update_fields=['provider_order_number'])
-            return Response({
+            purchase.provider_last_response = data
+            purchase.save(update_fields=['provider_order_number',
+                                         'provider_last_response'])
+            payment_url = data.get('url') or data.get('paymentUrl')
+            reponse = {
                 'purchase_id': purchase.id, 'transaction_id': reference,
                 'order_number': purchase.provider_order_number,
                 'status': 'pending', 'amount': str(pack.price),
                 'currency': pack.currency, 'minutes': pack.minutes,
-            }, status=201)
+                'payment_method': payment_method,
+            }
+            if payment_method == 'card' and payment_url:
+                reponse['payment_url'] = payment_url
+            return Response(reponse, status=201)
         purchase.status = 'failed'
         purchase.provider_last_response = data
         purchase.save(update_fields=['status', 'provider_last_response'])

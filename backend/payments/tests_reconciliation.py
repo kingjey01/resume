@@ -331,9 +331,12 @@ class ReconciliationFlexPayTest(TestCase):
         self.assertEqual(reponse.json().get('id'), '1')
         self.assertEqual(Abonnement.objects.count(), 1)
 
-    def test_callback_de_succes_est_idempotent(self):
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_callback_de_succes_est_idempotent(self, get):
+        get.return_value = _reponse_flexpay()
         achat = self._achat()
-        charge = json.dumps({'code': '0', 'reference': 'REF-78'})
+        charge = json.dumps({'code': '0', 'reference': 'REF-78',
+                             'orderNumber': 'ORDER-78'})
 
         for _ in range(3):
             reponse = self.client.post(
