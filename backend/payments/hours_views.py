@@ -97,6 +97,16 @@ def purchase_hour_pack_view(request, pack_id):
         _flexpay_configuration = None
         normaliser_numero_paiement = lambda x: x
     phone_norm = normaliser_numero_paiement(phone) or phone
+    if payment_method == 'mobile_money':
+        if phone_norm.startswith('0') and len(phone_norm) == 10:
+            phone_norm = '243' + phone_norm[1:]
+        elif phone_norm.startswith('+'):
+            phone_norm = phone_norm[1:]
+        if not (phone_norm.startswith('243') and len(phone_norm) == 12
+                and phone_norm.isdigit()):
+            return Response({
+                'error': 'Numéro de téléphone invalide (format attendu : 0996816806).'
+            }, status=400)
     url_token = _flexpay_configuration() if _flexpay_configuration else (None, None)
     url, token = url_token if isinstance(url_token, tuple) else (None, None)
     if not token:
@@ -143,7 +153,7 @@ def purchase_hour_pack_view(request, pack_id):
               f'type={payload["type"]} method={payment_method} '
               f'amount={pack.price} currency={pack.currency} '
               f'token_present={bool(token)} keys={sorted(payload.keys())} '
-              f'callback_url={callback_url}', flush=True)
+              f'callback_url={callback_url} phone_len={len(phone_norm)} phone_intl={phone_norm.startswith("243")}', flush=True)
         resp = requests.post(
             url, headers={'Content-Type': 'application/json',
                           'Authorization': f'Bearer {token}'},

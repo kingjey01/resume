@@ -97,20 +97,31 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
                 const Text('Moyen de paiement',
                     style: TextStyle(fontSize: 12.5)),
                 const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                        value: 'mobile_money',
-                        icon: Icon(Icons.phone_android_rounded, size: 18),
-                        label: Text('Mobile Money')),
-                    ButtonSegment(
-                        value: 'card',
-                        icon: Icon(Icons.credit_card_rounded, size: 18),
-                        label: Text('Carte')),
-                  ],
-                  selected: {mode},
-                  onSelectionChanged: (v) =>
-                      setDialogState(() => mode = v.first),
+                ChoiceChip(
+                  label: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.phone_android_rounded, size: 18),
+                      SizedBox(width: 6),
+                      Text('Mobile Money'),
+                    ],
+                  ),
+                  selected: mode == 'mobile_money',
+                  onSelected: (_) =>
+                      setDialogState(() => mode = 'mobile_money'),
+                ),
+                const SizedBox(height: 8),
+                ChoiceChip(
+                  label: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.credit_card_rounded, size: 18),
+                      SizedBox(width: 6),
+                      Text('Carte bancaire'),
+                    ],
+                  ),
+                  selected: mode == 'card',
+                  onSelected: (_) => setDialogState(() => mode = 'card'),
                 ),
                 const SizedBox(height: 12),
                 if (mode == 'mobile_money')

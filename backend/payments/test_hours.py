@@ -96,6 +96,9 @@ class HourCreditsTests(TestCase):
         purchase = Purchase.objects.get(id=r.data['purchase_id'])
         self.assertEqual(purchase.amount, self.p3h.price)
         self.assertEqual(purchase.hour_pack_minutes, 180)
+        self.assertEqual(mock_post.call_args.kwargs['json']['phone'],
+                         '243996816806')
+        self.assertEqual(mock_post.call_args.kwargs['json']['type'], '1')
         self.assertEqual(purchase.status, 'pending')
         self.assertEqual(get_wallet(self.user).available_seconds, 0)
         purchase.status = 'completed'

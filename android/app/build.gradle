@@ -37,8 +37,8 @@ android {
         applicationId = "com.resumeplus.jeycode"
         minSdkVersion = flutter.minSdkVersion
         targetSdk = 36
-        versionCode = 138
-        versionName = "1.1.88"
+        versionCode = 139
+        versionName = "1.1.89"
         multiDexEnabled true
     }
 
