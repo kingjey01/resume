@@ -8,21 +8,25 @@ import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/features/purchases/screens/payment_status_screen.dart';
 import 'package:resume_plus_clean/features/purchases/widgets/payment_recipient_selector.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ExerciseSubscriptionScreen extends StatefulWidget {
   const ExerciseSubscriptionScreen({super.key});
 
   @override
-  State<ExerciseSubscriptionScreen> createState() => _ExerciseSubscriptionScreenState();
+  State<ExerciseSubscriptionScreen> createState() =>
+      _ExerciseSubscriptionScreenState();
 }
 
-class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen> {
+class _ExerciseSubscriptionScreenState
+    extends State<ExerciseSubscriptionScreen> {
   final ApiService _apiService = ApiService();
   final TextEditingController _phoneController = TextEditingController();
   final PaymentRecipientController _recipient = PaymentRecipientController();
 
   bool _isLoadingServices = true;
   bool _isProcessingPayment = false;
+  bool _payByCard = false;
 
   bool get _isApplePlatform => !kIsWeb && Platform.isIOS;
   List<dynamic> _services = [];
@@ -83,10 +87,10 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
     }
 
     final isGift = _recipient.isGift;
-    final phone = isGift
-        ? _recipient.payerPhone.trim()
-        : _phoneController.text.trim();
-    if (phone.isEmpty) {
+    final payByCard = _payByCard && !isGift;
+    final phone =
+        isGift ? _recipient.payerPhone.trim() : _phoneController.text.trim();
+    if (phone.isEmpty && !payByCard) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(isGift
@@ -111,8 +115,8 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
       final result = await _apiService.initiateSubscriptionPayment(
         serviceId,
         phone,
-        beneficiaryPhone:
-            isGift ? _recipient.beneficiaryPhone.trim() : null,
+        beneficiaryPhone: isGift ? _recipient.beneficiaryPhone.trim() : null,
+        paymentMethod: payByCard ? 'card' : 'mobile_money',
       );
 
       if (!mounted) return;
@@ -120,8 +124,17 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
       if (result['success'] == true) {
         final isSimulated = result['simulated'] == true;
         final reference = result['reference']?.toString() ?? '';
-        final amount = result['amount']?.toString() ?? _selectedService!['price']?.toString() ?? '0';
+        final amount = result['amount']?.toString() ??
+            _selectedService!['price']?.toString() ??
+            '0';
         final currency = result['currency']?.toString() ?? 'CDF';
+        final paymentUrl = (result['payment_url'] ?? '').toString();
+        if (payByCard && paymentUrl.isNotEmpty) {
+          try {
+            await launchUrl(Uri.parse(paymentUrl),
+                mode: LaunchMode.externalApplication);
+          } catch (_) {}
+        }
 
         setState(() => _isProcessingPayment = false);
 
@@ -136,11 +149,13 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
             MaterialPageRoute(
               builder: (_) => PaymentStatusScreen(
                 transactionRef: reference,
-                summaryTitle: _selectedService!['name']?.toString() ?? 'Exercices QCM',
+                summaryTitle:
+                    _selectedService!['name']?.toString() ?? 'Exercices QCM',
                 amount: amount,
                 currency: currency,
                 successMessage: 'Abonnement activé !',
-                successSubtitle: 'Votre abonnement au service d\'exercices\nest maintenant actif.',
+                successSubtitle:
+                    'Votre abonnement au service d\'exercices\nest maintenant actif.',
                 isGift: isGift,
                 beneficiaryName: _recipient.verifiedName,
                 onPaymentConfirmed: isGift
@@ -208,15 +223,16 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primaryBlue,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
-            child: const Text('Commencer', style: TextStyle(color: Colors.white)),
+            child:
+                const Text('Commencer', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -235,12 +251,14 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_rounded, color: theme.colorScheme.onSurface),
+          icon: Icon(Icons.arrow_back_ios_rounded,
+              color: theme.colorScheme.onSurface),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: _isLoadingServices
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryBlue))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -279,9 +297,23 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                     ),
                     const SizedBox(height: 16),
                   ],
+                  if (_selectedService != null &&
+                      !_recipient.isGift &&
+                      !_isApplePlatform) ...[
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _payByCard,
+                      onChanged: (v) => setState(() => _payByCard = v == true),
+                      title: const Text('Payer par carte bancaire'),
+                      subtitle: const Text(
+                          'Redirection vers la page sécurisée FlexPay'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                  ],
                   // Phone number input (FlexPay — Android/Web uniquement)
                   if (_selectedService != null &&
                       !_recipient.isGift &&
+                      !_payByCard &&
                       !_isApplePlatform) ...[
                     Text(
                       'Numéro Mobile Money',
@@ -296,7 +328,8 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                       keyboardType: TextInputType.phone,
                       decoration: InputDecoration(
                         hintText: '0990000000',
-                        prefixIcon: const Icon(Icons.phone_rounded, color: AppTheme.primaryBlue),
+                        prefixIcon: const Icon(Icons.phone_rounded,
+                            color: AppTheme.primaryBlue),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide(color: Colors.grey[300]!),
@@ -307,18 +340,17 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppTheme.primaryBlue, width: 1.5),
+                          borderSide: const BorderSide(
+                              color: AppTheme.primaryBlue, width: 1.5),
                         ),
                       ),
                     ),
                   ],
                   if (_selectedService != null) ...[
                     const SizedBox(height: 20),
-
                     if (_isApplePlatform) ...[
                       ApplePurchaseButton(
-                        serviceId:
-                            (_selectedService!['id'] as num).toInt(),
+                        serviceId: (_selectedService!['id'] as num).toInt(),
                         title: _selectedService!['name']?.toString() ??
                             'Exercices QCM',
                         onSuccess: () {
@@ -332,34 +364,38 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                         },
                       ),
                     ] else ...[
-                    // Pay button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _isProcessingPayment ? null : _initiatePayment,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryBlue,
-                          disabledBackgroundColor: AppTheme.primaryBlue.withOpacity(0.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          elevation: 0,
-                        ),
-                        child: _isProcessingPayment
-                            ? const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                              )
-                            : Text(
-                                'Payer ${_selectedService!['price']} ${_selectedService!['currency'] ?? 'CDF'}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
+                      // Pay button
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton(
+                          onPressed:
+                              _isProcessingPayment ? null : _initiatePayment,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryBlue,
+                            disabledBackgroundColor:
+                                AppTheme.primaryBlue.withOpacity(0.5),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            elevation: 0,
+                          ),
+                          child: _isProcessingPayment
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                      color: Colors.white, strokeWidth: 2.5),
+                                )
+                              : Text(
+                                  'Payer ${_selectedService!['price']} ${_selectedService!['currency'] ?? 'CDF'}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
-                    ),
                     ],
                     const SizedBox(height: 40),
                   ],
@@ -390,7 +426,8 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
               color: Colors.white.withOpacity(0.2),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.quiz_rounded, color: Colors.white, size: 32),
+            child:
+                const Icon(Icons.quiz_rounded, color: Colors.white, size: 32),
           ),
           const SizedBox(height: 16),
           const Text(
@@ -417,10 +454,26 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
 
   Widget _buildFeaturesSection(ThemeData theme) {
     final features = [
-      {'icon': Icons.auto_awesome_rounded, 'title': 'QCM générés par IA', 'desc': 'Questions pertinentes basées sur le contenu'},
-      {'icon': Icons.speed_rounded, 'title': 'Quota mensuel de QCM', 'desc': 'Générez selon le quota inclus dans votre plan'},
-      {'icon': Icons.analytics_rounded, 'title': 'Suivi de performance', 'desc': 'Statistiques et historique de vos scores'},
-      {'icon': Icons.lightbulb_rounded, 'title': 'Explications détaillées', 'desc': 'Comprenez chaque réponse correcte'},
+      {
+        'icon': Icons.auto_awesome_rounded,
+        'title': 'QCM générés par IA',
+        'desc': 'Questions pertinentes basées sur le contenu'
+      },
+      {
+        'icon': Icons.speed_rounded,
+        'title': 'Quota mensuel de QCM',
+        'desc': 'Générez selon le quota inclus dans votre plan'
+      },
+      {
+        'icon': Icons.analytics_rounded,
+        'title': 'Suivi de performance',
+        'desc': 'Statistiques et historique de vos scores'
+      },
+      {
+        'icon': Icons.lightbulb_rounded,
+        'title': 'Explications détaillées',
+        'desc': 'Comprenez chaque réponse correcte'
+      },
     ];
 
     return Column(
@@ -435,53 +488,58 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
         ),
         const SizedBox(height: 12),
         ...features.map((f) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryBlue.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(f['icon'] as IconData, color: AppTheme.primaryBlue, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      f['title'] as String,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: theme.colorScheme.onSurface,
-                      ),
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryBlue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    Text(
-                      f['desc'] as String,
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    child: Icon(f['icon'] as IconData,
+                        color: AppTheme.primaryBlue, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          f['title'] as String,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          f['desc'] as String,
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        )),
+            )),
       ],
     );
   }
 
   Widget _buildServiceCard(dynamic service, ThemeData theme) {
-    final isSelected = _selectedService != null && _selectedService!['id'] == service['id'];
+    final isSelected =
+        _selectedService != null && _selectedService!['id'] == service['id'];
     final price = service['price'] ?? 0;
     final currency = service['currency'] ?? 'CDF';
     final duration = service['duree_mois'] ?? 1;
-    final features = service['features'] is List ? service['features'] as List : [];
+    final features =
+        service['features'] is List ? service['features'] as List : [];
     final quotaMensuel = (service['quota_qcm_mensuel'] as num?)?.toInt() ?? 0;
-    final plafondJour = (service['plafond_qcm_journalier'] as num?)?.toInt() ?? 0;
+    final plafondJour =
+        (service['plafond_qcm_journalier'] as num?)?.toInt() ?? 0;
 
     return GestureDetector(
       onTap: () {
@@ -499,13 +557,15 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
             color: isSelected ? AppTheme.primaryBlue : Colors.grey[300]!,
             width: isSelected ? 2 : 1,
           ),
-          boxShadow: isSelected ? [
-            BoxShadow(
-              color: AppTheme.primaryBlue.withOpacity(0.15),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ] : [],
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: AppTheme.primaryBlue.withOpacity(0.15),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : [],
         ),
         child: Row(
           children: [
@@ -522,7 +582,8 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                 color: isSelected ? AppTheme.primaryBlue : Colors.transparent,
               ),
               child: isSelected
-                  ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
+                  ? const Icon(Icons.check_rounded,
+                      color: Colors.white, size: 14)
                   : null,
             ),
             const SizedBox(width: 14),
@@ -558,20 +619,22 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                   if (features.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     ...features.take(3).map((f) => Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.check_circle_rounded, size: 14, color: AppTheme.success),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              f.toString(),
-                              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                            ),
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.check_circle_rounded,
+                                  size: 14, color: AppTheme.success),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  f.toString(),
+                                  style: TextStyle(
+                                      fontSize: 11, color: Colors.grey[600]),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    )),
+                        )),
                   ],
                 ],
               ),
@@ -584,7 +647,9 @@ class _ExerciseSubscriptionScreenState extends State<ExerciseSubscriptionScreen>
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 22,
-                    color: isSelected ? AppTheme.primaryBlue : theme.colorScheme.onSurface,
+                    color: isSelected
+                        ? AppTheme.primaryBlue
+                        : theme.colorScheme.onSurface,
                   ),
                 ),
                 Text(

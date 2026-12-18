@@ -94,3 +94,11 @@ Date : 2026-12-18
   `/api/health/` 200 ; aucune migration ni redémarrage Celery requis.
 - PWA **1.1.86+136** live (`version.json` vérifié, accueil 200) avec l'option
   carte pour les abonnements dans Paramètres → Abonnement.
+
+## Abonnement exercices QCM par carte (1.1.87)
+
+- `exercise_subscription_screen.dart` : case « Payer par carte bancaire » (hors
+  achat cadeau et iOS/Apple), champ numéro masqué quand carte, envoi de
+  `payment_method: 'card'`, ouverture de la page FlexPay sécurisée puis écran
+  de suivi centralisé. Aucune logique métier dupliquée.
+- Flutter : 185/185 OK.
