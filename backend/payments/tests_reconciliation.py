@@ -430,3 +430,27 @@ class ReconciliationFlexPayTest(TestCase):
         achat.refresh_from_db()
         self.assertEqual(achat.status, 'completed')
         self.assertEqual(Abonnement.objects.filter(user=achat.user).count(), 1)
+
+    @patch('payments.flexpay_reconciliation.verifier_purchase_flexpay',
+           return_value='pending')
+    @patch('payments.tasks.suivi_paiement_flexpay_task.apply_async')
+    def test_callback_en_attente_programme_suivi_rapproche(self, apply_async, _v):
+        achat = self._achat(provider_order_number='ORDER-78')
+        rep = self.client.post(
+            '/api/flexpay-callback/',
+            data=json.dumps({'code': '0', 'reference': 'REF-78',
+                             'orderNumber': 'ORDER-78'}),
+            content_type='application/json')
+        self.assertEqual(rep.status_code, 200)
+        apply_async.assert_called_once()
+        self.assertEqual(apply_async.call_args.kwargs['args'], [achat.id])
+
+    @patch('payments.flexpay_reconciliation.verifier_purchase_flexpay',
+           return_value='completed')
+    def test_tache_suivi_confirme_des_le_premier_passage(self, _v):
+        from payments.tasks import suivi_paiement_flexpay_task
+        achat = self._achat(provider_order_number='ORDER-78')
+        achat.next_check_at = None
+        achat.save(update_fields=['next_check_at'])
+        res = suivi_paiement_flexpay_task.run(achat.id, 1)
+        self.assertEqual(res, 'completed')

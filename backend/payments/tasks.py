@@ -46,3 +46,48 @@ def verifier_purchase_flexpay_task(purchase_id):
         raise
     logger.info('Vérification FlexPay Purchase %s : %s', purchase_id, resultat)
     return resultat
+
+
+@shared_task(bind=True, name='payments.tasks.suivi_paiement_flexpay')
+def suivi_paiement_flexpay_task(self, purchase_id, tentative=0):
+    """Suivi rapproché d'un paiement après callback (statut encore en attente).
+
+    Indépendant du planificateur Beat : reprogramme la vérification avec un
+    délai borné jusqu'à un statut définitif ou un plafond de tentatives.
+    """
+    from django.utils import timezone
+    from .flexpay_reconciliation import verifier_purchase_flexpay
+    from .models import Purchase
+
+    if tentative > 40:
+        logger.warning('Suivi FlexPay abandonné pour Purchase %s (tentatives=40)',
+                       purchase_id)
+        return 'abandoned'
+    purchase = Purchase.objects.filter(pk=purchase_id).first()
+    if purchase is None:
+        return 'ignored'
+    if purchase.status != 'pending':
+        return purchase.status
+    if purchase.needs_review:
+        return 'needs_review'
+
+    maintenant = timezone.now()
+    if purchase.next_check_at and purchase.next_check_at > maintenant:
+        attente = int((purchase.next_check_at - maintenant).total_seconds())
+        raise self.retry(countdown=max(5, min(attente, 120)),
+                         kwargs={'purchase_id': purchase_id,
+                                 'tentative': tentative + 1})
+
+    resultat = verifier_purchase_flexpay(purchase_id)
+    logger.info('Suivi FlexPay Purchase %s tentative %s : %s',
+                purchase_id, tentative, resultat)
+    if resultat in ('completed', 'failed', 'needs_review',
+                    'unverifiable', 'ignored'):
+        return resultat
+    purchase.refresh_from_db()
+    delai = 30
+    if purchase.next_check_at and purchase.next_check_at > timezone.now():
+        delai = int((purchase.next_check_at - timezone.now()).total_seconds())
+    raise self.retry(countdown=max(10, min(delai, 120)),
+                     kwargs={'purchase_id': purchase_id,
+                             'tentative': tentative + 1})

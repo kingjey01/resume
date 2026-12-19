@@ -785,8 +785,24 @@ def flexpay_callback(request):
                 _log.info(
                     '[FlexPay][callback] verification purchase=%s result=%s',
                     purchase.id, resultat)
+                print(f'[FlexPay][callback] verification purchase={purchase.id} result={resultat}', flush=True)
                 if resultat == 'completed':
                     return JsonResponse({'msg': 'Paiement confirmé avec succès', 'id': '1'})
+                # Statut encore en attente / API momentanément indisponible :
+                # programmer un suivi rapproché par Celery (ne dépend pas de
+                # Beat, qui peut être en retard) pour confirmer dès que
+                # FlexPay passe à status 0.
+                if resultat not in ('failed',):
+                    try:
+                        from .tasks import suivi_paiement_flexpay_task
+                        suivi_paiement_flexpay_task.apply_async(
+                            args=[purchase.id], kwargs={'tentative': 1},
+                            countdown=20)
+                        print(f'[FlexPay][callback] suivi programmé purchase={purchase.id}',
+                              flush=True)
+                    except Exception as exc:
+                        _log.warning('[FlexPay][callback] planification suivi impossible: %s',
+                                     type(exc).__name__)
                 return JsonResponse({
                     'msg': 'Notification reçue, vérification en cours',
                     'id': '1' if resultat != 'failed' else '0'})
