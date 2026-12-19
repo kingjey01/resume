@@ -48,3 +48,14 @@ communiquer ses paramètres comme pour Keccel.
 - Production `backend/.env` : mettre `SMS_URL=https://api.keccel.net/kcl-message`
   si une ancienne URL y est définie (le token `KECCEL_SMS_TOKEN` et
   `SMS_SENDER` restent inchangés).
+
+## Déploiement (2026-12-19)
+
+- Backend : `users/sms_service.py`, `users/views.py`, `users/recovery_views.py`,
+  `users/serializers.py`, `payments/flexpay_reconciliation.py`,
+  `payments/flexpay_integration.py`, `payments/hours_views.py` copiés.
+- `backend/settings.py` et `backend/.env` production : `SMS_URL` passée à
+  `https://api.keccel.net/kcl-message` (token présent, expéditeur Muhtasari
+  inchangés) ; Keccel joignable depuis le VPS (HTTP 200 sur l'endpoint).
+- WSGI rechargé, `/api/health/` 200 ; worker Celery redémarré (1 node online).
+- PWA **1.1.93+143** live (photo de profil HTTPS + correctifs précédents).
