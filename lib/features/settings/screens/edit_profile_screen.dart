@@ -104,6 +104,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
 
       if (image != null) {
+        debugPrint(
+            'PROFILE_IMAGE_SELECTED name=${image.name} path=${kIsWeb ? "blob" : image.path}');
         setState(() {
           _profileImage = image;
         });
@@ -114,7 +116,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
+    debugPrint(
+        'PROFILE_UPDATE_START user_profile_id=${widget.userProfile['id']}');
+    if (!_formKey.currentState!.validate()) {
+      debugPrint('PROFILE_UPDATE_FAILURE raison=validation_formulaire');
+      return;
+    }
 
     setState(() => _isLoading = true);
 
@@ -132,8 +139,30 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'promotion_libre': _promotionLibreController.text.trim(),
       });
 
-      // Ajouter la photo de profil si sélectionnée
+      // Ajouter la photo de profil si sélectionnée (validée avant envoi)
       if (_profileImage != null) {
+        final bytesPourTaille = await _profileImage!.readAsBytes();
+        final taille = bytesPourTaille.length;
+        final nomMin = _profileImage!.name.toLowerCase();
+        final extOk = nomMin.endsWith('.jpg') ||
+            nomMin.endsWith('.jpeg') ||
+            nomMin.endsWith('.png') ||
+            nomMin.endsWith('.webp') ||
+            nomMin.endsWith('.heic') ||
+            nomMin.endsWith('.heif') ||
+            !nomMin.contains('.');
+        if (!extOk || taille <= 0 || taille > 8 * 1024 * 1024) {
+          debugPrint('PROFILE_IMAGE_VALIDATED valid=false name=$nomMin '
+              'size=$taille raison=${!extOk ? "extension" : taille <= 0 ? "vide" : "taille"}');
+          SnackbarService.showError(taille > 8 * 1024 * 1024
+              ? 'Image trop volumineuse (max 8 Mo).'
+              : 'Format ou fichier image invalide.');
+          if (mounted) setState(() => _isLoading = false);
+          return;
+        }
+        debugPrint(
+            'PROFILE_IMAGE_VALIDATED valid=true name=$nomMin size=$taille');
+        debugPrint('PROFILE_IMAGE_UPLOAD_START name=$nomMin size=$taille');
         final nom = _profileImage!.name.toLowerCase();
         String nomFichier = 'profile.jpg';
         String mime = 'image/jpeg';
@@ -170,7 +199,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final response = await dio.put(
         '${ApiService.baseUrl}/auth/profile/update/',
         data: formData,
+        options: Options(
+          headers: {'Accept': 'application/json'},
+          sendTimeout: const Duration(minutes: 2),
+          receiveTimeout: const Duration(minutes: 2),
+        ),
       );
+      debugPrint('PROFILE_UPDATE_API_RESPONSE status=${response.statusCode} '
+          'photo_url=${response.data is Map ? (response.data['profile']?['profile_picture']) : null}');
 
       if (response.statusCode == 200) {
         for (final entree in {
@@ -200,6 +236,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         } catch (_) {}
         imageCache.clear();
         imageCache.clearLiveImages();
+        debugPrint(
+            'PROFILE_UPDATE_SUCCESS photo_url=${response.data is Map ? (response.data['profile']?['profile_picture']) : null}');
         SnackbarService.showSuccess('Profil mis à jour avec succès');
         if (mounted) Navigator.of(context).pop(true);
       } else {
@@ -207,12 +245,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             'Mise à jour impossible (statut ${response.statusCode}).');
       }
     } on DioException catch (e) {
+      debugPrint(
+          'PROFILE_UPDATE_FAILURE type=${e.type} status=${e.response?.statusCode} '
+          'body=${e.response?.data} message=${e.message}');
       final msg = e.response?.data is Map
           ? (e.response!.data['error'] ?? e.response!.data['detail'])
           : null;
       SnackbarService.showError(
           msg?.toString() ?? 'Erreur lors de la mise à jour du profil.');
     } catch (e) {
+      debugPrint('PROFILE_UPDATE_FAILURE exception=$e');
       SnackbarService.showError('Erreur lors de la mise à jour: $e');
     } finally {
       setState(() => _isLoading = false);

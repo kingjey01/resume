@@ -331,7 +331,11 @@ class ProfilePicturePersistenceTest(TestCase):
         UserProfile.objects.create(user=user, groupe='ETUDIANT')
         from rest_framework.test import APIClient
         c = APIClient(); c.force_authenticate(user=user)
-        png = (b'\x89PNG\r\n\x1a\n' + b'0' * 64)
+        import io as _io
+        from PIL import Image as _Img
+        buf = _io.BytesIO()
+        _Img.new('RGB', (16, 16), (10, 120, 200)).save(buf, format='PNG')
+        png = buf.getvalue()
         with tempfile.TemporaryDirectory() as media:
             with override_settings(MEDIA_ROOT=media):
                 r = c.put('/api/auth/profile/update/', {
@@ -351,3 +355,58 @@ class ProfilePicturePersistenceTest(TestCase):
                            {'first_name': 'Awa2'}, format='multipart')
                 self.assertEqual(r3.status_code, 200, r3.data)
                 self.assertEqual(r3.data['profile']['profile_picture'], url1)
+
+
+    def test_image_invalide_refusee_et_photo_conservee(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        import io as _io, tempfile
+        from PIL import Image as _Img
+        from django.test import override_settings
+        user = User.objects.create_user(username='photo_inv', password='x')
+        UserProfile.objects.create(user=user, groupe='ETUDIANT')
+        from rest_framework.test import APIClient
+        c = APIClient(); c.force_authenticate(user=user)
+        buf = _io.BytesIO(); _Img.new('RGB', (8, 8)).save(buf, 'PNG')
+        with tempfile.TemporaryDirectory() as media:
+            with override_settings(MEDIA_ROOT=media):
+                ok = c.put('/api/auth/profile/update/', {
+                    'profile_picture': SimpleUploadedFile(
+                        'ok.png', buf.getvalue(), content_type='image/png')},
+                    format='multipart')
+                self.assertEqual(ok.status_code, 200)
+                url_ok = ok.data['profile']['profile_picture']
+                bad = c.put('/api/auth/profile/update/', {
+                    'profile_picture': SimpleUploadedFile(
+                        'fake.png', b'not-an-image', content_type='image/png')},
+                    format='multipart')
+                self.assertEqual(bad.status_code, 400)
+                self.assertEqual(bad.data.get('code'), 'image_invalide')
+                wrong = c.put('/api/auth/profile/update/', {
+                    'avatar': SimpleUploadedFile(
+                        'ok2.png', buf.getvalue(), content_type='image/png')},
+                    format='multipart')
+                self.assertEqual(wrong.status_code, 400)
+                r = c.get('/api/auth/user/')
+                self.assertEqual(r.data['profile']['profile_picture'], url_ok)
+
+    def test_autre_compte_ne_peut_pas_modifier_la_photo(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        import io as _io, tempfile
+        from PIL import Image as _Img
+        from django.test import override_settings
+        a = User.objects.create_user(username='photo_a', password='x')
+        pa = UserProfile.objects.create(user=a, groupe='ETUDIANT')
+        b = User.objects.create_user(username='photo_b', password='x')
+        UserProfile.objects.create(user=b, groupe='ETUDIANT')
+        from rest_framework.test import APIClient
+        buf = _io.BytesIO(); _Img.new('RGB', (8, 8)).save(buf, 'JPEG')
+        with tempfile.TemporaryDirectory() as media:
+            with override_settings(MEDIA_ROOT=media):
+                c = APIClient(); c.force_authenticate(user=b)
+                r = c.put('/api/auth/profile/update/', {
+                    'profile_picture': SimpleUploadedFile(
+                        'b.jpg', buf.getvalue(), content_type='image/jpeg')},
+                    format='multipart')
+                self.assertEqual(r.status_code, 200)
+                pa.refresh_from_db()
+                self.assertFalse(bool(pa.profile_picture))

@@ -210,31 +210,179 @@ def update_profile_view(request):
         if langue in ('fr', 'en', 'sw'):
             profile.preferred_language = langue
     
-    # Handle profile picture upload : conservé si aucun nouveau fichier.
-    fichier_photo = request.FILES.get('profile_picture')
-    if fichier_photo is not None:
-        # Validation légère (type image, taille maximale 8 Mo)
-        content_type = (getattr(fichier_photo, 'content_type', '') or '').lower()
-        if content_type and not content_type.startswith('image/'):
-            return Response({'error': 'Le fichier envoyé n\'est pas une image.'},
+    # ── Photo de profil : journalisation structurée et validation réelle ──
+    CHAMP_PHOTO = 'profile_picture'
+    content_type_requete = (request.content_type or '').lower()
+    logger.info(
+        "PROFILE_API_REQUEST_RECEIVED user_id=%s method=%s endpoint=%s "
+        "content_type=%s files=%s data_keys=%s",
+        user.id, request.method, request.path, content_type_requete,
+        list(request.FILES.keys()), list(request.data.keys()))
+
+    fichier_photo = request.FILES.get(CHAMP_PHOTO)
+    # Détecter un mauvais nom de champ : des fichiers sont envoyés mais pas
+    # sous `profile_picture`.
+    if fichier_photo is None and request.FILES:
+        logger.warning(
+            "PROFILE_IMAGE_FILE_RECEIVED user_id=%s champ_attendu=%s "
+            "fichiers_recus=%s -> mauvais nom de champ",
+            user.id, CHAMP_PHOTO, list(request.FILES.keys()))
+        return Response({
+            'error': "Champ fichier invalide : 'profile_picture' attendu.",
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    if fichier_photo is None:
+        logger.info(
+            "PROFILE_IMAGE_FILE_RECEIVED user_id=%s champ_attendu=%s "
+            "fichier=absent (mise à jour sans nouvelle photo)",
+            user.id, CHAMP_PHOTO)
+    else:
+        nom_recu = (getattr(fichier_photo, 'name', '') or '')[:120]
+        type_mime = (getattr(fichier_photo, 'content_type', '') or '').lower()
+        taille = int(getattr(fichier_photo, 'size', 0) or 0)
+        logger.info(
+            "PROFILE_IMAGE_FILE_RECEIVED user_id=%s champ=%s filename=%s "
+            "mime=%s size=%s", user.id, CHAMP_PHOTO, nom_recu, type_mime, taille)
+
+        # 1) Type MIME déclaré
+        if not type_mime.startswith('image/'):
+            logger.warning(
+                "PROFILE_MEDIA_SAVE_FAILURE user_id=%s raison=mime_invalide "
+                "mime=%s filename=%s", user.id, type_mime, nom_recu)
+            return Response({
+                'error': "Le fichier envoyé n'est pas une image.",
+                'code': 'image_invalide',
+            }, status=status.HTTP_400_BAD_REQUEST)
+        # 2) Taille
+        if taille <= 0:
+            logger.warning(
+                "PROFILE_MEDIA_SAVE_FAILURE user_id=%s raison=fichier_vide "
+                "filename=%s", user.id, nom_recu)
+            return Response({'error': 'Fichier image vide.',
+                             'code': 'image_vide'},
                             status=status.HTTP_400_BAD_REQUEST)
-        if getattr(fichier_photo, 'size', 0) > 8 * 1024 * 1024:
-            return Response({'error': 'Image trop volumineuse (max 8 Mo).'},
+        if taille > 8 * 1024 * 1024:
+            logger.warning(
+                "PROFILE_MEDIA_SAVE_FAILURE user_id=%s raison=taille_depassee "
+                "taille=%s max=8388608", user.id, taille)
+            return Response({'error': 'Image trop volumineuse (max 8 Mo).',
+                             'code': 'image_trop_volumineuse'},
                             status=status.HTTP_400_BAD_REQUEST)
+        # 3) Contenu réel (pas seulement l'extension/MIME déclaré)
+        try:
+            from PIL import Image as _PILImage
+            fichier_photo.seek(0)
+            with _PILImage.open(fichier_photo) as img:
+                img.verify()
+            fichier_photo.seek(0)
+            logger.info(
+                "PROFILE_SERIALIZER_VALIDATION user_id=%s valid=true "
+                "filename=%s mime=%s size=%s",
+                user.id, nom_recu, type_mime, taille)
+        except Exception as exc:
+            logger.warning(
+                "PROFILE_MEDIA_SAVE_FAILURE user_id=%s raison=contenu_invalide "
+                "filename=%s mime=%s size=%s erreur=%s",
+                user.id, nom_recu, type_mime, taille, exc)
+            return Response({
+                'error': "Fichier image invalide ou corrompu.",
+                'code': 'image_invalide',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        ancien_nom = profile.profile_picture.name if profile.profile_picture else ''
+        logger.info(
+            "PROFILE_SERIALIZER_SAVE_START user_id=%s filename=%s size=%s "
+            "ancienne_photo=%s", user.id, nom_recu, taille,
+            ancien_nom or 'aucune')
         profile.profile_picture = fichier_photo
-        logger.info("Photo de profil mise à jour pour %s (%s, %s octets)",
-                    user.username, content_type, getattr(fichier_photo, 'size', '?'))
-    elif 'profile_picture' in request.data and not getattr(
-            profile.profile_picture, 'name', ''):
-        logger.info("Aucune photo de profil à enregistrer pour %s", user.username)
+        try:
+            profile.save()
+        except Exception as exc:
+            # Distinguer stockage MEDIA / base de données dans la trace.
+            logger.exception(
+                "PROFILE_MEDIA_SAVE_FAILURE / PROFILE_DATABASE_UPDATE_FAILURE "
+                "user_id=%s filename=%s size=%s erreur=%s",
+                user.id, nom_recu, taille, exc)
+            try:
+                profile.refresh_from_db()
+            except Exception:
+                pass
+            return Response({
+                'error': "Échec de l'enregistrement de la photo de profil.",
+                'code': 'image_save_failed',
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    profile.save()
-    user.refresh_from_db()
-    profile.refresh_from_db()
-    logger.info("Profil %s enregistré — photo=%s", user.username,
-                getattr(profile.profile_picture, 'name', '') or 'aucune')
+        nouveau_nom = profile.profile_picture.name or ''
+        try:
+            existe = bool(nouveau_nom) and profile.profile_picture.storage.exists(nouveau_nom)
+            taille_stockee = (profile.profile_picture.storage.size(nouveau_nom)
+                              if existe else 0)
+        except Exception as exc:
+            existe, taille_stockee = False, 0
+            logger.warning(
+                "PROFILE_MEDIA_SAVE_FAILURE user_id=%s verification=%s",
+                user.id, exc)
+        if not existe:
+            logger.error(
+                "PROFILE_MEDIA_SAVE_FAILURE user_id=%s chemin=%s "
+                "raison=fichier_absent_du_stockage", user.id, nouveau_nom)
+            return Response({
+                'error': "La photo n'a pas pu être enregistrée sur le serveur.",
+                'code': 'image_save_failed',
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        logger.info(
+            "PROFILE_MEDIA_SAVE_SUCCESS user_id=%s chemin_media=%s taille=%s",
+            user.id, nouveau_nom, taille_stockee)
 
-    return Response(UserSerializer(user, context={'request': request}).data)
+        # Ancienne photo : supprimée uniquement si plus aucun profil ne la
+        # référence (aucune photo encore utilisée n'est perdue).
+        if ancien_nom and ancien_nom != nouveau_nom:
+            try:
+                encore_referencee = UserProfile.objects.filter(
+                    profile_picture=ancien_nom).exclude(pk=profile.pk).exists()
+                if not encore_referencee:
+                    profile.profile_picture.storage.delete(ancien_nom)
+                    logger.info(
+                        "PROFILE_MEDIA_OLD_DELETED user_id=%s ancien=%s",
+                        user.id, ancien_nom)
+            except Exception as exc:
+                logger.warning(
+                    "PROFILE_OLD_DELETE_WARNING user_id=%s ancien=%s erreur=%s",
+                    user.id, ancien_nom, exc)
+
+    if fichier_photo is None:
+        # Mise à jour des autres champs uniquement.
+        try:
+            logger.info(
+                "PROFILE_SERIALIZER_SAVE_START user_id=%s sans_nouvelle_photo",
+                user.id)
+            profile.save()
+        except Exception as exc:
+            logger.exception(
+                "PROFILE_DATABASE_UPDATE_FAILURE user_id=%s erreur=%s",
+                user.id, exc)
+            return Response({
+                'error': 'Échec de la mise à jour du profil.',
+                'code': 'profile_save_failed',
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    try:
+        user.refresh_from_db()
+        profile.refresh_from_db()
+        logger.info(
+            "PROFILE_DATABASE_UPDATE_SUCCESS user_id=%s photo_bdd=%s",
+            user.id, profile.profile_picture.name if profile.profile_picture else 'aucune')
+    except Exception as exc:
+        logger.exception(
+            "PROFILE_DATABASE_UPDATE_FAILURE user_id=%s raison=refresh %s",
+            user.id, exc)
+
+    reponse_data = UserSerializer(user, context={'request': request}).data
+    logger.info(
+        "PROFILE_API_RESPONSE user_id=%s http=200 photo_url=%s",
+        user.id, reponse_data.get('profile', {}).get('profile_picture'))
+    return Response(reponse_data)
+
 
 
 @api_view(['POST'])
