@@ -382,3 +382,51 @@ class ReconciliationFlexPayTest(TestCase):
             f'/api/purchases/check-status/{achat.transaction_id}/'
         )
         self.assertEqual(reponse.status_code, 404)
+
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_reference_egale_au_numero_de_commande_acceptee(self, get):
+        get.return_value = _reponse_flexpay(reference='ORDER-78')
+        achat = self._achat()
+        self.assertEqual(verifier_purchase_flexpay(achat.id), 'completed')
+        achat.refresh_from_db()
+        self.assertEqual(achat.status, 'completed')
+        self.assertEqual(achat.transaction_id, 'REF-78')
+        self.assertEqual(achat.provider_order_number, 'ORDER-78')
+
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_reference_marchand_acceptee(self, get):
+        get.return_value = _reponse_flexpay(reference='REF-78')
+        achat = self._achat()
+        self.assertEqual(verifier_purchase_flexpay(achat.id), 'completed')
+        achat.refresh_from_db()
+        self.assertEqual(achat.status, 'completed')
+
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_numero_commande_dans_reference_sans_order_local(self, get):
+        data = _reponse_flexpay().json()
+        data['transaction']['reference'] = '61619193243820044887'
+        data['transaction']['orderNumber'] = '61619193243820044887'
+        get.return_value = _FakeResponse(data)
+        achat = self._achat(provider_order_number=None)
+        achat.provider_order_number = None
+        achat.save(update_fields=['provider_order_number'])
+        res = verifier_purchase_flexpay(achat.id)
+        self.assertIn(res, ('unverifiable', 'needs_review'))
+        achat.refresh_from_db()
+        self.assertEqual(achat.status, 'pending')
+
+    @override_settings(FLEXPAY_API_TOKEN='jeton-de-test', FLEXPAY_CHECK_URL='')
+    @patch('payments.flexpay_reconciliation.requests.get')
+    def test_callback_avec_reference_egale_order_number(self, get):
+        data = _reponse_flexpay(reference='ORDER-78').json()
+        get.return_value = _FakeResponse(data)
+        achat = self._achat(provider_order_number='ORDER-78')
+        rep = self.client.post(
+            '/api/flexpay-callback/',
+            data=json.dumps({'code': '0', 'reference': 'ORDER-78',
+                             'orderNumber': 'ORDER-78'}),
+            content_type='application/json')
+        self.assertEqual(rep.status_code, 200)
+        achat.refresh_from_db()
+        self.assertEqual(achat.status, 'completed')
+        self.assertEqual(Abonnement.objects.filter(user=achat.user).count(), 1)

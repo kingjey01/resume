@@ -218,25 +218,70 @@ def verifier_purchase_flexpay(purchase_id):
         return 'pending'
 
     if statut_flexpay == '0':
-        # Référence : doit correspondre à la nôtre si elle est fournie.
-        reference = str(
+        # Deux identifiants distincts : référence marchand (notre
+        # `transaction_id`) et numéro de commande FlexPay
+        # (`provider_order_number`). Selon les canaux, FlexPay place l'un ou
+        # l'autre dans `reference` / `orderNumber` : on accepte qu'un champ
+        # corresponde à L'UN des deux identifiants connus, jamais une simple
+        # différence de champ comme échec.
+        ref_recue = str(
             _champ(transaction_flexpay, 'reference', 'Reference') or ''
-        )
-        if reference and reference != str(purchase.transaction_id):
-            _marquer_review(
-                purchase,
-                'Référence FlexPay différente de la transaction locale.',
-                reponse=audit,
-            )
-            return 'needs_review'
+        ).strip()
+        order_recu = str(_champ(
+            transaction_flexpay, 'orderNumber', 'OrderNumber',
+            'order_number', 'order_number_flexpay') or '').strip()
+        marchand = str(purchase.transaction_id)
+        commande = str(purchase.provider_order_number or '')
 
-        order_recu = str(_champ(transaction_flexpay, 'orderNumber',
-                                'OrderNumber', 'order_number') or '')
-        if (order_recu and purchase.provider_order_number and
-                order_recu != str(purchase.provider_order_number)):
+        def _est_connu(v):
+            return bool(v) and (v == marchand or (commande and v == commande))
+
+        # 1) Le champ `reference` peut contenir notre référence marchand OU
+        #    (selon le canal) le numéro de commande FlexPay.
+        if ref_recue:
+            if ref_recue == marchand:
+                pass
+            elif commande and ref_recue == commande:
+                pass
+            elif not commande and not order_recu:
+                # Numéro de commande renvoyé dans `reference`, absent en base.
+                purchase.provider_order_number = ref_recue
+                commande = ref_recue
+                purchase.save(update_fields=['provider_order_number'])
+            elif not commande and order_recu == marchand:
+                purchase.provider_order_number = ref_recue
+                commande = ref_recue
+                purchase.save(update_fields=['provider_order_number'])
+            else:
+                _marquer_review(
+                    purchase,
+                    f'Référence FlexPay ({ref_recue}) différente de la '
+                    f'référence marchand ({marchand}) et du numéro de commande '
+                    f'({commande or "absent"}).',
+                    reponse=audit,
+                )
+                return 'needs_review'
+
+        if order_recu:
+            if order_recu == marchand or (commande and order_recu == commande):
+                pass
+            elif not commande:
+                purchase.provider_order_number = order_recu
+                commande = order_recu
+                purchase.save(update_fields=['provider_order_number'])
+            elif order_recu != commande:
+                _marquer_review(
+                    purchase,
+                    f'orderNumber FlexPay ({order_recu}) différent de la '
+                    f'commande locale ({commande}).',
+                    reponse=audit,
+                )
+                return 'needs_review'
+
+        if not ref_recue and not order_recu and not commande:
             _marquer_review(
                 purchase,
-                f'orderNumber FlexPay ({order_recu}) différent de la commande locale.',
+                'Réponse FlexPay sans référence ni numéro de commande.',
                 reponse=audit,
             )
             return 'needs_review'

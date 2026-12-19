@@ -175,7 +175,8 @@ def purchase_hour_pack_view(request, pack_id):
               flush=True)
         purchase.provider_last_response = data
         if str(data.get('code')) == '0':
-            purchase.provider_order_number = data.get('orderNumber') or None
+            purchase.provider_order_number = (
+                data.get('orderNumber') or data.get('order_number') or None)
             purchase.provider_last_response = data
             purchase.save(update_fields=['provider_order_number',
                                          'provider_last_response'])

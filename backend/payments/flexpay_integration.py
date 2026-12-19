@@ -4,6 +4,7 @@ import json
 import requests
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -366,7 +367,8 @@ def _process_subscription_payment(user, data):
                     status='pending',
                     transaction_id=reference,
                     provider_order_number=(
-                        jsonRes.get('orderNumber') or None
+                        jsonRes.get('orderNumber') or
+                        jsonRes.get('order_number') or None
                     ),
                     provider_last_response=jsonRes,
                 )
@@ -739,11 +741,20 @@ def flexpay_callback(request):
             import logging as _logging
             _log = _logging.getLogger(__name__)
             try:
+                order_cb = (data.get('orderNumber') or data.get('order_number')
+                            or data.get('provider_reference'))
                 purchase = Purchase.objects.filter(
-                    transaction_id=reference).first()
+                    Q(transaction_id=reference) |
+                    Q(provider_order_number=reference) |
+                    (Q(provider_order_number=order_cb) if order_cb else Q(pk=None))
+                ).first()
                 if purchase is None:
+                    print(f'[FlexPay][callback] paiement introuvable ref={reference} order={order_cb}', flush=True)
                     return JsonResponse({'msg': 'Paiement non trouvé', 'id': '0'})
-                order_cb = data.get('orderNumber') or data.get('order_number')
+                print(f'[FlexPay][callback] trouvé purchase={purchase.id} '
+                      f'merchant_ref={purchase.transaction_id} '
+                      f'order={purchase.provider_order_number} '
+                      f'callback_ref={reference}', flush=True)
                 if order_cb and not purchase.provider_order_number:
                     purchase.provider_order_number = str(order_cb)
                     purchase.save(update_fields=['provider_order_number'])
@@ -791,8 +802,14 @@ def flexpay_callback(request):
                 with transaction.atomic():
                     purchase = (
                         Purchase.objects.select_for_update()
-                        .get(transaction_id=reference, status='pending')
+                        .filter(Q(transaction_id=reference) |
+                                Q(provider_order_number=reference) |
+                                (Q(provider_order_number=data.get('orderNumber'))
+                                 if data.get('orderNumber') else Q(pk=None)),
+                                status='pending').first()
                     )
+                    if purchase is None:
+                        raise Purchase.DoesNotExist()
                     purchase.status = 'failed'
                     purchase.last_checked_at = timezone.now()
                     purchase.next_check_at = None
