@@ -317,11 +317,11 @@ def verifier_purchase_flexpay(purchase_id):
         # Activation sous verrou : le callback et la réconciliation ne peuvent
         # pas créditer deux fois.
         with transaction.atomic():
-            locked = (
-                Purchase.objects.select_for_update()
-                .select_related('user', 'service', 'summary', 'payer', 'hour_pack')
-                .get(pk=purchase.pk)
-            )
+            # PostgreSQL refuse FOR UPDATE sur le côté nullable d'un OUTER
+            # JOIN (service/summary/payer/hour_pack sont nullables) :
+            # verrouiller uniquement la ligne Purchase elle-même, puis lire
+            # les relations nécessaires par requêtes séparées.
+            locked = Purchase.objects.select_for_update().get(pk=purchase.pk)
             if locked.status == 'completed':
                 return 'completed'
             if locked.status != 'pending':

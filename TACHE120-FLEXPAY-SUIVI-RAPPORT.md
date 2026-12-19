@@ -41,3 +41,13 @@
 - Point d'exploitation : le service systemd `celery-beat.service` (root) est
   bloqué ; un redémarrage par un administrateur est recommandé, mais le
   nouveau suivi rapproché ne dépend plus de lui pour ce cas.
+
+## Cause secondaire découverte lors du crédit (PostgreSQL)
+
+`verifier_purchase_flexpay` (verrouillage) et `crediter_forfait_purchase`
+faisaient `select_for_update().select_related('hour_pack' / 'service' /
+'summary' / 'payer')` : ces FK sont nullables, PostgreSQL refuse
+`FOR UPDATE ... OUTER JOIN` (`NotSupportedError`). Le crédit échouait donc
+même avec `status=0` (SQLite des tests ne reproduisait pas l'erreur).
+Corrigé : verrouillage de la seule ligne `Purchase` (`select_for_update().get`),
+relations lues séparément.

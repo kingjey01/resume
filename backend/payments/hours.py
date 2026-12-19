@@ -246,7 +246,9 @@ def _crediter_bonus_parrain(filleul, purchase):
 def crediter_forfait_purchase(purchase):
     """Crédite le forfait une seule fois à la confirmation du paiement."""
     with transaction.atomic():
-        p = Purchase.objects.select_for_update().select_related('hour_pack').get(pk=purchase.pk)
+        # Pas de select_related sur hour_pack (FK nullable) avec FOR UPDATE :
+        # PostgreSQL refuse FOR UPDATE sur le côté nullable d'un OUTER JOIN.
+        p = Purchase.objects.select_for_update().get(pk=purchase.pk)
         if p.hour_pack_id is None or p.status != 'completed':
             return False
         if HourCreditTransaction.objects.filter(
