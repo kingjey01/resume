@@ -420,7 +420,7 @@ DEEPSEEK_API_KEY = config('DEEPSEEK_API_KEY', default='')
 
 # Keccel SMS API - Envoi d'OTP par SMS
 KECCEL_SMS_TOKEN = config('KECCEL_SMS_TOKEN', default='')
-SMS_URL = config('SMS_URL', default='https://sms.keccel.com/api/v2/sms')
+SMS_URL = config('SMS_URL', default='https://api.keccel.net/kcl-message')
 SMS_SENDER = config('SMS_SENDER', default='Muhtasari')
 
 # Prompt 3 — l'audio d'un cours personnel est temporaire.

@@ -50,35 +50,15 @@ def _generer_code_recovery():
 
 
 def _envoyer_sms(phone, code, message):
-    """Envoi SMS Keccel ; en mode test le code n'est pas envoyé."""
+    """Envoi SMS Keccel kcl-message ; en mode test le code n'est pas envoyé."""
     if is_test_phone(phone):
         print(f'=== [TEST MODE] Récupération — code pour {phone}: {code} ===')
         return True
-    try:
-        import requests as http_requests
-
-        sms_url = settings.SMS_URL
-        sms_token = settings.KECCEL_SMS_TOKEN
-        data = {
-            'campaignId': 1,
-            'routeId': 1,
-            'sender': getattr(settings, 'SMS_SENDER', 'Muhtasari'),
-            'mode': 'text',
-            'message': message,
-            'contacts': [{
-                'mobile': phone.lstrip('+').strip(),
-                'parameters': {'name': phone, 'otp': code},
-            }],
-        }
-        response = http_requests.post(
-            sms_url, data=json.dumps(data),
-            headers={'Authorization': f'Bearer {sms_token}',
-                     'Content-Type': 'application/json'},
-            timeout=15,
-        )
-        return response.status_code in (200, 201)
-    except Exception:
-        return False
+    from .sms_service import envoyer_sms_keccel
+    texte = (message or '').replace('#otp#', str(code)).replace(
+        '#name#', str(phone))
+    resultat = envoyer_sms_keccel(phone, texte)
+    return bool(resultat.get('sent'))
 
 
 @api_view(['POST'])

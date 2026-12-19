@@ -737,50 +737,24 @@ def request_otp_view(request):
                 'test_mode': True,
             }, status=status.HTTP_200_OK)
 
-        # Envoi réel du SMS via Keccel API
-        sms_sent = False
-        try:
-            import requests as http_requests
-            import json as json_lib
-            
-            sms_url = settings.SMS_URL
-            sms_token = settings.KECCEL_SMS_TOKEN
-            
-            # Nettoyer le numéro : retirer le '+' (Keccel exige le format sans +)
-            clean_phone = phone.lstrip('+').strip()
-            
-            sms_data = {
-                "campaignId": 1,
-                "routeId": 1,
-                "sender": getattr(settings, 'SMS_SENDER', 'Muhtasari'),
-                "mode": "text",
-                "message": "Bonjour #name#, Votre code OTP est : #otp# (valable 10 minutes).",
-                "contacts": [
-                    {"mobile": clean_phone, "parameters": {"name": clean_phone, "otp": otp_code}},
-                ],
-            }
-            
-            sms_headers = {
-                "Authorization": f"Bearer {sms_token}",
-                "Content-Type": "application/json"
-            }
-            
-            sms_response = http_requests.post(
-                sms_url,
-                data=json_lib.dumps(sms_data),
-                headers=sms_headers,
-                timeout=15
-            )
-            
-            if sms_response.status_code in [200, 201]:
-                sms_sent = True
-                logger.info(f"[OK] SMS OTP envoye avec succes a {phone}")
-            else:
-                logger.warning(f"[ECHEC] Envoi SMS Keccel (status={sms_response.status_code}): {sms_response.text}")
-                
-        except Exception as sms_error:
-            logger.error(f"[ERREUR] Envoi SMS Keccel: {str(sms_error)}")
-        
+        # Envoi réel du SMS via l'API Keccel kcl-message.
+        from .sms_service import envoyer_sms_keccel
+        resultat_sms = envoyer_sms_keccel(
+            phone,
+            f"Bonjour, votre code OTP est : {otp_code} (valable 10 minutes). "
+            "Ne le partagez avec personne.")
+        sms_sent = bool(resultat_sms.get('sent'))
+        if not sms_sent:
+            logger.warning("⚠️ [OTP] SMS non envoyé à %s : %s",
+                           phone[:4] + '***' + phone[-3:] if len(phone) >= 7 else phone,
+                           resultat_sms.get('error'))
+            # Ne jamais faire croire que le code a été envoyé par SMS.
+            return Response({
+                'error': "Impossible d'envoyer le SMS pour le moment. "
+                         "Vérifiez le numéro puis réessayez.",
+                'sms_sent': False,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
         # Log console (fallback / debug)
         if not sms_sent:
             print(f"=== FALLBACK SMS (non envoyé) ===")
@@ -1098,37 +1072,20 @@ def request_delete_otp_view(request):
                 'test_mode': True,
             }, status=status.HTTP_200_OK)
 
-        # Envoi réel du SMS via Keccel API
-        sms_sent = False
-        try:
-            import requests as http_requests
-            import json as json_lib
-            sms_url = settings.SMS_URL
-            sms_token = settings.KECCEL_SMS_TOKEN
-            clean_phone = phone.lstrip('+').strip()
-            sms_data = {
-                "campaignId": 1,
-                "routeId": 1,
-                "sender": getattr(settings, 'SMS_SENDER', 'Muhtasari'),
-                "mode": "text",
-                "message": "Bonjour #name#, Votre code de suppression de compte est : #otp# (valable 10 minutes).",
-                "contacts": [
-                    {"mobile": clean_phone, "parameters": {"name": clean_phone, "otp": otp_code}},
-                ],
-            }
-            sms_response = http_requests.post(
-                sms_url,
-                data=json_lib.dumps(sms_data),
-                headers={"Authorization": f"Bearer {sms_token}", "Content-Type": "application/json"},
-                timeout=15,
-            )
-            if sms_response.status_code in [200, 201]:
-                sms_sent = True
-                logger.info(f"[OK] SMS OTP suppression envoyé à {phone}")
-            else:
-                logger.warning(f"[ECHEC] Envoi SMS (status={sms_response.status_code}): {sms_response.text}")
-        except Exception as sms_error:
-            logger.warning(f"Erreur envoi SMS: {sms_error}")
+        # Envoi réel via l'API Keccel kcl-message.
+        from .sms_service import envoyer_sms_keccel
+        resultat_sms = envoyer_sms_keccel(
+            phone,
+            f"Bonjour, votre code de suppression de compte est : {otp_code} "
+            "(valable 10 minutes). Ne le partagez avec personne.")
+        sms_sent = bool(resultat_sms.get('sent'))
+        if not sms_sent:
+            logger.warning("⚠️ [Suppression] SMS non envoyé : %s",
+                           resultat_sms.get('error'))
+            return Response({
+                'error': "Impossible d'envoyer le SMS pour le moment. Réessayez.",
+                'sms_sent': False,
+            }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         if not sms_sent:
             print(f"=== FALLBACK SMS suppression (non envoyé) ===")
