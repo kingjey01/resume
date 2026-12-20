@@ -8,13 +8,19 @@ class PurchaseSerializer(serializers.ModelSerializer):
     user_username = serializers.CharField(source='user.username', read_only=True)
     service_name = serializers.CharField(source='service.nom', read_only=True, default=None)
     purchase_type = serializers.SerializerMethodField()
-    
+    payment_state = serializers.SerializerMethodField()
+    title = serializers.SerializerMethodField()
+    order_number = serializers.CharField(source='provider_order_number', read_only=True, allow_null=True)
+
     class Meta:
         model = Purchase
         fields = ['id', 'user', 'user_username', 'summary', 'summary_title',
-                 'service', 'service_name', 'purchase_type',
+                 'service', 'service_name', 'purchase_type', 'title',
+                 'hour_pack', 'hour_pack_name', 'hour_pack_minutes',
+                 'hour_pack_seconds', 'order_number',
                  'amount', 'service_amount', 'payment_currency',
                  'exchange_rate', 'payment_method', 'status',
+                 'payment_state',
                  'transaction_id', 'created_at', 'completed_at']
         read_only_fields = ['user', 'transaction_id', 'completed_at']
 
@@ -23,7 +29,29 @@ class PurchaseSerializer(serializers.ModelSerializer):
             return 'summary'
         elif obj.service_id:
             return 'subscription'
+        elif obj.hour_pack_id or obj.hour_pack_name:
+            return 'hour_pack'
         return 'unknown'
+
+    def get_payment_state(self, obj):
+        if obj.status == 'completed':
+            return 'success'
+        if obj.status == 'failed':
+            return 'failed'
+        if obj.status == 'refunded':
+            return 'cancelled'
+        if getattr(obj, 'needs_review', False):
+            return 'verification_unavailable'
+        return 'pending'
+
+    def get_title(self, obj):
+        if obj.hour_pack_name:
+            return obj.hour_pack_name
+        if obj.summary_id and getattr(obj.summary, 'titre', None):
+            return obj.summary.titre
+        if obj.service_id and getattr(obj.service, 'nom', None):
+            return f"Abonnement : {obj.service.nom}"
+        return 'Paiement'
 
 
 class CreatePurchaseSerializer(serializers.ModelSerializer):

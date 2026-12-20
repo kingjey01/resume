@@ -136,14 +136,18 @@ class PurchasedSummariesNotifier
       // éventuels achats individuels historiques, dédoublonnés.
       final idsServeur =
           page.items.whereType<Map>().map((e) => e['id']).toSet();
+      final idsLocaux = locaux.whereType<Map>().map((e) => e['id']).toSet();
+      // Tous les éléments serveur sont conservés ; seuls les doublons
+      // locaux/serveur sont écartés. (L'ancien filtre inversait la condition
+      // et supprimait tous les paiements serveur → historique vide.)
       final fusion = [
         ...locaux,
-        ...page.items.where((e) => e is! Map || !idsServeur.contains(e['id'])),
+        ...page.items.where((e) => e is! Map || !idsLocaux.contains(e['id'])),
       ];
-      final idsFusion = fusion.whereType<Map>().map((e) => e['id']).toSet();
+      final extraLocaux =
+          idsLocaux.where((id) => !idsServeur.contains(id)).length;
       state = PurchasedSummariesState(
-          items: fusion,
-          count: page.count + idsFusion.length - idsServeur.length);
+          items: fusion, count: page.count + extraLocaux);
     } catch (e) {
       if (!mounted ||
           generation != _generation ||

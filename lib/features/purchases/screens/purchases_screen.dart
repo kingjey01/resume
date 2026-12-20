@@ -493,11 +493,17 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
     final amount = _getAmountSafely(purchase);
     final rawSummaryTitle = _getPropertySafely(purchase, 'summary_title', '');
     final serviceName = _getPropertySafely(purchase, 'service_name', '');
-    final summaryTitle = rawSummaryTitle.isNotEmpty
-        ? rawSummaryTitle
-        : serviceName.isNotEmpty
-            ? 'Abonnement: $serviceName'
-            : 'Paiement';
+    final hourPackName = _getPropertySafely(purchase, 'hour_pack_name', '');
+    final rawTitle = _getPropertySafely(purchase, 'title', '');
+    final summaryTitle = hourPackName.isNotEmpty
+        ? hourPackName
+        : rawTitle.isNotEmpty
+            ? rawTitle
+            : rawSummaryTitle.isNotEmpty
+                ? rawSummaryTitle
+                : serviceName.isNotEmpty
+                    ? 'Abonnement: $serviceName'
+                    : 'Paiement';
     final createdAt = _getPropertySafely(purchase, 'created_at', '');
     final paymentMethod = _getPropertySafely(purchase, 'payment_method', '');
     final transactionId = _getPropertySafely(purchase, 'transaction_id', '');
@@ -607,8 +613,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
   String _getPropertySafely(dynamic obj, String key, String defaultValue) {
     try {
       if (obj == null) return defaultValue;
-      if (obj is Map<String, dynamic>) {
-        return obj[key]?.toString() ?? defaultValue;
+      if (obj is Map) {
+        return Map<String, dynamic>.from(obj)[key]?.toString() ?? defaultValue;
       }
       // Si c'est un objet avec des propriétés
       final value = obj.runtimeType.toString().contains('Purchase')
@@ -623,8 +629,8 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
   double _getAmountSafely(dynamic obj) {
     try {
       if (obj == null) return 0.0;
-      if (obj is Map<String, dynamic>) {
-        final amount = obj['amount'];
+      if (obj is Map) {
+        final amount = Map<String, dynamic>.from(obj)['amount'];
         if (amount is double) return amount;
         if (amount is int) return amount.toDouble();
         if (amount is String) return double.tryParse(amount) ?? 0.0;
@@ -687,9 +693,16 @@ class _PurchasesScreenState extends ConsumerState<PurchasesScreen>
       case 'failed':
         return 'ÉCHOUÉ';
       case 'refunded':
-        return 'REMBOURSÉ';
+      case 'cancelled':
+        return 'ANNULÉ';
+      case 'expired':
+        return 'EXPIRÉ';
+      case 'verification_unavailable':
+        return 'VÉRIFICATION';
+      case 'success':
+        return 'PAYÉ';
       default:
-        return 'INCONNU';
+        return 'EN ATTENTE';
     }
   }
 
