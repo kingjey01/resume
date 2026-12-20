@@ -45,3 +45,12 @@ refusé par FlexPay (ex. `098…`), pas du tunnel ni du code.
 - `users/views.py`, `users/urls.py`, `users/serializers.py`,
   `payments/hours_views.py` (log préfixe téléphone). Aucune migration.
   Rechargement WSGI.
+
+## Déploiement (2026-12-20)
+
+- Backend : `users/views.py`, `users/urls.py`, `users/serializers.py`,
+  `payments/hours_views.py` copiés ; WSGI rechargé, `/api/health/` 200.
+- Vérifié en production : `GET /api/auth/profile-picture/43/` avec
+  `Origin: https://app.muhtasari.com` → 200, `Content-Type: image/jpeg`,
+  `Content-Length: 49301`, `access-control-allow-origin: https://app.muhtasari.com`.
+- Backend local redémarré sur 8000 avec le même code.
