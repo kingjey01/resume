@@ -123,7 +123,16 @@ def purchase_hour_pack_view(request, pack_id):
         import time as _time
         _log = _logging.getLogger(__name__)
         callbacks = getattr(settings, 'URL_CALLBACK', [])
-        callback_host = ('https://resumecours.gestionhospitaliare.site' if 'https://resumecours.gestionhospitaliare.site' in callbacks else (callbacks[0] if callbacks else ''))
+        if getattr(settings, 'DEBUG', False):
+            # Environnement local/tunnel : le callback doit revenir vers le
+            # serveur qui traite la requête (hôte public du tunnel).
+            hote = request.get_host()
+            schema = 'https' if ('trycloudflare.com' in hote or
+                                 request.headers.get('X-Forwarded-Proto') == 'https'
+                                 or request.is_secure()) else request.scheme
+            callback_host = f'{schema}://{hote}'
+        else:
+            callback_host = ('https://resumecours.gestionhospitaliare.site' if 'https://resumecours.gestionhospitaliare.site' in callbacks else (callbacks[0] if callbacks else ''))
         callback_url = f"{callback_host}/api/flexpay-callback/" if callback_host else ''
         retour = getattr(
             settings, 'FLEXPAY_CARD_RETURN_URL',
@@ -191,10 +200,35 @@ def purchase_hour_pack_view(request, pack_id):
             if payment_method == 'card' and payment_url:
                 reponse['payment_url'] = payment_url
             return Response(reponse, status=201)
+        if not data or data.get('code') is None:
+            # HTTP 200 sans corps JSON exploitable (réponse vide du
+            # fournisseur) : ce n'est PAS un refus explicite. On garde le
+            # paiement en attente de vérification plutôt qu'un faux échec.
+            purchase.reconciliation_note = (
+                'Réponse vide ou inexploitable du fournisseur à l\'initiation.')
+            purchase.next_check_at = timezone.now()
+            purchase.provider_last_response = data or {'raw': ''}
+            purchase.save(update_fields=['reconciliation_note',
+                                         'next_check_at',
+                                         'provider_last_response'])
+            return Response({
+                'purchase_id': purchase.id, 'transaction_id': reference,
+                'status': 'pending', 'provider_unavailable': True,
+                'amount': str(pack.price), 'currency': pack.currency,
+                'minutes': pack.minutes,
+                'message': 'Réponse du fournisseur en cours de vérification.',
+            }, status=202)
         purchase.status = 'failed'
         purchase.provider_last_response = data
-        purchase.save(update_fields=['status', 'provider_last_response'])
-        return Response({'error': 'Paiement refusé par le fournisseur.'}, status=400)
+        purchase.reconciliation_note = (
+            f"Refus fournisseur (code {data.get('code')}) : "
+            f"{str(data.get('message') or '')[:120]}")
+        purchase.save(update_fields=['status', 'provider_last_response',
+                                     'reconciliation_note'])
+        return Response({
+            'error': "Paiement refusé par le fournisseur : " +
+                     str(data.get('message') or 'motif non précisé')},
+            status=400)
     except requests.Timeout as exc:
         print(f'[FlexPay][init] ref={reference} TIMEOUT endpoint={url} '
               f'type={type(exc).__name__} message={str(exc)[:180]}', flush=True)
