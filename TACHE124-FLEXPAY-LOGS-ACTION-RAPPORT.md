@@ -28,3 +28,11 @@ Aucun secret loggé (token, Authorization, contenu binaire ou numéro complet).
 
 Tests : `payments.test_hours`, `payments.tests`, `tests_reconciliation` :
 56/56 OK.
+
+## Déploiement (2026-12-20)
+
+- `payments/hours_views.py`, `flexpay_reconciliation.py`,
+  `flexpay_integration.py`, `hours.py` copiés ; WSGI rechargé,
+  `/api/health/` 200 ; worker Celery redémarré (1 node online).
+- Commande de suivi production :
+  `ssh vps "grep -E 'FLEXPAY_|PROFILE_' /usr/local/apache/logs/error_log | tail -80"`
