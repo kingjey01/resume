@@ -75,8 +75,7 @@ def suivi_paiement_flexpay_task(self, purchase_id, tentative=0):
     if purchase.next_check_at and purchase.next_check_at > maintenant:
         attente = int((purchase.next_check_at - maintenant).total_seconds())
         raise self.retry(countdown=max(5, min(attente, 120)),
-                         kwargs={'purchase_id': purchase_id,
-                                 'tentative': tentative + 1})
+                         args=[purchase_id, tentative + 1], kwargs={})
 
     resultat = verifier_purchase_flexpay(purchase_id)
     logger.info('Suivi FlexPay Purchase %s tentative %s : %s',
@@ -89,5 +88,4 @@ def suivi_paiement_flexpay_task(self, purchase_id, tentative=0):
     if purchase.next_check_at and purchase.next_check_at > timezone.now():
         delai = int((purchase.next_check_at - timezone.now()).total_seconds())
     raise self.retry(countdown=max(10, min(delai, 120)),
-                     kwargs={'purchase_id': purchase_id,
-                             'tentative': tentative + 1})
+                     args=[purchase_id, tentative + 1], kwargs={})
