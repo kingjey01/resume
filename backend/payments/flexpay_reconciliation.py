@@ -141,16 +141,23 @@ def verifier_purchase_flexpay(purchase_id):
     Retourne : 'completed', 'failed', 'pending', 'needs_review',
     'unverifiable', 'ignored' ou 'error'.
     """
+    _logv = logging.getLogger(__name__)
     try:
         purchase = Purchase.objects.select_related(
             'user', 'service', 'summary', 'payer'
         ).get(pk=purchase_id)
     except Purchase.DoesNotExist:
+        _logv.warning('FLEXPAY_VERIFY_NOT_FOUND purchase=%s', purchase_id)
         return 'ignored'
 
+    _logv.info('FLEXPAY_VERIFY_START purchase=%s user=%s status=%s order=%s method=%s amount=%s',
+               purchase.id, purchase.user_id, purchase.status,
+               purchase.provider_order_number, purchase.payment_method, purchase.amount)
     if purchase.source != 'flexpay':
+        _logv.info('FLEXPAY_VERIFY_RESULT purchase=%s result=ignored raison=source_non_flexpay', purchase.id)
         return 'ignored'
     if purchase.status in ('completed', 'failed', 'refunded'):
+        _logv.info('FLEXPAY_VERIFY_RESULT purchase=%s result=%s raison=deja_termine', purchase.id, purchase.status)
         return purchase.status
 
     if not purchase.provider_order_number:
@@ -158,6 +165,7 @@ def verifier_purchase_flexpay(purchase_id):
             purchase,
             "orderNumber FlexPay absent : transaction non interrogeable.",
         )
+        _logv.warning('FLEXPAY_VERIFY_RESULT purchase=%s result=unverifiable raison=order_number_absent', purchase.id)
         return 'unverifiable'
 
     url, token = _configuration()
@@ -166,6 +174,7 @@ def verifier_purchase_flexpay(purchase_id):
             purchase,
             "Jeton FlexPay non configuré : vérification impossible.",
         )
+        _logv.warning('FLEXPAY_VERIFY_RESULT purchase=%s result=error raison=token_absent', purchase.id)
         return 'error'
 
     try:
@@ -180,6 +189,9 @@ def verifier_purchase_flexpay(purchase_id):
         response.raise_for_status()
         data = response.json()
     except (requests.RequestException, ValueError) as exc:
+        _logv.warning('FLEXPAY_VERIFY_HTTP_ERROR purchase=%s url=%s type=%s message=%s',
+                      purchase.id, _url_check(purchase.provider_order_number),
+                      type(exc).__name__, str(exc)[:200])
         _planifier(
             purchase,
             f'API FlexPay indisponible : {type(exc).__name__}. '
@@ -188,6 +200,18 @@ def verifier_purchase_flexpay(purchase_id):
         return 'error'
 
     audit = _reponse_audit(data)
+    _logv.info('FLEXPAY_VERIFY_RESPONSE purchase=%s order=%s http=%s code=%s status=%s ref=%s amount=%s currency=%s',
+               purchase.id, purchase.provider_order_number,
+               getattr(response, 'status_code', '?'),
+               _champ(data, 'code', 'Code'),
+               _champ((_champ(data, 'transaction', 'Transaction') or {}),
+                      'status', 'Status'),
+               _champ((_champ(data, 'transaction', 'Transaction') or {}),
+                      'reference', 'Reference'),
+               _champ((_champ(data, 'transaction', 'Transaction') or {}),
+                      'amount', 'Amount'),
+               _champ((_champ(data, 'transaction', 'Transaction') or {}),
+                      'currency', 'Currency'))
     import logging as _logging
     _log = _logging.getLogger(__name__)
     _log.info(
@@ -353,6 +377,8 @@ def verifier_purchase_flexpay(purchase_id):
                 crediter_forfait_purchase(locked)
             from .flexpay_integration import _activer_abonnement_apres_paiement
             _activer_abonnement_apres_paiement(locked)
+            _logv.info('FLEXPAY_VERIFY_RESULT purchase=%s result=completed order=%s',
+                       purchase.id, purchase.provider_order_number)
 
         return 'completed'
 
@@ -367,6 +393,7 @@ def verifier_purchase_flexpay(purchase_id):
 
             maintenant = timezone.now()
             locked.status = 'failed'
+            _logv.warning('FLEXPAY_VERIFY_RESULT purchase=%s result=failed statut_flexpay=1', purchase.id)
             locked.last_checked_at = maintenant
             locked.check_attempts = (locked.check_attempts or 0) + 1
             locked.next_check_at = None

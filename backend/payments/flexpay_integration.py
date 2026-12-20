@@ -740,6 +740,10 @@ def flexpay_callback(request):
             from .flexpay_reconciliation import verifier_purchase_flexpay
             import logging as _logging
             _log = _logging.getLogger(__name__)
+            _log.info('FLEXPAY_CALLBACK_RECEIVED reference=%s orderNumber=%s code=%s amount=%s currency=%s channel=%s provider_reference=%s',
+                      reference, data.get('orderNumber'), code, data.get('amount'),
+                      data.get('currency'), data.get('channel'),
+                      data.get('provider_reference'))
             try:
                 order_cb = (data.get('orderNumber') or data.get('order_number')
                             or data.get('provider_reference'))
@@ -750,11 +754,15 @@ def flexpay_callback(request):
                 ).first()
                 if purchase is None:
                     print(f'[FlexPay][callback] paiement introuvable ref={reference} order={order_cb}', flush=True)
+                    _log.warning('FLEXPAY_CALLBACK_NOT_FOUND reference=%s orderNumber=%s', reference, order_cb)
                     return JsonResponse({'msg': 'Paiement non trouvé', 'id': '0'})
                 print(f'[FlexPay][callback] trouvé purchase={purchase.id} '
                       f'merchant_ref={purchase.transaction_id} '
                       f'order={purchase.provider_order_number} '
                       f'callback_ref={reference}', flush=True)
+                _log.info('FLEXPAY_CALLBACK_MATCHED purchase=%s user=%s merchant_ref=%s order=%s callback_ref=%s',
+                          purchase.id, purchase.user_id, purchase.transaction_id,
+                          purchase.provider_order_number, reference)
                 if order_cb and not purchase.provider_order_number:
                     purchase.provider_order_number = str(order_cb)
                     purchase.save(update_fields=['provider_order_number'])
@@ -785,6 +793,8 @@ def flexpay_callback(request):
                 _log.info(
                     '[FlexPay][callback] verification purchase=%s result=%s',
                     purchase.id, resultat)
+                _log.info('FLEXPAY_CALLBACK_VERIFY_RESULT purchase=%s order=%s result=%s',
+                          purchase.id, purchase.provider_order_number, resultat)
                 print(f'[FlexPay][callback] verification purchase={purchase.id} result={resultat}', flush=True)
                 if resultat == 'completed':
                     return JsonResponse({'msg': 'Paiement confirmé avec succès', 'id': '1'})
@@ -807,8 +817,9 @@ def flexpay_callback(request):
                     'msg': 'Notification reçue, vérification en cours',
                     'id': '1' if resultat != 'failed' else '0'})
             except Exception as e:
-                _log.warning('[FlexPay][callback] erreur ref=%s type=%s',
-                             reference, type(e).__name__)
+                _log.exception('[FlexPay][callback] erreur ref=%s type=%s',
+                               reference, type(e).__name__)
+                _log.error('FLEXPAY_CALLBACK_ERROR reference=%s type=%s', reference, type(e).__name__)
                 return JsonResponse({'msg': 'Notification reçue', 'id': '1'})
 
         else:

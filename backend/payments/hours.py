@@ -1,5 +1,6 @@
 """Portefeuille de crédits d'heures : forfaits, réservation, bonus, cache."""
 import math
+import logging
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
@@ -8,6 +9,8 @@ from .models import (
     HourPack, HourWallet, HourCreditTransaction, ReferralConfig,
     ReferralPurchaseBonus, Purchase,
 )
+
+logger = logging.getLogger(__name__)
 
 CACHE_PACKS_KEY = 'hour_packs_actifs_v1'
 CACHE_REFERRAL_KEY = 'referral_config_v1'
@@ -245,14 +248,19 @@ def _crediter_bonus_parrain(filleul, purchase):
 
 def crediter_forfait_purchase(purchase):
     """Crédite le forfait une seule fois à la confirmation du paiement."""
+    logger.info('FLEXPAY_CREDIT_START purchase=%s user=%s pack=%s status=%s',
+                purchase.id, purchase.user_id, purchase.hour_pack_name, purchase.status)
     with transaction.atomic():
         # Pas de select_related sur hour_pack (FK nullable) avec FOR UPDATE :
         # PostgreSQL refuse FOR UPDATE sur le côté nullable d'un OUTER JOIN.
         p = Purchase.objects.select_for_update().get(pk=purchase.pk)
         if p.hour_pack_id is None or p.status != 'completed':
+            logger.warning('FLEXPAY_CREDIT_SKIPPED purchase=%s raison=non_eligible pack=%s status=%s',
+                           p.id, p.hour_pack_id, p.status)
             return False
         if HourCreditTransaction.objects.filter(
                 purchase=p, operation='purchase').exists():
+            logger.info('FLEXPAY_CREDIT_ALREADY_DONE purchase=%s user=%s', p.id, p.user_id)
             return True
         seconds = int(p.hour_pack_seconds or (p.hour_pack.seconds if p.hour_pack else 0))
         if seconds <= 0:
@@ -270,6 +278,8 @@ def crediter_forfait_purchase(purchase):
                       'amount': str(p.amount),
                       'currency': p.payment_currency},
         )
+        logger.info('FLEXPAY_CREDIT_SUCCESS purchase=%s user=%s seconds=%s solde_apres=%s',
+                    p.id, p.user_id, seconds, wallet.available_seconds)
         _crediter_bonus_parrain(p.user, p)
         return True
 

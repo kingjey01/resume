@@ -1,5 +1,6 @@
 """API des forfaits d'heures, portefeuille et historique."""
 import json
+import logging
 import uuid
 
 import requests
@@ -11,6 +12,8 @@ from rest_framework.response import Response
 
 from .hours import config_parrainage, forfaits_actifs, get_wallet
 from .models import HourCreditTransaction, HourPack, Purchase
+
+logger_fp = logging.getLogger(__name__)
 
 
 def _transaction_dict(t):
@@ -72,7 +75,9 @@ def purchase_hour_pack_view(request, pack_id):
     """Achat d'un forfait : prix, volume et devise viennent de la base."""
     pack = HourPack.objects.filter(pk=pack_id, is_active=True).first()
     if pack is None:
+        logger_fp.warning('FLEXPAY_PURCHASE_BLOCKED raison=forfait_indisponible pack_id=%s user=%s', pack_id, request.user.id)
         return Response({'error': "Forfait indisponible."}, status=400)
+    logger_fp.info('FLEXPAY_PURCHASE_START user=%s pack_id=%s pack=%s price=%s %s', request.user.id, pack.id, pack.nom, pack.price, pack.currency)
     payment_method = str(request.data.get('payment_method') or 'mobile_money').lower()
     if payment_method not in ('mobile_money', 'card'):
         payment_method = 'mobile_money'
@@ -95,10 +100,12 @@ def purchase_hour_pack_view(request, pack_id):
     except Exception:
         _flexpay_configuration = None
         normaliser_numero_flexpay = lambda x: None
+    logger_fp.info('FLEXPAY_PURCHASE_METHOD user=%s ref=%s method=%s', request.user.id, reference, payment_method)
     phone_norm = ''
     if payment_method == 'mobile_money':
         phone_norm = normaliser_numero_flexpay(phone) or ''
         if not phone_norm:
+            logger_fp.warning('FLEXPAY_PURCHASE_BLOCKED raison=telephone_invalide user=%s ref=%s', request.user.id, reference)
             return Response({
                 'error': 'Numéro de téléphone invalide. Formats acceptés : '
                          '0996816806, 996816806, 243996816806, +243996816806.'
@@ -154,6 +161,9 @@ def purchase_hour_pack_view(request, pack_id):
         debut = _time.time()
         _log.info('[FlexPay][init] ref=%s endpoint=%s type=%s amount=%s currency=%s',
                   reference, url, payload['type'], pack.price, pack.currency)
+        _log.info('FLEXPAY_INIT_REQUEST ref=%s endpoint=%s type=%s amount=%s currency=%s phone_prefix=%s keys=%s',
+                  reference, url, payload['type'], pack.price, pack.currency,
+                  phone_norm[:5], sorted(payload.keys()))
         print(f'[FlexPay][init] ref={reference} endpoint={url} '
               f'type={payload["type"]} method={payment_method} '
               f'amount={pack.price} currency={pack.currency} '
@@ -166,6 +176,7 @@ def purchase_hour_pack_view(request, pack_id):
         duree = round(_time.time() - debut, 3)
         _log.info('[FlexPay][init] ref=%s http=%s duration=%ss',
                   reference, resp.status_code, duree)
+        _log.info('FLEXPAY_INIT_RESPONSE ref=%s http=%s duration=%ss', reference, resp.status_code, duree)
         print(f'[FlexPay][init] ref={reference} http={resp.status_code} '
               f'duration={duree}s', flush=True)
         resp.raise_for_status()
@@ -177,6 +188,10 @@ def purchase_hour_pack_view(request, pack_id):
             '[FlexPay][init] ref=%s code=%s message=%s orderNumber=%s url_present=%s',
             reference, data.get('code'), data.get('message'),
             data.get('orderNumber'), bool(data.get('url')))
+        _log.info('FLEXPAY_INIT_BODY ref=%s http=%s code=%s message=%s orderNumber=%s url_present=%s raw_len=%s',
+                  reference, resp.status_code, data.get('code'),
+                  str(data.get('message'))[:200], data.get('orderNumber'),
+                  bool(data.get('url') or data.get('paymentUrl')), len(resp.text or ''))
         print(f'[FlexPay][init] ref={reference} code={data.get("code")} '
               f'message={str(data.get("message"))[:200]} '
               f'orderNumber={data.get("orderNumber")} '
@@ -199,6 +214,8 @@ def purchase_hour_pack_view(request, pack_id):
             }
             if payment_method == 'card' and payment_url:
                 reponse['payment_url'] = payment_url
+            _log.info('FLEXPAY_PURCHASE_INITIATED purchase=%s ref=%s order=%s method=%s payment_url_present=%s',
+                      purchase.id, reference, purchase.provider_order_number, payment_method, bool(payment_url))
             return Response(reponse, status=201)
         if not data or data.get('code') is None:
             # HTTP 200 sans corps JSON exploitable (réponse vide du
@@ -211,6 +228,8 @@ def purchase_hour_pack_view(request, pack_id):
             purchase.save(update_fields=['reconciliation_note',
                                          'next_check_at',
                                          'provider_last_response'])
+            _log.warning('FLEXPAY_INIT_EMPTY_BODY ref=%s http=%s purchase=%s -> pending verifie',
+                         reference, resp.status_code, purchase.id)
             return Response({
                 'purchase_id': purchase.id, 'transaction_id': reference,
                 'status': 'pending', 'provider_unavailable': True,
@@ -225,11 +244,15 @@ def purchase_hour_pack_view(request, pack_id):
             f"{str(data.get('message') or '')[:120]}")
         purchase.save(update_fields=['status', 'provider_last_response',
                                      'reconciliation_note'])
+        _log.warning('FLEXPAY_INIT_REJECTED ref=%s code=%s message=%s purchase=%s',
+                     reference, data.get('code'), str(data.get('message'))[:200], purchase.id)
         return Response({
             'error': "Paiement refusé par le fournisseur : " +
                      str(data.get('message') or 'motif non précisé')},
             status=400)
     except requests.Timeout as exc:
+        logger_fp.warning('FLEXPAY_INIT_TIMEOUT ref=%s endpoint=%s type=%s message=%s',
+                          reference, url, type(exc).__name__, str(exc)[:180])
         print(f'[FlexPay][init] ref={reference} TIMEOUT endpoint={url} '
               f'type={type(exc).__name__} message={str(exc)[:180]}', flush=True)
         purchase.reconciliation_note = 'Délai fournisseur dépassé à l\'initiation.'
@@ -248,6 +271,8 @@ def purchase_hour_pack_view(request, pack_id):
         import logging
         logging.getLogger(__name__).warning(
             'FlexPay initiation indisponible (%s)', type(exc).__name__)
+        logger_fp.warning('FLEXPAY_INIT_NETWORK_ERROR ref=%s endpoint=%s type=%s message=%s',
+                          reference, url, type(exc).__name__, str(exc)[:200])
         print(f'[FlexPay][init] ref={reference} ERREUR endpoint={url} '
               f'type={type(exc).__name__} message={str(exc)[:180]}', flush=True)
         purchase.reconciliation_note = 'Fournisseur momentanément indisponible.'
@@ -267,6 +292,7 @@ def purchase_hour_pack_view(request, pack_id):
         import logging
         logging.getLogger(__name__).warning(
             'FlexPay initiation erreur (%s)', type(exc).__name__)
+        logger_fp.exception('FLEXPAY_INIT_UNEXPECTED_ERROR ref=%s endpoint=%s', reference, url)
         purchase.reconciliation_note = 'Vérification du paiement en cours.'
         purchase.next_check_at = timezone.now()
         purchase.provider_last_response = {
