@@ -33,3 +33,15 @@ compte 46, réponses HTTP 200).
 
 - Backend `payments.test_hours` + `payments.tests` : **31/31 OK**.
 - Flutter : **187/187 OK**, analyse sans erreur.
+
+## Déploiement 1.1.96 (2026-12-20)
+
+- Backend : `payments/serializers.py`, `payments/views.py`,
+  `payments/tasks.py` copiés ; WSGI rechargé, `/api/health/` 200 ; worker
+  Celery redémarré (1 node online).
+- Vérifié en production (user 43) : `/api/purchases/?page=1&page_size=3` →
+  200, `count=22`, item `31 Forfait 1 heure completed success 60 min` ;
+  `/api/purchases/check-status/<ref>/` → `payment_state=success`,
+  `wallet_balance_minutes=145.4`, `Cache-Control: no-store...` et log
+  `PAYMENT_STATUS_API_RESPONSE`.
+- PWA **1.1.96+146** live (`version.json` vérifié, accueil 200).
