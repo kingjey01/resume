@@ -54,7 +54,14 @@ class ApiService {
   }
 
   static const bool isProduction = true;
-  static String get baseUrl => productionUrl;
+
+  /// URL de base surchargeable pour les tests locaux :
+  /// `flutter run --dart-define=API_BASE_URL=https://xxxx.trycloudflare.com/api`.
+  /// Sans définition, la production est utilisée (comportement inchangé).
+  static const String _baseUrlDefinie =
+      String.fromEnvironment('API_BASE_URL', defaultValue: '');
+  static String get baseUrl =>
+      _baseUrlDefinie.isNotEmpty ? _baseUrlDefinie : productionUrl;
 
   // Système robuste de refresh token sans concurrence
   Completer<String?>? _refreshCompleter;
@@ -1954,8 +1961,16 @@ class ApiService {
   Future<Map<String, dynamic>> checkPurchaseStatus(
       String transactionRef) async {
     try {
-      final response =
-          await _dio.get('/purchases/check-status/$transactionRef/');
+      // Cache-buster + no-cache : certains navigateurs/PWA mettaient en
+      // cache la réponse « pending » et ne voyaient jamais le succès.
+      final response = await _dio.get(
+        '/purchases/check-status/$transactionRef/',
+        queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch},
+        options: Options(headers: {
+          'Cache-Control': 'no-cache, no-store',
+          'Pragma': 'no-cache',
+        }),
+      );
       if (response.statusCode == 200)
         return response.data as Map<String, dynamic>;
       throw ApiException('Impossible de vérifier le statut du paiement.',

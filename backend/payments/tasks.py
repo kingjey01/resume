@@ -72,7 +72,11 @@ def suivi_paiement_flexpay_task(self, purchase_id, tentative=0):
         return 'needs_review'
 
     maintenant = timezone.now()
-    if purchase.next_check_at and purchase.next_check_at > maintenant:
+    # Premières tentatives rapprochées (toutes les 15 s pendant ~2 min) pour
+    # sortir vite de l'écran « En attente » ; ensuite on respecte le backoff
+    # planifié (next_check_at).
+    if (tentative > 6 and purchase.next_check_at
+            and purchase.next_check_at > maintenant):
         attente = int((purchase.next_check_at - maintenant).total_seconds())
         raise self.retry(countdown=max(5, min(attente, 120)),
                          args=[purchase_id, tentative + 1], kwargs={})
@@ -84,8 +88,11 @@ def suivi_paiement_flexpay_task(self, purchase_id, tentative=0):
                     'unverifiable', 'ignored'):
         return resultat
     purchase.refresh_from_db()
-    delai = 30
-    if purchase.next_check_at and purchase.next_check_at > timezone.now():
-        delai = int((purchase.next_check_at - timezone.now()).total_seconds())
+    if tentative <= 6:
+        delai = 15
+    else:
+        delai = 30
+        if purchase.next_check_at and purchase.next_check_at > timezone.now():
+            delai = int((purchase.next_check_at - timezone.now()).total_seconds())
     raise self.retry(countdown=max(10, min(delai, 120)),
                      args=[purchase_id, tentative + 1], kwargs={})

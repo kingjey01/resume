@@ -520,52 +520,84 @@ def check_subscription_status(request):
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def check_purchase_status(request, transaction_ref):
-    """
-    Vérifier le statut d'un achat via sa référence de transaction
-    """
+    """Vérifier le statut d'un achat via sa référence de transaction."""
+    import logging as _logging
+    _log = _logging.getLogger(__name__)
     try:
-        # Le BÉNÉFICIAIRE et le PAYEUR peuvent suivre la transaction : le
-        # payeur doit pouvoir voir l'aboutissement d'un achat offert.
         purchase = Purchase.objects.get(
             Q(user=request.user) | Q(payer=request.user),
             transaction_id=transaction_ref,
         )
-        # Tâche 78 — le front ne fait que lire l'état réel du serveur. Aucune
-        # requête FlexPay n'est déclenchée par ce polling : la réconciliation
-        # automatique (Celery Beat) interroge le fournisseur à son rythme.
-        if purchase.status == 'completed':
-            verification_state = 'confirmed'
-        elif purchase.status in ('failed', 'refunded'):
-            verification_state = 'failed'
-        elif purchase.needs_review:
-            verification_state = 'review'
-        else:
-            verification_state = 'verifying'
-        return Response({
-            'status': purchase.status,
-            'transaction_id': purchase.transaction_id,
-            'summary_id': purchase.summary.id if purchase.summary else None,
-            'purchase_type': purchase.type_operation,
-            'hour_pack_name': purchase.hour_pack_name or None,
-            'hour_pack_minutes': purchase.hour_pack_minutes,
-            'amount': str(purchase.amount),
-            'currency': purchase.payment_currency or '',
-            'payment_method': purchase.payment_method,
-            'verification_state': verification_state,
-            'needs_review': purchase.needs_review,
-            'reconciliation_note': purchase.reconciliation_note or '',
-            'last_checked_at': (
-                purchase.last_checked_at.isoformat()
-                if purchase.last_checked_at else None
-            ),
-            'next_check_at': (
-                purchase.next_check_at.isoformat()
-                if purchase.next_check_at else None
-            ),
-        })
     except Purchase.DoesNotExist:
         return Response({'error': 'Achat non trouvé pour cette référence'},
-                       status=status.HTTP_404_NOT_FOUND)
+                        status=status.HTTP_404_NOT_FOUND)
+
+    # Statut interne → état normalisé lisible par Flutter.
+    if purchase.status == 'completed':
+        etat, verification_state = 'success', 'confirmed'
+        message = 'Paiement confirmé avec succès.'
+    elif purchase.status == 'failed':
+        etat, verification_state = 'failed', 'failed'
+        message = ('Le paiement a échoué ou a été refusé par le fournisseur.')
+    elif purchase.status == 'refunded':
+        etat, verification_state = 'cancelled', 'failed'
+        message = 'Le paiement a été annulé ou remboursé.'
+    elif purchase.needs_review:
+        etat, verification_state = 'verification_unavailable', 'review'
+        message = ('Le paiement nécessite une vérification supplémentaire ; '
+                   'ne payez pas une deuxième fois.')
+    else:
+        etat, verification_state = 'pending', 'verifying'
+        message = ('Paiement en attente de confirmation du fournisseur. '
+                   'La vérification continue automatiquement.')
+
+    wallet_minutes = None
+    try:
+        from payments.hours import get_wallet
+        wallet_minutes = round(get_wallet(purchase.user).available_seconds / 60.0, 2)
+    except Exception:
+        pass
+
+    donnees = {
+        'status': purchase.status,
+        'payment_state': etat,
+        'message': message,
+        'transaction_id': purchase.transaction_id,
+        'order_number': purchase.provider_order_number,
+        'summary_id': purchase.summary.id if purchase.summary else None,
+        'purchase_type': purchase.type_operation,
+        'hour_pack_name': purchase.hour_pack_name or None,
+        'hour_pack_minutes': purchase.hour_pack_minutes,
+        'hour_pack_seconds': purchase.hour_pack_seconds,
+        'amount': str(purchase.amount),
+        'currency': purchase.payment_currency or '',
+        'payment_method': purchase.payment_method,
+        'wallet_balance_minutes': wallet_minutes,
+        'verification_state': verification_state,
+        'needs_review': purchase.needs_review,
+        'reconciliation_note': purchase.reconciliation_note or '',
+        'last_checked_at': (
+            purchase.last_checked_at.isoformat()
+            if purchase.last_checked_at else None
+        ),
+        'next_check_at': (
+            purchase.next_check_at.isoformat()
+            if purchase.next_check_at else None
+        ),
+    }
+    _log.info(
+        'PAYMENT_STATUS_API_RESPONSE ref=%s user=%s purchase=%s '
+        'status=%s payment_state=%s verification=%s amount=%s %s '
+        'wallet_minutes=%s',
+        transaction_ref, request.user.id, purchase.id, purchase.status,
+        etat, verification_state, purchase.amount,
+        purchase.payment_currency or '', wallet_minutes)
+    reponse = Response(donnees)
+    # Jamais de réponse de statut mise en cache par le navigateur/PWA.
+    reponse['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    reponse['Pragma'] = 'no-cache'
+    reponse['Expires'] = '0'
+    return reponse
 
 
 @api_view(['GET'])

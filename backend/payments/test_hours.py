@@ -323,6 +323,41 @@ class HourCreditsTests(TestCase):
         self.assertEqual(p.status, 'pending')
         self.assertEqual(get_wallet(self.user).available_seconds, 0)
 
+
+    def test_api_statut_paiement_normalise_sans_cache(self):
+        purchase = self._acheter(self.p1h if hasattr(self, 'p1h') else self.p30, minutes=30)
+        purchase.status = 'pending'
+        purchase.completed_at = None
+        purchase.save(update_fields=['status', 'completed_at'])
+        # pending
+        r = self.client.get(f'/api/purchases/check-status/{purchase.transaction_id}/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['payment_state'], 'pending')
+        self.assertIn('no-store', r['Cache-Control'])
+        # confirmé + crédité
+        purchase.status = 'completed'
+        purchase.completed_at = timezone.now()
+        purchase.save(update_fields=['status', 'completed_at'])
+        crediter_forfait_purchase(purchase)
+        r2 = self.client.get(f'/api/purchases/check-status/{purchase.transaction_id}/')
+        self.assertEqual(r2.data['status'], 'completed')
+        self.assertEqual(r2.data['payment_state'], 'success')
+        self.assertEqual(r2.data['hour_pack_minutes'], 30)
+        self.assertEqual(r2.data['wallet_balance_minutes'], 30.0)
+        self.assertIn('no-store', r2['Cache-Control'])
+        # autre utilisateur : 404 (isolation)
+        autre = User.objects.create_user(username='autre_stat', password='x')
+        UserProfile.objects.create(user=autre, groupe='ETUDIANT')
+        c2 = APIClient(); c2.force_authenticate(user=autre)
+        self.assertEqual(c2.get(
+            f'/api/purchases/check-status/{purchase.transaction_id}/').status_code, 404)
+        # needs_review -> verification_unavailable
+        purchase.needs_review = True
+        purchase.status = 'pending'
+        purchase.save(update_fields=['needs_review', 'status'])
+        r3 = self.client.get(f'/api/purchases/check-status/{purchase.transaction_id}/')
+        self.assertEqual(r3.data['payment_state'], 'verification_unavailable')
+
     def test_wallet_api_et_historique(self):
         attribuer_bonus_inscription(self.user)
         r = self.client.get('/api/hour-wallet/')

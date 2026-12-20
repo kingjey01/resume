@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
+import 'package:resume_plus_clean/services/pending_payment_store.dart';
 import 'package:resume_plus_clean/features/purchases/screens/payment_status_screen.dart';
 
 /// Portefeuille de crédits d'heures : solde, consommation, achats, bonus,
@@ -29,6 +30,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
   bool _loading = true;
   String? _error;
   int? _busyPackId;
+  Map<String, dynamic>? _pendingPayment;
 
   static const Map<String, String> _labels = {
     'purchase': 'Achat de forfait',
@@ -58,10 +60,12 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
       final packs = widget.mode == HourCreditsMode.packs
           ? await _api.getHourPacks()
           : <Map<String, dynamic>>[];
+      final pending = await PendingPaymentStore.load();
       if (!mounted) return;
       setState(() {
         _wallet = wallet;
         _packs = packs;
+        _pendingPayment = pending;
         _loading = false;
       });
     } catch (e) {
@@ -199,22 +203,21 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
         }
       }
       if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => PaymentStatusScreen(
-            transactionRef: ref,
-            summaryTitle: pack['nom']?.toString() ?? "Forfait d'heures",
-            amount: (r['amount'] ?? pack['price']).toString(),
-            currency: (r['currency'] ?? pack['currency'] ?? 'CDF').toString(),
-            operationTitle: "Achat de forfait d'heures",
-            operationType: 'hour_pack',
-            phoneNumber: phone,
-            successMessage: 'Forfait crédité !',
-            successSubtitle:
-                'Vos crédits d\'heures ont été ajoutés à votre portefeuille.',
-            onPaymentConfirmed: _charger,
-          ),
-        ),
+      await PendingPaymentStore.save({
+        'reference': ref,
+        'title': pack['nom']?.toString() ?? "Forfait d'heures",
+        'amount': (r['amount'] ?? pack['price']).toString(),
+        'currency': (r['currency'] ?? pack['currency'] ?? 'CDF').toString(),
+        'operation_title': "Achat de forfait d'heures",
+        'operation_type': 'hour_pack',
+        'phone_number': phone,
+      });
+      await _ouvrirSuivi(
+        ref: ref,
+        title: pack['nom']?.toString() ?? "Forfait d'heures",
+        amount: (r['amount'] ?? pack['price']).toString(),
+        currency: (r['currency'] ?? pack['currency'] ?? 'CDF').toString(),
+        phone: phone,
       );
       if (statut == 'pending' && r['provider_unavailable'] == true && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -231,6 +234,63 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
     } finally {
       if (mounted) setState(() => _busyPackId = null);
     }
+  }
+
+  Future<void> _ouvrirSuivi({
+    required String ref,
+    required String title,
+    required String amount,
+    required String currency,
+    String phone = '',
+  }) async {
+    if (ref.isEmpty) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PaymentStatusScreen(
+          transactionRef: ref,
+          summaryTitle: title,
+          amount: amount,
+          currency: currency,
+          operationTitle: "Achat de forfait d'heures",
+          operationType: 'hour_pack',
+          phoneNumber: phone,
+          successMessage: 'Forfait crédité !',
+          successSubtitle:
+              'Vos crédits d\'heures ont été ajoutés à votre portefeuille.',
+          onPaymentConfirmed: _charger,
+        ),
+      ),
+    );
+    if (mounted) await _charger();
+  }
+
+  Widget _buildPendingBanner() {
+    final p = _pendingPayment;
+    if (p == null) return const SizedBox.shrink();
+    final ref = (p['reference'] ?? '').toString();
+    if (ref.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      color: AppTheme.primaryBlue.withOpacity(0.06),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        leading: const Icon(Icons.pending_actions_rounded,
+            color: AppTheme.primaryBlue),
+        title: Text('Paiement en cours : ${p['title'] ?? ''}',
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text('Réf. $ref — suivez son statut'),
+        trailing: ElevatedButton(
+          onPressed: () => _ouvrirSuivi(
+            ref: ref,
+            title: (p['title'] ?? "Forfait d'heures").toString(),
+            amount: (p['amount'] ?? '').toString(),
+            currency: (p['currency'] ?? 'CDF').toString(),
+            phone: (p['phone_number'] ?? '').toString(),
+          ),
+          child: const Text('Suivre'),
+        ),
+      ),
+    );
   }
 
   Widget _sectionTitle(String titre) => Padding(
@@ -269,6 +329,7 @@ class _HourCreditsScreenState extends State<HourCreditsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
         children: [
+          _buildPendingBanner(),
           // A. Solde disponible
           Card(
             margin: const EdgeInsets.only(bottom: 14),

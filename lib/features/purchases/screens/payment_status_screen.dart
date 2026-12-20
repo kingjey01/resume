@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 import 'package:resume_plus_clean/providers/purchase_badge_provider.dart';
+import 'package:resume_plus_clean/services/pending_payment_store.dart';
 
 /// Écran de suivi du statut de paiement après initiation FlexPay.
 /// Affiche un état d'attente, puis succès ou échec selon le callback.
@@ -69,14 +70,37 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
   static const int _timeoutSec = 120; // 2 minutes d'attente rapide
   static const int _slowPollIntervalSec = 30; // puis suivi lent, sans blocage
 
+  String? _dernierEtatAffiche;
+  bool _erreurReseau = false;
+
   @override
   void initState() {
     super.initState();
+    _sauvegarderPaiementEnCours();
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
     _startPolling();
+  }
+
+  void _sauvegarderPaiementEnCours() {
+    if (widget.transactionRef.isEmpty) return;
+    PendingPaymentStore.save({
+      'reference': widget.transactionRef,
+      'title': widget.summaryTitle,
+      'amount': widget.amount,
+      'currency': widget.currency,
+      'operation_title': widget.operationTitle,
+      'operation_type': widget.operationType,
+      'phone_number': widget.phoneNumber,
+      'is_gift': widget.isGift,
+      'beneficiary_name': widget.beneficiaryName,
+    });
+    debugPrint(
+        'FLUTTER_PAYMENT_REFERENCE_RECEIVED ref=${widget.transactionRef} '
+        'title=${widget.summaryTitle} amount=${widget.amount} ${widget.currency}');
+    debugPrint('FLUTTER_PAYMENT_STARTED ref=${widget.transactionRef}');
   }
 
   @override
@@ -128,14 +152,25 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
   }
 
   Future<void> _checkStatus() async {
+    final ref = widget.transactionRef;
+    debugPrint('FLUTTER_PAYMENT_STATUS_CHECK ref=$ref');
     try {
-      final result =
-          await _apiService.checkPurchaseStatus(widget.transactionRef);
+      final result = await _apiService.checkPurchaseStatus(ref);
       if (!mounted) return;
       final status = result['status']?.toString().toLowerCase() ?? '';
+      final paymentState =
+          (result['payment_state'] ?? status).toString().toLowerCase();
       final verification =
           result['verification_state']?.toString() ?? 'verifying';
       final note = result['reconciliation_note']?.toString() ?? '';
+      final message = result['message']?.toString() ?? '';
+      final solde = result['wallet_balance_minutes'];
+      debugPrint('FLUTTER_PAYMENT_STATUS_RESPONSE ref=$ref status=$status '
+          'payment_state=$paymentState verification=$verification '
+          'wallet_minutes=$solde message=$message');
+      if (_erreurReseau) {
+        if (mounted) setState(() => _erreurReseau = false);
+      }
       if (verification != _serverVerification || note != _serverNote) {
         setState(() {
           _serverVerification = verification;
@@ -143,31 +178,81 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
         });
       }
 
-      if (status == 'completed') {
+      if (paymentState == 'success' || status == 'completed') {
         _pollingTimer?.cancel();
         _slowPollingTimer?.cancel();
-        // Exécuter le callback si présent (ex: création abonnement).
-        // Pour un cadeau, le backend a déjà créé l'abonnement au nom du
-        // bénéficiaire : le payeur ne doit rien créer pour lui-même.
+        await PendingPaymentStore.clear();
+        debugPrint(
+            'FLUTTER_PAYMENT_SUCCESS ref=$ref status=$status solde=$solde');
+        // Afficher le succès IMMÉDIATEMENT ; le rafraîchissement du
+        // portefeuille/abonnement suit sans bloquer l'interface.
+        if (mounted) {
+          setState(() => _state = _PaymentState.success);
+          _dernierEtatAffiche = 'success';
+          debugPrint('FLUTTER_PAYMENT_UI_UPDATED ref=$ref etat=success');
+        }
         if (!widget.isGift && widget.onPaymentConfirmed != null) {
+          debugPrint('FLUTTER_WALLET_REFRESH ref=$ref debut');
           try {
             await widget.onPaymentConfirmed!();
+            debugPrint('FLUTTER_WALLET_REFRESH ref=$ref termine');
           } catch (_) {}
         }
         if (!mounted) return;
-        // Le badge « Mes Achats » appartient au bénéficiaire.
         if (!widget.isGift) {
-          ref.read(purchaseBadgeCountProvider.notifier).incrementBadge();
+          this.ref.read(purchaseBadgeCountProvider.notifier).incrementBadge();
         }
-        setState(() => _state = _PaymentState.success);
-      } else if (status == 'failed' || status == 'refunded') {
+      } else if (paymentState == 'failed' ||
+          paymentState == 'cancelled' ||
+          status == 'failed' ||
+          status == 'refunded') {
         _pollingTimer?.cancel();
         _slowPollingTimer?.cancel();
-        setState(() => _state = _PaymentState.failed);
+        await PendingPaymentStore.clear();
+        debugPrint('FLUTTER_PAYMENT_FAILURE ref=$ref status=$status '
+            'payment_state=$paymentState');
+        if (mounted) {
+          setState(() => _state = _PaymentState.failed);
+          _dernierEtatAffiche = 'failed';
+          debugPrint('FLUTTER_PAYMENT_UI_UPDATED ref=$ref etat=failed');
+        }
+      } else if (paymentState == 'verification_unavailable' ||
+          verification == 'review') {
+        _pollingTimer?.cancel();
+        _slowPollingTimer?.cancel();
+        if (mounted && _state != _PaymentState.timeout) {
+          setState(() => _state = _PaymentState.timeout);
+        }
+        debugPrint(
+            'FLUTTER_PAYMENT_PENDING ref=$ref etat=verification_unavailable');
+      } else {
+        if (_dernierEtatAffiche != 'pending') {
+          debugPrint('FLUTTER_PAYMENT_PENDING ref=$ref status=$status '
+              'verification=$verification');
+        }
       }
-      // 'pending' → on continue le polling (rapide puis lent)
-    } catch (_) {
-      // Erreur réseau temporaire, on continue
+    } catch (e) {
+      // Erreur réseau temporaire : ne jamais transformer en échec définitif.
+      debugPrint('FLUTTER_PAYMENT_STATUS_RESPONSE ref=$ref erreur_reseau=$e');
+      if (mounted && !_erreurReseau) setState(() => _erreurReseau = true);
+    }
+  }
+
+  Future<void> _actualiserMaintenant() async {
+    debugPrint(
+        'FLUTTER_PAYMENT_STATUS_CHECK ref=${widget.transactionRef} manuel=true');
+    await _checkStatus();
+    if (!mounted) return;
+    if (_state == _PaymentState.timeout) {
+      _pollingTimer?.cancel();
+      _pollingTimer = null;
+      _slowPollingTimer?.cancel();
+      _slowPollingTimer = null;
+      setState(() {
+        _state = _PaymentState.waiting;
+        _elapsedSeconds = 0;
+      });
+      _startPolling();
     }
   }
 
@@ -269,6 +354,18 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
             borderRadius: BorderRadius.circular(6),
           ),
         ),
+        if (_erreurReseau) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Vérification momentanément impossible (réseau). '
+            'Le paiement n\'est pas en échec : nouvelle tentative automatique.',
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: Colors.orange.shade800, height: 1.4),
+            textAlign: TextAlign.center,
+          ),
+        ],
         if (_serverVerification == 'review') ...[
           const SizedBox(height: 16),
           Text(
@@ -537,7 +634,7 @@ class _PaymentStatusScreenState extends ConsumerState<PaymentStatusScreen>
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: _checkStatus,
+                onPressed: _actualiserMaintenant,
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text('Actualiser le statut',
                     style:
