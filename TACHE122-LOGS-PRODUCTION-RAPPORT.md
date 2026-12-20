@@ -49,3 +49,14 @@ cd build\web; python -m http.server 8081 --bind 127.0.0.1
 ```
 Les logs du backend local (PROFILE_*, FlexPay, SMS) s'affichent dans le
 terminal `runserver`.
+
+## Déploiement LOGGING production (2026-12-20)
+
+- `backend/settings.py` production sauvegardé
+  (`settings.py.bak_logging_*`) puis patché : handler `console` niveau `INFO`,
+  loggers `users` et `payments` niveau `INFO` (propagate False).
+- Vérifié : `PROFILE_LOG_TEST users INFO actif` et
+  `[FlexPay][check] LOG_TEST payments INFO actif` émis ; WSGI rechargé,
+  `/api/health/` 200.
+- Les anchors `PROFILE_*`, `[FlexPay][check]`, `[SMS Keccel]` sont désormais
+  écrits dans `/usr/local/apache/logs/error_log`.
