@@ -347,6 +347,11 @@ LOGGING = {
             'level': 'DEBUG',
             'propagate': True,
         },
+        'payments': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
     },
 }
 
