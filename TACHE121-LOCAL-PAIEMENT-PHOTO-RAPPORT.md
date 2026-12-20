@@ -26,3 +26,14 @@
   **pas encore déployés** en production (seul `users/serializers.py` l'a été).
   Le déploiement de `users/views.py` + PWA 1.1.94 est nécessaire pour obtenir
   les logs précis en cas d'échec restant.
+
+## Déploiement 1.1.94 (2026-12-20)
+
+- Backend : `users/views.py` (logs PROFILE_*, validation Pillow/type/taille,
+  contrôle stockage, suppression ancienne photo, erreurs explicites) et
+  `payments/hours_views.py` (réponse 200 vide → pending 202, callback DEBUG
+  local) copiés ; WSGI rechargé, `/api/health/` 200.
+- PWA **1.1.94+144** live (`version.json` vérifié, accueil 200), bundle
+  production sans URL de tunnel.
+- Le serveur local `http://127.0.0.1:8081` continue de servir le bundle pointé
+  vers le tunnel local pour les tests.
