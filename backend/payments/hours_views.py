@@ -158,7 +158,7 @@ def purchase_hour_pack_view(request, pack_id):
               f'type={payload["type"]} method={payment_method} '
               f'amount={pack.price} currency={pack.currency} '
               f'token_present={bool(token)} keys={sorted(payload.keys())} '
-              f'callback_url={callback_url} phone_len={len(phone_norm)} phone_intl={phone_norm.startswith("243")}', flush=True)
+              f'callback_url={callback_url} phone_len={len(phone_norm)} phone_intl={phone_norm.startswith("243")} phone_prefix={phone_norm[:5]}', flush=True)
         resp = requests.post(
             url, headers={'Content-Type': 'application/json',
                           'Authorization': f'Bearer {token}'},

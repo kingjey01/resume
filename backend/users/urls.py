@@ -10,6 +10,7 @@ urlpatterns = [
     path('token/refresh/', views.refresh_token_view, name='token_refresh'),
     path('profile/', views.profile_view, name='profile'),
     path('profile/update/', views.update_profile_view, name='update_profile'),
+    path('profile-picture/<int:user_id>/', views.profile_picture_view, name='profile-picture'),
     path('user/', views.user_info_view, name='user_info'),
     
     # Récupération de mot de passe (Forgot Password)

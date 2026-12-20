@@ -27,17 +27,25 @@ class UserProfileSerializer(serializers.ModelSerializer):
         avoir disparu."""
         if not obj.profile_picture:
             return None
+        # URL servie par l'API Django (CORS autorisé pour la PWA/CanvasKit)
+        # au lieu de /media/ : le navigateur bloquait l'image cross-origin
+        # sans en-tête Access-Control-Allow-Origin, donc elle ne s'affichait
+        # jamais côté Flutter Web.
         try:
-            url = obj.profile_picture.url
+            from django.urls import reverse
+            chemin = reverse('profile-picture', args=[obj.user_id])
         except Exception:
-            return None
+            try:
+                chemin = obj.profile_picture.url
+            except Exception:
+                return None
         request = self.context.get('request')
         if request is None:
-            return url
+            return chemin
         try:
-            absolue = request.build_absolute_uri(url)
+            absolue = request.build_absolute_uri(chemin)
         except Exception:
-            absolue = url
+            absolue = chemin
         if absolue.startswith('http://'):
             from django.conf import settings as _settings
             host_prod = 'resumecours.gestionhospitaliare.site' in absolue

@@ -410,3 +410,31 @@ class ProfilePicturePersistenceTest(TestCase):
                 self.assertEqual(r.status_code, 200)
                 pa.refresh_from_db()
                 self.assertFalse(bool(pa.profile_picture))
+
+    def test_photo_servie_par_api_avec_cors(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        import tempfile, io as _io
+        from PIL import Image as _Img
+        from rest_framework.test import APIClient
+        user = User.objects.create_user(username='photo_cors', password='x')
+        UserProfile.objects.create(user=user, groupe='ETUDIANT')
+        buf = _io.BytesIO(); _Img.new('RGB', (10, 10)).save(buf, 'PNG')
+        c = APIClient(); c.force_authenticate(user=user)
+        with tempfile.TemporaryDirectory() as media:
+            with override_settings(MEDIA_ROOT=media):
+                r = c.put('/api/auth/profile/update/', {
+                    'profile_picture': SimpleUploadedFile(
+                        'p.png', buf.getvalue(), content_type='image/png')},
+                    format='multipart')
+                self.assertEqual(r.status_code, 200)
+                url = r.data['profile']['profile_picture']
+                self.assertIn('/api/auth/profile-picture/', url)
+                c2 = APIClient()
+                img = c2.get(
+                    f'/api/auth/profile-picture/{user.id}/',
+                    HTTP_ORIGIN='https://app.muhtasari.com')
+                self.assertEqual(img.status_code, 200)
+                self.assertEqual(img['Content-Type'], 'image/png')
+                self.assertIn('Access-Control-Allow-Origin', img)
+                img.close()

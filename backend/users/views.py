@@ -1451,3 +1451,36 @@ def get_cp_request_view(request):
     except Exception as e:
         logger.error(f"Erreur récupération demande CP: {str(e)}")
         return Response({'error': 'Erreur interne du serveur'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+@authentication_classes([])
+def profile_picture_view(request, user_id):
+    """Sert la photo de profil avec les en-têtes CORS de l'API.
+
+    Remplace /media/ pour les clients Flutter Web (CanvasKit) qui ne peuvent
+    pas lire une image cross-origin sans Access-Control-Allow-Origin.
+    """
+    import mimetypes
+    from django.http import FileResponse, Http404
+    from django.conf import settings as _settings
+    profil = UserProfile.objects.filter(user_id=user_id).first()
+    champ = getattr(profil, 'profile_picture', None) if profil else None
+    nom = getattr(champ, 'name', '') or ''
+    if not nom:
+        raise Http404("Aucune photo de profil.")
+    try:
+        chemin = champ.path
+    except Exception:
+        raise Http404("Fichier photo introuvable.")
+    import os
+    if not os.path.exists(chemin):
+        raise Http404("Fichier photo introuvable.")
+    content_type = (mimetypes.guess_type(nom)[0] or 'image/jpeg')
+    reponse = FileResponse(open(chemin, 'rb'), content_type=content_type)
+    reponse['Cache-Control'] = 'public, max-age=300'
+    reponse['Content-Disposition'] = 'inline; filename="profile"'
+    logger.info("PROFILE_PICTURE_SERVED user_id=%s fichier=%s", user_id,
+                os.path.basename(nom))
+    return reponse
