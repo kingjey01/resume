@@ -25,3 +25,14 @@ et `kwargs={}` — plus de doublon. Tests paiement : 41/41 OK.
 
 `payments/tasks.py` + redémarrage worker Celery + vérification/reconciliation
 de l'achat #30 (et autres pending) pour créditer les heures dues.
+
+## Déploiement et crédit (2026-12-20)
+
+- `payments/tasks.py` copié ; worker Celery redémarré (systemd, nouveau PID).
+- Achat **#30** vérifié via Check API (`status=0`) → `completed`,
+  `FLEXPAY_CREDIT_SUCCESS purchase=30 user=43 seconds=3600`,
+  transaction `purchase` +3600 s complétée.
+- Portefeuille user 43 : 60 min achetées (forfait 1 h #30), solde total
+  85,4 min (30 min essai + 60 min achetées − consommation existante).
+- Achat #20 (autre tentative antérieure, Forfait 2 h, user 43) reste en
+  attente opérateur (statut FlexPay 2) puis passera en revue après 24 h.
