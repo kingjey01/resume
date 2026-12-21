@@ -654,6 +654,9 @@ class ReferralPurchaseBonus(models.Model):
     filleul = models.OneToOneField(User, on_delete=models.CASCADE, related_name='hour_referral_bonus')
     purchase = models.OneToOneField(Purchase, on_delete=models.CASCADE, related_name='referral_bonus')
     seconds = models.PositiveIntegerField()
+    seuil_secondes = models.PositiveIntegerField(default=0)
+    achats_eligibles_secondes = models.PositiveIntegerField(default=0)
+    statut = models.CharField(max_length=20, default='credited')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

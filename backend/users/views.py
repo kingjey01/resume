@@ -847,21 +847,36 @@ def request_otp_view(request):
             )
             user_exists = False
 
-            # Parrainage facultatif : validation de l'identifiant AVANT l'OTP,
-            # conservation en attente ; l'association définitive n'est posée
-            # qu'après validation du code OTP (verify_otp_view).
-            if code_parrain:
+        # Parrainage facultatif : traité pour un NOUVEAU compte comme pour un
+        # compte existant non encore parrainé (sinon un code saisi après une
+        # première demande OTP était ignoré). Validation avant OTP,
+        # conservation en attente ; relation définitive après OTP.
+        if code_parrain:
+            logger.info('REFERRAL_CODE_RECEIVED phone=%s user_id=%s code=%s',
+                        phone, user.id, code_parrain)
+            if profile.referred_by_id or profile.referral_locked:
+                logger.info('REFERRAL_CODE_VALIDATED user_id=%s ok=false '
+                            'raison=deja_parraine', user.id)
+            else:
                 from payments.referrals import trouver_parrain, peut_etre_parraine
                 parrain_profil = trouver_parrain(code_parrain)
                 ok_parrain, erreur_parrain = peut_etre_parraine(
                     parrain_profil, futur_user=user)
                 if not ok_parrain:
-                    user.delete()
+                    logger.info('REFERRAL_CODE_VALIDATED user_id=%s code=%s '
+                                'ok=false raison=%s', user.id, code_parrain,
+                                erreur_parrain)
+                    if not user_exists:
+                        user.delete()
                     return Response({'error': erreur_parrain},
                                     status=status.HTTP_400_BAD_REQUEST)
-                profile.referral_pending_code = parrain_profil.public_id
-                profile.save(update_fields=['referral_pending_code'])
-        
+                logger.info('REFERRAL_CODE_VALIDATED user_id=%s code=%s '
+                            'ok=true parrain_id=%s', user.id, code_parrain,
+                            parrain_profil.user_id)
+                if profile.referral_pending_code != parrain_profil.public_id:
+                    profile.referral_pending_code = parrain_profil.public_id
+                    profile.save(update_fields=['referral_pending_code'])
+
         # Générer le code OTP
         otp_code = profile.generate_otp()
 
@@ -962,6 +977,7 @@ def verify_otp_view(request):
         # Vérifier le code OTP
         if profile.verify_otp(otp_code):
             # Finaliser le parrainage en attente, une seule fois, après OTP.
+            relation_creee = False
             if profile.referral_pending_code and not profile.referred_by_id:
                 from payments.referrals import trouver_parrain
                 parrain_profil = trouver_parrain(profile.referral_pending_code)
@@ -969,6 +985,15 @@ def verify_otp_view(request):
                         and parrain_profil.user_id != user.id):
                     profile.referred_by = parrain_profil
                     profile.referral_locked = True
+                    relation_creee = True
+                    logger.info(
+                        'REFERRAL_RELATION_CREATED filleul_id=%s parrain_id=%s '
+                        'code=%s', user.id, parrain_profil.user_id,
+                        profile.referral_pending_code)
+                else:
+                    logger.warning(
+                        'REFERRAL_RELATION_NOT_FOUND filleul_id=%s code=%s',
+                        user.id, profile.referral_pending_code)
                 profile.referral_pending_code = ''
                 profile.save(update_fields=[
                     'referred_by', 'referral_locked', 'referral_pending_code'])
@@ -978,6 +1003,16 @@ def verify_otp_view(request):
                 attribuer_bonus_inscription(user)
             except Exception:
                 pass
+            # Si le filleul avait déjà des achats confirmés atteignant le
+            # seuil (relation ajoutée après coup), attribuer le bonus parrain.
+            if relation_creee:
+                try:
+                    from payments.hours import verifier_bonus_parrainage_heures
+                    verifier_bonus_parrainage_heures(user)
+                except Exception:
+                    logger.exception('REFERRAL_BONUS_CREDIT_FAILURE '
+                                     'filleul_id=%s raison=verification_otp',
+                                     user.id)
             # Générer les tokens JWT
             refresh = RefreshToken.for_user(user)
 

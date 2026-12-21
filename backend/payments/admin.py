@@ -187,8 +187,12 @@ class HourCreditTransactionAdmin(admin.ModelAdmin):
 
 @admin.register(_RPB)
 class ReferralPurchaseBonusAdmin(admin.ModelAdmin):
-    list_display = ['parrain', 'filleul', 'seconds', 'created_at']
-    readonly_fields = ['parrain', 'filleul', 'purchase', 'seconds', 'created_at']
+    list_display = ['parrain', 'filleul', 'seconds', 'seuil_secondes',
+                    'achats_eligibles_secondes', 'statut', 'created_at']
+    list_filter = ['statut']
+    readonly_fields = ['parrain', 'filleul', 'purchase', 'seconds',
+                       'seuil_secondes', 'achats_eligibles_secondes',
+                       'statut', 'created_at']
 
     def has_add_permission(self, request):
         return False

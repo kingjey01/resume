@@ -16,6 +16,12 @@ from users.models import UserProfile
 
 class ReferralTests(TestCase):
     def setUp(self):
+        from unittest.mock import patch as _patch
+        self._sms_patch = _patch(
+            'users.sms_service.envoyer_sms_keccel',
+            return_value={'sent': True, 'status': 'SENT',
+                          'message_id': 'TEST-SMS'})
+        self._sms_patch.start()
         ReferralConfig.objects.all().delete()
         ReferralConfig.objects.create(enabled=True)
         self.parrain_user = User.objects.create_user(
@@ -40,6 +46,9 @@ class ReferralTests(TestCase):
         return Abonnement.objects.create(
             user=user, service=service or self.service, status='active',
             date_debut=now, date_fin=now + timedelta(days=30))
+
+    def tearDown(self):
+        self._sms_patch.stop()
 
     def test_identifiant_public_court_et_unique(self):
         codes = set()

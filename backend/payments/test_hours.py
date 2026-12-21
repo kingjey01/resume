@@ -25,7 +25,7 @@ from payments.hours import (
 )
 from payments.models import (
     Abonnement, HourCreditTransaction, HourPack, HourWallet, Purchase,
-    ReferralConfig, Service,
+    ReferralConfig, ReferralPurchaseBonus, Service,
 )
 from payments.trials import configuration_essai
 from users.models import UserProfile
@@ -357,6 +357,85 @@ class HourCreditsTests(TestCase):
         purchase.save(update_fields=['needs_review', 'status'])
         r3 = self.client.get(f'/api/purchases/check-status/{purchase.transaction_id}/')
         self.assertEqual(r3.data['payment_state'], 'verification_unavailable')
+
+
+    def _parrain_setup(self):
+        parrain = User.objects.create_user(username='parrain_cum', password='x')
+        UserProfile.objects.create(user=parrain, groupe='ETUDIANT',
+                                   public_id='PA999', phone='+243900000888')
+        self.profile.referred_by = parrain.profile
+        self.profile.save(update_fields=['referred_by'])
+        return parrain
+
+    def test_parrainage_cumul_1h_plus_2h_credite_parrain_une_fois(self):
+        parrain = self._parrain_setup()
+        p1h = HourPack.objects.create(nom='1h cumul', minutes=60, price=100)
+        p2h = HourPack.objects.create(nom='2h cumul', minutes=120, price=200)
+        a1 = self._acheter(p1h, minutes=60)
+        crediter_forfait_purchase(a1)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 0)
+        a2 = self._acheter(p2h, minutes=120)
+        crediter_forfait_purchase(a2)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 3600)
+        # Le filleul ne reçoit pas le bonus de parrain dans son bucket bonus.
+        self.assertEqual(get_wallet(self.user).bonus_seconds, 0)
+        self.assertEqual(get_wallet(self.user).purchased_seconds, 10800)
+        bonus = ReferralPurchaseBonus.objects.get(filleul=self.user)
+        self.assertEqual(bonus.parrain_id, parrain.id)
+        self.assertEqual(bonus.seconds, 3600)
+        self.assertEqual(bonus.achats_eligibles_secondes, 10800)
+        self.assertEqual(bonus.seuil_secondes, 10800)
+        # Rejeu / achat suivant : jamais de second bonus.
+        crediter_forfait_purchase(a2)
+        a3 = self._acheter(p2h, minutes=120)
+        crediter_forfait_purchase(a3)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 3600)
+        self.assertEqual(ReferralPurchaseBonus.objects.filter(filleul=self.user).count(), 1)
+        self.assertEqual(HourCreditTransaction.objects.filter(
+            user=parrain, operation='referral_bonus').count(), 1)
+
+    def test_parrainage_ignore_paiements_non_confirmes(self):
+        parrain = self._parrain_setup()
+        p3h = HourPack.objects.create(nom='3h non paye', minutes=180, price=500)
+        a = self._acheter(p3h)
+        a.status = 'failed'
+        a.save(update_fields=['status'])
+        crediter_forfait_purchase(a)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 0)
+        self.assertEqual(ReferralPurchaseBonus.objects.count(), 0)
+
+    @override_settings(OTP_TEST_MODE=True,
+                       OTP_TEST_PHONE_NUMBERS=['+243900000777'])
+    def test_relation_parrainage_compte_existant_et_bonus_retroactif(self):
+        parrain = self._parrain_setup()
+        existant = User.objects.create_user(username='existant_ref', password='x')
+        UserProfile.objects.create(user=existant, groupe='ETUDIANT',
+                                   phone='0900000777')
+        # Achat 3 h déjà confirmé avant l'ajout du parrain.
+        achat = Purchase.objects.create(
+            user=existant, payer=existant, hour_pack=self.p3h,
+            hour_pack_name=self.p3h.nom, hour_pack_minutes=180,
+            hour_pack_seconds=10800, amount=self.p3h.price,
+            payment_currency='CDF', payment_method='mobile_money',
+            status='completed', completed_at=timezone.now(),
+            transaction_id='ref-existant-3h')
+        crediter_forfait_purchase(achat)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 0)
+        c = APIClient()
+        r = c.post('/api/auth/otp/request/', {
+            'phone': '+243900000777', 'referral_code': 'PA999'}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        prof = UserProfile.objects.get(user=existant)
+        self.assertEqual(prof.referral_pending_code, 'PA999')
+        self.addCleanup(lambda: None)
+        r2 = c.post('/api/auth/otp/verify/', {
+            'phone': '+243900000777', 'otp_code': '1234'}, format='json')
+        self.assertEqual(r2.status_code, 200, r2.data)
+        prof.refresh_from_db()
+        self.assertEqual(prof.referred_by_id, parrain.profile.id)
+        self.assertTrue(prof.referral_locked)
+        self.assertEqual(get_wallet(parrain).bonus_seconds, 3600)
+        self.assertEqual(ReferralPurchaseBonus.objects.filter(filleul=existant).count(), 1)
 
     def test_wallet_api_et_historique(self):
         attribuer_bonus_inscription(self.user)
