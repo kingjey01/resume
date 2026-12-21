@@ -76,3 +76,14 @@ utilisateur 1 (parrain) / utilisateur 2 (filleul ayant acheté 3 h confirmées) 
 - `payments.test_referrals` (SMS mocké) : **10/10 OK**.
 - `users.tests` : **19/19 OK**.
 - Flutter : **187/187 OK**.
+
+## Déploiement (2026-12-21)
+
+- Backend : `payments/models.py`, `payments/hours.py`, `payments/admin.py`,
+  `users/views.py`, commande `attribuer_bonus_parrainage` copiés ; migration
+  `payments.0022_referral_purchase_bonus_details` appliquée ; WSGI rechargé,
+  `/api/health/` 200 ; worker Celery redémarré (1 node online).
+- Commande de rattrapage exécutée : aucun profil n'ayant encore de
+  `referred_by` en production, elle n'attribue rien pour l'instant ; le
+  bonus sera attribué automatiquement dès que le filleul aura validé le code
+  de son parrain (ou relancer la commande après liaison).
