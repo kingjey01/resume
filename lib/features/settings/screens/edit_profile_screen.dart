@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/services/profile_cache_store.dart';
+import 'package:resume_plus_clean/services/token_utils.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/services/personal_content_store.dart';
@@ -225,8 +227,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         try {
           final data = response.data;
           if (data is Map) {
-            await StorageService()
-                .cacheUserProfile(Map<String, dynamic>.from(data));
+            final profil = Map<String, dynamic>.from(data);
+            await StorageService().cacheUserProfile(profil);
+            final owner = ownerIdFromJwt(await _apiService.getAccessToken());
+            if (owner != null) {
+              await ProfileCacheStore.save(owner, profil);
+            }
           }
           if (mounted) {
             await ProviderScope.containerOf(context, listen: false)

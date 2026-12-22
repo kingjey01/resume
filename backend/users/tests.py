@@ -438,3 +438,47 @@ class ProfilePicturePersistenceTest(TestCase):
                 self.assertEqual(img['Content-Type'], 'image/png')
                 self.assertIn('Access-Control-Allow-Origin', img)
                 img.close()
+
+
+from django.test import override_settings as _override_cache
+
+
+@_override_cache(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class ProfileCacheETagTests(TestCase):
+    def _client(self, user):
+        from rest_framework.test import APIClient
+        c = APIClient(); c.force_authenticate(user=user)
+        return c
+
+    def test_etag_304_modification_et_isolation_compte(self):
+        u = User.objects.create_user(username='cache_u1', password='x',
+                                     first_name='Awa')
+        UserProfile.objects.create(user=u, groupe='ETUDIANT',
+                                   phone='+243900000111')
+        v = User.objects.create_user(username='cache_u2', password='x',
+                                     first_name='Benoit')
+        UserProfile.objects.create(user=v, groupe='ETUDIANT',
+                                   phone='+243900000222')
+        c1 = self._client(u); c2 = self._client(v)
+
+        r1 = c1.get('/api/auth/user/')
+        self.assertEqual(r1.status_code, 200)
+        etag1 = r1['ETag']
+        self.assertTrue(etag1)
+        self.assertIn('private', r1['Cache-Control'])
+        # Deuxième lecture avec ETag : 304 sans nouveau corps.
+        r2 = c1.get('/api/auth/user/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(r2.status_code, 304)
+        self.assertEqual(r2['ETag'], etag1)
+        # Autre compte : ETag différent, jamais le profil de u1.
+        rv = c2.get('/api/auth/user/')
+        self.assertEqual(rv.data['username'], 'cache_u2')
+        self.assertNotEqual(rv['ETag'], etag1)
+        # Modification du profil : invalidation + nouvel ETag.
+        upd = c1.put('/api/auth/profile/update/',
+                     {'first_name': 'Awa2'}, format='multipart')
+        self.assertEqual(upd.status_code, 200, upd.data)
+        r3 = c1.get('/api/auth/user/', HTTP_IF_NONE_MATCH=etag1)
+        self.assertEqual(r3.status_code, 200)
+        self.assertEqual(r3.data['first_name'], 'Awa2')
+        self.assertNotEqual(r3['ETag'], etag1)

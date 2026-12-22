@@ -96,9 +96,9 @@ def profile_view(request):
                 status=status.HTTP_401_UNAUTHORIZED
             )
 
-        # Récupération du profil
-        serializer = UserSerializer(request.user, context={'request': request})
-        return Response(serializer.data)
+        # Récupération du profil (cache serveur par compte + ETag)
+        from .profile_cache import reponse_profil_cache
+        return reponse_profil_cache(request, request.user)
 
     except Exception as e:
         logger.error(f"Erreur lors de la récupération du profil: {str(e)}", exc_info=True)
@@ -446,9 +446,9 @@ def user_info_view(request):
                 status=status.HTTP_401_UNAUTHORIZED
             )
         
-        # Sérialiser les données utilisateur
-        serializer = UserSerializer(request.user, context={"request": request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        # Sérialiser les données utilisateur (cache serveur + ETag)
+        from .profile_cache import reponse_profil_cache
+        return reponse_profil_cache(request, request.user)
         
     except Exception as e:
         logger.error(f"Erreur lors de la récupération des infos utilisateur: {str(e)}")

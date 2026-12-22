@@ -16,6 +16,7 @@ import 'package:resume_plus_clean/services/background_upload_stub.dart'
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
 import 'package:resume_plus_clean/services/audio_mime.dart';
+import 'package:resume_plus_clean/services/audio_file_validator.dart';
 import 'package:resume_plus_clean/services/audio_draft_service.dart';
 import 'package:resume_plus_clean/services/audio_file_player_service.dart';
 import 'package:resume_plus_clean/services/audio_upload_service.dart';
@@ -955,7 +956,7 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
           'amr',
           'flac',
           'caf',
-          'mp4',
+          'webm',
         ],
         allowMultiple: false,
         // Sur Web, le fichier est fourni en mémoire (pas de chemin local).
@@ -992,6 +993,27 @@ class _RecordAudioScreenState extends State<RecordAudioScreen>
       if (bytes.isEmpty) {
         if (mounted) setState(() => _isImporting = false);
         SnackbarService.show('Le fichier est vide', isError: true);
+        return;
+      }
+
+      // Validation du contenu réel : aucun fichier vidéo n'entre dans la
+      // file d'attente, même renommé avec une extension audio.
+      final validation = validateAudioFileForImport(
+        bytes,
+        pickedFile.name,
+        mimeType: pickedFile.extension != null
+            ? mimeAudioDepuisExtension(pickedFile.extension)
+            : null,
+      );
+      if (!validation.accepted) {
+        if (mounted) setState(() => _isImporting = false);
+        SnackbarService.show(
+          validation.isVideo
+              ? "Ce fichier vidéo n'est pas accepté. Veuillez sélectionner un fichier audio."
+              : (validation.reason ??
+                  'Format audio non pris en charge. Sélectionnez un fichier audio.'),
+          isError: true,
+        );
         return;
       }
 

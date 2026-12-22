@@ -8,6 +8,8 @@ import 'package:resume_plus_clean/services/personal_content_store.dart';
 import 'package:resume_plus_clean/services/personal_archive_service.dart';
 import 'package:resume_plus_clean/models/summary_page.dart';
 import 'package:resume_plus_clean/services/storage_service.dart';
+import 'package:resume_plus_clean/services/token_utils.dart';
+import 'package:resume_plus_clean/services/profile_cache_store.dart';
 import 'package:resume_plus_clean/models/universite.dart';
 import 'package:resume_plus_clean/models/promotion.dart';
 import 'package:resume_plus_clean/models/filiere.dart';
@@ -517,21 +519,77 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> getUserProfile() async {
+    ProfileCacheEntry? cacheProfil;
+    String? owner;
     try {
-      final response = await _dio.get('/auth/user/');
+      final token = await _storageService.accessToken;
+      owner = ownerIdFromJwt(token);
+      if (owner != null) {
+        cacheProfil = await ProfileCacheStore.load(owner);
+      }
+    } catch (_) {}
+
+    try {
+      final headers = <String, dynamic>{};
+      if (cacheProfil?.etag != null && cacheProfil!.etag!.isNotEmpty) {
+        headers['If-None-Match'] = cacheProfil.etag;
+      }
+      final response = await _dio.get(
+        '/auth/user/',
+        options: Options(
+          headers: headers,
+          validateStatus: (s) => s == 200 || s == 304,
+        ),
+      );
+      if (response.statusCode == 304 && cacheProfil != null) {
+        if (owner != null) {
+          await ProfileCacheStore.save(owner, cacheProfil.data,
+              etag: cacheProfil.etag);
+        }
+        return cacheProfil.data;
+      }
       if (response.statusCode == 200) {
-        return response.data as Map<String, dynamic>;
+        final data = Map<String, dynamic>.from(response.data as Map);
+        final etag = response.headers.value('etag');
+        if (owner != null) {
+          await ProfileCacheStore.save(owner, data, etag: etag);
+        }
+        // Compatibilité : cache historique (profil courant), sans bloquer
+        // la réponse (un stockage lent ou mock de test ne doit pas geler
+        // l'affichage du profil déjà reçu).
+        try {
+          final futur = _storageService.cacheUserProfile(data);
+          if (futur is Future) {
+            unawaited(futur.catchError((_) {}));
+          }
+        } catch (_) {}
+        return data;
       }
       throw ApiException('Impossible de charger votre profil.',
           type: ApiExceptionType.server);
     } catch (e) {
-      if (e is ApiException) rethrow;
-      // Conserver le TYPE d'origine : c'est lui qui permet aux appelants de
-      // distinguer une session réellement rejetée (401 → unauthorized) d'une
-      // simple panne réseau. Sans cela, tout devenait `unknown` et
-      // l'authentification traitait une perte de connexion comme une
-      // déconnexion (jetons effacés).
-      if (e is DioException) throw ApiException.fromDioException(e);
+      if (e is ApiException) {
+        if (cacheProfil != null && e.type == ApiExceptionType.server) {
+          return cacheProfil.data;
+        }
+        rethrow;
+      }
+      if (e is DioException) {
+        final mappee = ApiException.fromDioException(e);
+        final code = e.response?.statusCode;
+        // Jamais de cache sur 401/403 (session rejetée) ; sur panne réseau,
+        // 5xx ou timeout, le dernier profil valide du compte reste affiché.
+        if (cacheProfil != null &&
+            code != 401 &&
+            code != 403 &&
+            (e.response == null ||
+                (code != null && code >= 500) ||
+                cacheProfil.data.isNotEmpty)) {
+          return cacheProfil.data;
+        }
+        throw mappee;
+      }
+      if (cacheProfil != null) return cacheProfil.data;
       throw ApiException(getErrorMessage(e),
           type: ApiExceptionType.unknown, originalError: e);
     }

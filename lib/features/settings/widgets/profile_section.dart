@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:resume_plus_clean/features/auth/providers/auth_provider.dart';
 import 'package:resume_plus_clean/services/snackbar_service.dart';
 import 'package:resume_plus_clean/services/api_service.dart';
+import 'package:resume_plus_clean/services/profile_cache_store.dart';
 import 'package:resume_plus_clean/features/settings/screens/edit_profile_screen.dart';
 import 'package:resume_plus_clean/theme/app_theme.dart';
 
@@ -28,10 +29,20 @@ class _ProfileSectionState extends ConsumerState<ProfileSection> {
 
   Future<void> _loadUserProfile() async {
     try {
-      setState(() {
-        _isLoading = true;
-        _error = null;
-      });
+      // Affichage immédiat du dernier profil en cache du compte actif
+      // pendant la revalidation réseau (ETag).
+      final cache = await ProfileCacheStore.loadActive();
+      if (mounted && cache != null && _userProfile == null) {
+        setState(() {
+          _userProfile = cache.data;
+          _isLoading = false;
+        });
+      } else if (mounted) {
+        setState(() {
+          _isLoading = _userProfile == null;
+          _error = null;
+        });
+      }
 
       final profile = await _apiService.getUserProfile();
 

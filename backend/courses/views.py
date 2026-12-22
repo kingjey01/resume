@@ -771,6 +771,12 @@ def generate_summary_from_audio(request):
         return Response({'error': 'Fichier audio requis'}, status=status.HTTP_400_BAD_REQUEST)
     
     audio_file = request.FILES['audio_file']
+    from .audio_validation import valider_upload_audio
+    ok_audio, raison_audio, message_audio = valider_upload_audio(audio_file)
+    if not ok_audio:
+        return Response({'error': message_audio, 'code': 'video_not_allowed'
+                         if raison_audio == 'video' else 'audio_format_not_supported'},
+                        status=status.HTTP_400_BAD_REQUEST)
     course_id = request.data.get('course_id')
     
     if not course_id:
@@ -1079,6 +1085,21 @@ def upload_audio_session(request):
                 {'error': 'Fichier audio requis'}, 
                 status=status.HTTP_400_BAD_REQUEST
             )
+
+        # Refus strict de toute vidéo (y compris renommée en extension audio).
+        from .audio_validation import valider_upload_audio
+        ok_audio, raison_audio, message_audio = valider_upload_audio(audio_file)
+        if not ok_audio:
+            logger.warning(
+                "Upload refusé (%s) user=%s fichier=%s content_type=%s",
+                raison_audio, request.user.id,
+                getattr(audio_file, 'name', '?'),
+                getattr(audio_file, 'content_type', '?'))
+            return Response({
+                'error': message_audio,
+                'code': 'video_not_allowed' if raison_audio == 'video'
+                        else 'audio_format_not_supported',
+            }, status=status.HTTP_400_BAD_REQUEST)
         
         # Vérifier que le cours existe et que l'utilisateur peut y déposer
         # un audio : CP/ADMIN, ou propriétaire d'un cours personnel.
